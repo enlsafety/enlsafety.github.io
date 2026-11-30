@@ -35,5 +35,12 @@
     if(completedOn<=expected.end)return null;
     return {deadline:expected.end,completedOn,nextDeadline:current(appointment.date,completedOn).end};
   }
-  root.enlSupervisorTrainingModel={validDate,today,period,current,matches,summary,timingWarning};
+  const methods={classroom:'집체교육',online:'온라인교육',remote:'실시간 비대면교육',other:'기타 교육'};
+  function totals(records){
+    const known=records.filter(r=>r.training_hours!=null&&Number.isFinite(Number(r.training_hours))&&Number(r.training_hours)>0);
+    const sum=rows=>Math.round(rows.reduce((n,r)=>n+Number(r.training_hours),0)*100)/100;
+    return {hours:sum(known),approvedHours:sum(known.filter(r=>r.event==='approve')),unknown:records.length-known.length};
+  }
+  function approvalState(records){return !records.length?'empty':records.every(r=>r.event==='approve')?'approved':'pending';}
+  root.enlSupervisorTrainingModel={validDate,today,period,current,matches,summary,timingWarning,methods,totals,approvalState};
 })(globalThis);

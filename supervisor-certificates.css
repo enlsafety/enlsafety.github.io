@@ -42,3 +42,11 @@
 #app .cert-photo-item .enl-proof-thumb{width:100%}
 #app .cert-form>.enl-document-drop{flex:1;min-width:220px}
 @media(max-width:750px){#app .cert-form>.enl-document-drop{min-width:0;width:100%;flex-basis:100%}}
+
+#app .cert-totals{margin-top:18px;padding-top:16px;border-top:1px solid #c9dfef}
+#app .cert-totals strong{font-size:18px;color:#163e60}
+#app .cert-totals p{margin:8px 0 0}
+#app .cert-form select:not(:disabled){background:#f2f8ff}
+#app .cert-form select:disabled{background:#edf2f6;opacity:1}
+#app .cert-record .cert-success{color:#176045}
+#app .cert-record .cert-warning{color:#8e2730}

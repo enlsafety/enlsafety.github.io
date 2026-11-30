@@ -12,7 +12,7 @@
     const setDirty=v=>{dirty=v;if(active())hooks.dirty(v);};
     const editable=()=>['field','safety'].includes(user.role)&&(user.role==='safety'||site.active!==false);
     const canChange=()=>!busy&&(!dirty||confirm('저장하지 않은 교육수료증 변경사항이 있습니다. 이동할까요?'));
-    const errorText=e=>({appointment_changed:'임명장이 변경되었습니다. 최신 자료를 불러온 뒤 대상자와 임명일을 확인해 주세요.',certificate_changed:'다른 사용자가 수료증을 수정했습니다. 최신 자료를 불러와 주세요.',folder_changed:'사업장 폴더가 변경되었습니다. 최신 자료를 불러와 주세요.',invalid_completion_date:'수료일은 임명일 이후부터 오늘까지의 실제 날짜로 입력해 주세요.',photo_required:'교육수료증 출력물 사진을 첨부해 주세요.',photo_review_required:'저장된 수료증 출력물 사진과 수료일을 확인한 후 승인해 주세요.',forbidden:'이 자료를 수정할 권한이 없습니다.'}[e.message]||'처리 결과를 확인하지 못했습니다. 최신 자료를 불러와 저장 여부를 확인해 주세요.');
+    const errorText=e=>({appointment_changed:'임명장이 변경되었습니다. 최신 자료를 불러온 뒤 대상자와 임명일을 확인해 주세요.',certificate_changed:'다른 사용자가 수료증을 수정했습니다. 최신 자료를 불러와 주세요.',folder_changed:'사업장 폴더가 변경되었습니다. 최신 자료를 불러와 주세요.',invalid_completion_date:'수료일은 임명일 이후부터 오늘까지의 실제 날짜로 입력해 주세요.',invalid_training_details:'교육방식과 0시간을 초과하는 교육시간을 입력해 주세요.',photo_required:'교육수료증 출력물 사진을 첨부해 주세요.',photo_review_required:'저장된 수료증 출력물 사진과 수료일을 확인한 후 승인해 주세요.',forbidden:'이 자료를 수정할 권한이 없습니다.'}[e.message]||'처리 결과를 확인하지 못했습니다. 최신 자료를 불러와 저장 여부를 확인해 주세요.');
     async function load(id=selectedId){
       setBusy(true);root.replaceChildren(el('p','교육수료증과 임명일을 불러오는 중입니다.','org-status'));
       try{
@@ -43,8 +43,13 @@
       const overview=el('section',null,'cert-overview');
       const heading=el('div',null,'cert-heading');heading.append(el('h3',data.name+' 관리감독자'));overview.append(heading);
       const facts=el('dl',null,'cert-facts'),cell=el('div');cell.append(el('dt','임명일 (임명장 연동)'),el('dd',data.date));facts.append(cell);
-      overview.append(facts,el('p','교육 수료일을 입력하고, 출력해 현장에 보관한 수료증을 촬영하여 등록해 주세요. 수료일 하나에 사진을 여러 장 첨부할 수 있습니다.','cert-guidance'));
-      root.append(overview);
+      overview.append(facts,el('p','교육별로 교육방식, 실제 수료일, 교육시간을 입력하고 수료증 출력물 사진을 첨부해 주세요. 집체교육 16시간 수료증이 2장이면 한 교육에 사진 2장을 함께 올리세요. 온라인 8시간과 집체 8시간처럼 날짜나 방식이 다르면 교육을 각각 등록하세요. 같은 교육의 사진을 여러 장 올려도 시간은 한 번만 합산합니다.','cert-guidance'));
+      const currentRecords=M.summary(data,all,current,today).certificates,totals=M.totals(currentRecords),approval=M.approvalState(currentRecords);
+      const total=el('div',null,'cert-totals');
+      total.append(el('strong','현재 교육주기 등록 '+totals.hours+'시간 / 승인 '+totals.approvedHours+'시간'),el('p',current.start+' ~ '+current.end+' / 교육 '+currentRecords.length+'건'));
+      if(totals.unknown)total.append(el('p','교육시간 미입력 '+totals.unknown+'건은 합계에서 제외됩니다. 기존 자료를 확인해 보완해 주세요.'));
+      total.append(el('p',approval==='approved'?'✓ 등록된 교육 모두 안전관리자 승인 완료':approval==='pending'?'안전관리자 승인 대기 교육이 있습니다.':'현재 교육주기에 등록된 교육이 없습니다.',approval==='approved'?'cert-success':'org-status'));
+      overview.append(total);root.append(overview);
       const list=el('section',null,'cert-records');list.append(el('h3','등록된 교육수료증'));
       const records=all.filter(r=>M.matches(r,data)).sort((a,b)=>b.completed_on.localeCompare(a.completed_on));
       if(!records.length)list.append(el('p','등록된 수료증이 없습니다.','org-status'));
@@ -55,14 +60,14 @@
         const old=el('details',null,'cert-previous');old.append(el('summary','임명장 변경 전 수료증 '+others.length+'건 (현재 기간에 자동 반영하지 않음)'));
         for(const record of others)old.append(recordRow(record));root.append(old);
       }
-      const add=button('교육수료증 등록',()=>{if(canChange()){setDirty(false);showEditor(a);}},'org-primary');add.disabled=!editable()||data.date>today;root.append(add);
+      const add=button('교육수료증 등록',()=>{if(canChange()){setDirty(false);showEditor(a);}},'org-primary');add.disabled=!editable()||data.date>today;root.append(add,el('p','날짜나 교육방식이 다른 수료증은 「교육수료증 등록」으로 추가하세요. 현재 교육주기의 모든 대상자와 등록 교육이 승인되면 왼쪽 메뉴가 녹색 체크로 바뀝니다.','cert-footnote'));
       root.append(el('p','수료증 등록 상태는 교육시간 충족 여부에 대한 최종 판정이 아닙니다. 교육시간과 감면 적용 여부는 수료증 내용으로 확인해 주세요.','cert-footnote'));
       const source=el('a','교육주기 안내 (고용노동부)');source.href='https://1350.moel.go.kr/rtmview.do?id=1000261996';source.target='_blank';source.rel='noopener noreferrer';root.append(source);
       editor=el('section',null,'cert-editor');editor.hidden=true;root.append(editor);
       function recordRow(record){
-        const row=el('div',null,'cert-record');row.append(el('strong','수료일 '+record.completed_on),el('span',record.appointment.name+' / '+record.actor_name+(record.event==='approve'?' 승인 / ':' 등록 / ')+when(record.saved_at)));
+        const row=el('div',null,'cert-record');row.append(el('strong',(M.methods[record.training_method]||'교육방식 미입력')+' / '+(record.training_hours==null?'시간 미입력':record.training_hours+'시간')+' / 수료일 '+record.completed_on),el('span',record.appointment.name+' / '+record.actor_name+(record.event==='approve'?' 승인 / ':' 등록 / ')+when(record.saved_at)));
         const state=record.event==='approve'?'approved':'pending',done=evidence.complete(user.role,state);
-        row.append(el('span',(done?'✓ ':'')+evidence.label(user.role,state),done?'cert-success':'cert-warning'));
+        row.append(el('span',(done?'✓ ':'')+(done?'안전관리자 승인 완료':'안전관리자 승인 대기'),done?'cert-success':'cert-warning'));
         if(record.event!=='approve'&&record.timing_warning)row.append(warningBox(record.timing_warning));
         row.append(button('첨부파일 및 저장 이력',()=>{if(canChange())openRecord(record);}));return row;
       }
@@ -85,16 +90,20 @@
       editor.append(el('h3',doc?'교육수료증 상세':'교육수료증 등록'));
       if(result){
         const versions=el('label','저장 이력'),select=el('select');select.setAttribute('aria-label','수료증 저장 이력');
-        for(const h of result.history)select.add(new Option(when(h.saved_at)+' / '+h.actor_name+' / '+(h.event==='approve'?'승인':'등록')+' / 수료일 '+h.completed_on+' (v'+h.revision+')',h.revision,false,h.revision===doc.revision));
+        for(const h of result.history)select.add(new Option(when(h.saved_at)+' / '+h.actor_name+' / '+(h.event==='approve'?'승인':'등록')+' / '+(M.methods[h.training_method]||'방식 미입력')+' / '+(h.training_hours==null?'시간 미입력':h.training_hours+'시간')+' / 수료일 '+h.completed_on+' (v'+h.revision+')',h.revision,false,h.revision===doc.revision));
         select.onchange=()=>{const rev=Number(select.value);select.value=doc.revision;if(canChange())openRecord(doc,rev);};versions.append(select);editor.append(versions);
         if(historic||!M.matches(doc,a.appointment))editor.append(el('p','이전 저장본입니다. 당시 임명일: '+doc.appointment.date+' / 성명: '+doc.appointment.name,'org-status'));
       }
       const form=el('form',null,'cert-form'),dateLabel=el('label','교육 수료일'),date=el('input');
       date.type='date';date.name='completedOn';date.required=true;date.min=(doc?.appointment||a.appointment).date;date.max=model.today;date.value=doc?.completed_on||'';date.readOnly=!writable;date.setAttribute('aria-label','교육 수료일');dateLabel.append(date);
+      const methodLabel=el('label','교육방식'),method=el('select');method.name='trainingMethod';method.required=true;method.disabled=!writable;method.setAttribute('aria-label','교육방식');
+      method.add(new Option('선택해 주세요',''));for(const [value,label] of Object.entries(M.methods))method.add(new Option(label,value));method.value=doc?.training_method||'';methodLabel.append(method);
+      const hoursLabel=el('label','교육시간'),hours=el('input');hours.type='number';hours.name='trainingHours';hours.min='0.5';hours.max='1000';hours.step='0.5';hours.required=true;hours.readOnly=!writable;hours.value=doc?.training_hours??'';hours.setAttribute('aria-label','교육시간');hours.placeholder='예: 8 또는 16';hoursLabel.append(hours);
+      method.onchange=()=>setDirty(true);hours.oninput=()=>setDirty(true);
       const file=el('input');file.type='file';file.multiple=true;file.setAttribute('aria-label','교육수료증 출력물 사진');
       const choose=button('사진 여러 장 선택',()=>file.click());choose.disabled=!writable;
       const fileLabel=evidence.drop(file,choose,{deferred:true});
-      fileLabel.querySelector('.enl-document-drop-note').textContent='사진을 여러 장 선택하거나 끌어다 놓고, 수료일을 입력한 후 저장하세요. 최대 20장.';
+      fileLabel.querySelector('.enl-document-drop-note').textContent='같은 교육의 수료증 사진을 한 번에 여러 장 선택하거나 추가하세요. 교육별 최대 20장.';
       const preview=el('div',null,'cert-photo'),note=el('p','','org-status'),periodNote=el('p','','cert-date-note');note.setAttribute('role','status');
       function paintPhotos(){
         preview.replaceChildren();photos.forEach((source,i)=>{
@@ -115,7 +124,7 @@
       date.oninput=()=>{setDirty(true);dateHint();};dateHint();
       file.onchange=async()=>{
         const selected=Array.from(file.files);file.value='';if(!selected.length||busy||!writable)return;
-        if(photos.length+selected.length>20){note.textContent='사진은 수료일 하나당 최대 20장까지 등록할 수 있습니다.';return;}
+        if(photos.length+selected.length>20){note.textContent='사진은 교육 하나당 최대 20장까지 등록할 수 있습니다.';return;}
         setBusy(true);root.inert=true;note.textContent='사진을 처리하고 있습니다.';
         try{
           const prepared=[];for(const image of selected){const result=await evidence.prepare(image);prepared.push('data:'+result.mime+';base64,'+result.base64);}
@@ -128,21 +137,21 @@
         if(!photos.length){note.textContent='교육수료증 출력물 사진을 첨부해 주세요.';return;}
         setBusy(true);root.inert=true;note.textContent='저장 중입니다.';
         try{
-          await api({action:'platform_org_certificate_save',siteId:site.site_id,appointmentId:a.document_id,appointmentRevision:a.revision,folderRevision:site.folder_revision,certificateId:id,revision:doc?.revision||0,completedOn:date.value,...(photosChanged||!doc?{photos:photos.map(source=>source.split(',')[1])}:{})});
+          await api({action:'platform_org_certificate_save',siteId:site.site_id,appointmentId:a.document_id,appointmentRevision:a.revision,folderRevision:site.folder_revision,certificateId:id,revision:doc?.revision||0,completedOn:date.value,trainingMethod:method.value,trainingHours:Number(hours.value),...(photosChanged||!doc?{photos:photos.map(source=>source.split(',')[1])}:{})});
           if(!active())return;
           setDirty(false);await load(a.document_id);hooks.changed?.();
           if(active())root.prepend(el('p','교육수료증을 저장했습니다.','cert-success'));
         }catch(e){if(active())note.replaceChildren(el('span',errorText(e)),button('최신 자료 불러오기',()=>{if(canChange())load(a.document_id);}));}
         finally{setBusy(false);root.inert=false;}
       };
-      form.append(dateLabel,fileLabel,periodNote,preview,note,save,close);editor.append(form);
+      form.append(methodLabel,dateLabel,hoursLabel,fileLabel,periodNote,preview,note,save,close);editor.append(form);
       if(doc){
         editor.append(el('p',doc.event==='approve'?'✓ 안전관리자 승인 완료. 수정 저장하면 다시 승인을 받아야 합니다.':'작성중 / 안전관리자 승인 대기 중입니다.',evidence.complete(user.role,doc.event==='approve'?'approved':'pending')?'cert-success':'cert-warning'));
       }
       if(doc&&!historic&&M.matches(doc,a.appointment)&&doc.event!=='approve'&&user.role==='safety'){
         let photoLoaded=false;
         const reviewLabel=el('label',null,'cert-review'),review=el('input');review.type='checkbox';review.disabled=true;
-        reviewLabel.append(review,document.createTextNode('첨부된 모든 수료증 사진의 성명, 교육내용, 수료일과 기한 경과 안내를 확인했습니다.'));
+        reviewLabel.append(review,document.createTextNode('첨부된 모든 수료증 사진의 성명, 교육내용, 교육방식, 교육시간, 수료일과 기한 경과 안내를 확인했습니다.'));
         const approve=button('수료증 승인',async()=>{
           if(busy||dirty||!review.checked||!photoLoaded)return;
           setBusy(true);root.inert=true;note.textContent='승인 중입니다.';
@@ -157,7 +166,7 @@
         const proofs=Array.from(preview.querySelectorAll('.enl-proof-thumb'));
         const updateLoaded=()=>{photoLoaded=proofs.length>0&&proofs.every(proof=>proof.dataset.loaded==='true');updateReview();};
         proofs.forEach(proof=>proof.addEventListener('evidence-ready',updateLoaded));updateLoaded();
-        review.onchange=updateReview;form.addEventListener('input',updateReview);form.addEventListener('change',()=>{review.checked=false;approve.disabled=true;});
+        review.onchange=updateReview;form.addEventListener('input',updateReview);form.addEventListener('change',()=>{review.checked=false;updateReview();});
         updateReview();editor.append(reviewLabel,approve);
       }
       if(!doc)date.focus();

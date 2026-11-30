@@ -43,7 +43,7 @@ async function until(fn){for(let i=0;i<400;i++){if(fn())return;await pause();}as
   }
   for(const kind of ['chart','appointment','certificate','policy','objectives']){
    const {w,d,calls,button,drop}=await mount('field',kind);
-   if(kind==='certificate'){button('교육수료증 등록').click();const date=d.querySelector('[name=completedOn]');date.value='2026-11-01';date.dispatchEvent(new w.Event('input'));assert.equal(d.querySelector('[aria-label="교육기간 선택"]'),null);}
+   if(kind==='certificate'){button('교육수료증 등록').click();const date=d.querySelector('[name=completedOn]');d.querySelector('[name=trainingMethod]').value='classroom';d.querySelector('[name=trainingHours]').value='16';date.value='2026-11-01';date.dispatchEvent(new w.Event('input'));assert.equal(d.querySelector('[aria-label="교육기간 선택"]'),null);}
    const before=calls.length;drop([{name:'proof.pdf',type:'application/pdf'}]);await pause();assert.equal(calls.length,before,'PDF cannot be submitted');
    if(kind!=='certificate'){drop([{},{}]);await pause();assert.equal(calls.length,before,'single-photo slots reject a batch');}
    drop(kind==='certificate'?[{},{}]:[{}]);
@@ -62,7 +62,7 @@ async function until(fn){for(let i=0;i<400;i++){if(fn())return;await pause();}as
    if(images.length>1)assert.ok(check.disabled,'all bundled photos must load before review');
    images.slice(1).forEach(img=>img.dispatchEvent(new w.Event('load')));
    assert.equal(check.disabled,false);assert.equal(check.checked,false);check.checked=true;check.dispatchEvent(new w.Event('change'));assert.equal(approve.disabled,false);
-   approve.click();await until(()=>kind==='certificate'?d.querySelector('.cert-record')?.textContent.includes('반기 확인완료'):button('확인완료')?.textContent.startsWith('✓'));
+   approve.click();await until(()=>kind==='certificate'?d.querySelector('.cert-record')?.textContent.includes('안전관리자 승인 완료'):button('확인완료')?.textContent.startsWith('✓'));
   }
   const {w,d}=await mount('field','chart'),E=w.enlDocumentEvidence;
   assert.equal(E.aggregate(['empty','empty','empty','unimplemented']),'empty');
