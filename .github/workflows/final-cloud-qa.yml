@@ -102,6 +102,8 @@ jobs:
           node tests/supervisor-appointments.cjs
           node tests/supervisor-certificates.cjs
           node tests/supervisor-certificates-dom.cjs
+          node tests/certificate-courses.cjs
+          node tests/certificate-wizard.cjs
       - name: Photo-only evidence, bundles and safety approval checks
         run: |
           node tests/document-pdf-evidence.cjs

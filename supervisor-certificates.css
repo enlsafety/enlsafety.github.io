@@ -50,3 +50,29 @@
 #app .cert-form select:disabled{background:#edf2f6;opacity:1}
 #app .cert-record .cert-success{color:#176045}
 #app .cert-record .cert-warning{color:#8e2730}
+
+/* One task per screen, including narrow phones and keyboard navigation. */
+#app .cert-content>[hidden],#app .cert-form [hidden],#app .cert-review-area[hidden]{display:none!important}
+#app .cert-editor{max-width:640px;margin:16px auto;padding:24px}
+#app .cert-form{display:block;margin-top:16px}
+#app .cert-step-progress{margin:0 0 8px;color:#326a9b;font-weight:700;font-size:16px}
+#app .cert-step-title{font-size:22px;line-height:1.4;margin:0 0 28px;outline:none}
+#app .cert-step{display:flex;flex-direction:column;gap:18px;min-height:200px;min-width:0}
+#app .cert-step>label{width:100%;min-width:0}
+#app .cert-step input,#app .cert-step select{width:100%;min-height:48px;font-size:18px}
+#app .cert-hour-choices{display:flex;gap:10px}
+#app .cert-hour-choices button{flex:1;background:#fff;border:1px solid #9cbbd6;border-radius:8px;color:#19578a}
+#app .cert-wizard-nav{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin-top:24px;padding-bottom:env(safe-area-inset-bottom,0px)}
+#app .cert-wizard-nav button:first-child{margin-right:auto}
+#app .cert-wizard-nav .org-primary{min-width:120px}
+#app .cert-entry-summary{margin:0;padding:12px;background:#eaf3fc;border-radius:8px;overflow-wrap:anywhere}
+#app .cert-history{margin:12px 0;font-size:14px}
+#app .cert-history select{margin:8px 0;white-space:normal}
+#app .cert-review-area{margin-top:20px}
+#app .cert-review{display:flex;flex-direction:row;align-items:center;margin-bottom:12px}
+#app .cert-review input{width:22px;height:22px;flex-shrink:0}
+#app .cert-form>.org-status:empty,#app .cert-date-note:empty{display:none}
+#app .cert-form>.org-status:not(:empty){margin-top:12px}
+@media(max-width:600px){#app .cert-editor{padding:18px 14px}#app .cert-step-title{font-size:21px}#app .cert-step{min-height:180px}#app .cert-wizard-nav{gap:8px}#app .cert-wizard-nav .org-primary{min-width:100px}}
+
+#app .cert-step .enl-document-drop{display:flex;flex-direction:column;align-items:flex-start;gap:8px;box-sizing:border-box;width:100%}

@@ -22,25 +22,24 @@
     return period(date,index);
   }
   function matches(record,appointment){return record.appointment?.date===appointment.date&&record.appointment?.name===appointment.name;}
-  function summary(appointment,records,p,asOf=today()){
-    const certificates=records.filter(r=>matches(r,appointment)&&r.completed_on>=p.start&&r.completed_on<=p.end&&r.completed_on<=asOf);
+  function summary(appointment,records,p,asOf=today(),kind='supervisor'){
+    const certificates=records.filter(r=>(r.training_kind||'supervisor')===kind&&matches(r,appointment)&&r.completed_on>=p.start&&r.completed_on<=p.end&&r.completed_on<=asOf);
     const remaining=Math.round((Date.parse(p.end+'T00:00:00Z')-Date.parse(asOf+'T00:00:00Z'))/day);
     const state=certificates.length?'registered':asOf<p.start?'upcoming':remaining<0?'overdue':remaining<=30?'due':'pending';
     return {state,remaining,certificates,label:{registered:'수료증 등록',upcoming:'교육기간 시작 전',overdue:'기한 경과 / 수료증 미등록',due:'기한 임박 / 수료증 미등록',pending:'수료증 미등록'}[state]};
   }
-  function timingWarning(appointment,records,completedOn,excludeId){
-    if(!validDate(completedOn)||completedOn<appointment.date)return null;
-    const earlier=records.filter(r=>(!excludeId||r.certificate_id!==excludeId)&&matches(r,appointment)&&r.completed_on<completedOn).sort((a,b)=>b.completed_on.localeCompare(a.completed_on));
-    const previous=earlier[0],expected=period(appointment.date,previous?current(appointment.date,previous.completed_on).index+1:0);
-    if(completedOn<=expected.end)return null;
-    return {deadline:expected.end,completedOn,nextDeadline:current(appointment.date,completedOn).end};
+  function unregisteredPeriods(appointment,records,asOf=today()){
+    const p=current(appointment.date,asOf);if(!p)return [];
+    return Array.from({length:p.index},(_,i)=>period(appointment.date,i))
+      .filter(p=>!summary(appointment,records,p,asOf).certificates.length);
   }
-  const methods={classroom:'집체교육',online:'온라인교육',remote:'실시간 비대면교육',other:'기타 교육'};
+  const kinds={supervisor:'관리감독자 교육',risk:'위험성평가 교육',other:'기타 교육'};
+  const methods={classroom:'집체교육',online:'온라인교육',remote:'Zoom 교육 (실시간)',other:'기타 방식'};
   function totals(records){
     const known=records.filter(r=>r.training_hours!=null&&Number.isFinite(Number(r.training_hours))&&Number(r.training_hours)>0);
     const sum=rows=>Math.round(rows.reduce((n,r)=>n+Number(r.training_hours),0)*100)/100;
     return {hours:sum(known),approvedHours:sum(known.filter(r=>r.event==='approve')),unknown:records.length-known.length};
   }
   function approvalState(records){return !records.length?'empty':records.every(r=>r.event==='approve')?'approved':'pending';}
-  root.enlSupervisorTrainingModel={validDate,today,period,current,matches,summary,timingWarning,methods,totals,approvalState};
+  root.enlSupervisorTrainingModel={validDate,today,period,current,matches,summary,unregisteredPeriods,kinds,methods,totals,approvalState};
 })(globalThis);
