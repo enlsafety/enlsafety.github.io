@@ -70,7 +70,7 @@ export async function organizationRequest(sql:any, actor:any, body:any, reply:an
     const sites = await sql`select s.site_id,s.site_name,coalesce(f.display_name,s.site_name) as folder_name,f.revision as folder_revision,s.active,v.revision,v.saved_at,
         v.period,v.confirmed,v.photo_revision,v.review_event,
         (select jsonb_agg(a) from (select distinct on(document_id) document_id,appointment,event from private.enl_supervisor_appointments where site_id=s.site_id order by document_id,revision desc) a) as appointments,
-        (select jsonb_agg(c) from (select distinct on(certificate_id) appointment_id,appointment,completed_on,event from private.enl_supervisor_certificates where site_id=s.site_id order by certificate_id,revision desc) c) as certificates,
+        (select jsonb_agg(c) from (select distinct on(certificate_id) appointment_id,appointment,completed_on,event,training_kind from private.enl_supervisor_certificates where site_id=s.site_id order by certificate_id,revision desc) c) as certificates,
         (select max(revision) from private.enl_org_charts where site_id=s.site_id) as tip
       from public.enl_site_master s join private.enl_org_folders f using(site_id) ${recent}
       where ${visible} and s.site_id <> 'site-hq' and not f.deleted

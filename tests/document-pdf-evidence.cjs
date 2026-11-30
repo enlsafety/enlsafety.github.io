@@ -36,16 +36,16 @@ if(require.main===module)(async()=>{
   await call('other','platform_org_certificate_save',{...base,photos:[photo,photo]},403);
   await call('field','platform_org_certificate_save',{...base,photos:[photo,photo]});
   let opened=await call('safety','platform_org_certificate_open',{certificateId});
-  assert.equal(opened.document.photos.length,2);assert.ok(opened.document.photos.every(p=>p==='data:image/jpeg;base64,'+photo));assert.equal(opened.document.timing_warning.deadline,'2025-11-30');
-  assert.ok((await call('field','platform_org_certificate_list')).records[0].timing_warning);
+  assert.equal(opened.document.photos.length,2);assert.ok(opened.document.photos.every(p=>p==='data:image/jpeg;base64,'+photo));assert.equal(opened.document.timing_warning,null);
+  assert.equal((await call('field','platform_org_certificate_list')).records[0].timing_warning,null);
   await call('field','platform_org_certificate_approve',{...base,revision:1,reviewedPhotoRevision:1},403);
   await call('safety','platform_org_certificate_approve',{...base,revision:1,reviewedPhotoRevision:0},400);
   await call('safety','platform_org_certificate_approve',{...base,revision:1,reviewedPhotoRevision:1});
   opened=await call('field','platform_org_certificate_open',{certificateId});assert.equal(opened.document.photos.length,2);assert.equal(opened.document.timing_warning,null);
   assert.equal((await call('field','platform_org_certificate_list')).records[0].timing_warning,null);
-  assert.ok((await call('field','platform_org_certificate_open',{certificateId,revision:1})).document.timing_warning,'audit history retains warning');
+  assert.equal((await call('field','platform_org_certificate_open',{certificateId,revision:1})).document.timing_warning,null,'old completion uses its own period');
   await call('field','platform_org_certificate_save',{...base,revision:2,completedOn:'2026-11-02'});
-  opened=await call('field','platform_org_certificate_open',{certificateId});assert.equal(opened.document.photos.length,2);assert.ok(opened.document.timing_warning);assert.equal(opened.document.event,'save');
+  opened=await call('field','platform_org_certificate_open',{certificateId});assert.equal(opened.document.photos.length,2);assert.equal(opened.document.timing_warning,null);assert.equal(opened.document.event,'save');
   await call('field','platform_org_certificate_save',{...base,revision:3,photos:Array(20).fill(photo)});
   assert.equal((await call('field','platform_org_certificate_open',{certificateId})).document.photos.length,20);
   assert.equal((await call('field','platform_org_certificate_open',{certificateId,revision:1})).document.photos.length,2,'older bundle unchanged');
@@ -56,10 +56,10 @@ if(require.main===module)(async()=>{
    assert.match((await call('field','platform_policy_open',{kind})).proof.photo,/^data:image\/jpeg/);
   }
   require('../supervisor-training-model.js');const M=globalThis.enlSupervisorTrainingModel,a={name:'QA',date:'2024-12-01'};
-  assert.equal(M.timingWarning(a,[],'2025-11-30'),null);assert.equal(M.timingWarning(a,[],'2025-12-01').deadline,'2025-11-30');
-  assert.equal(M.timingWarning(a,[{appointment:a,completed_on:'2025-11-01'}],'2026-11-01'),null);
-  assert.equal(M.timingWarning(a,[{appointment:a,completed_on:'2025-11-01'}],'2026-12-01').deadline,'2026-11-30');
-  assert.equal(M.timingWarning({name:'QA',date:'2024-02-29'},[],'2025-02-28'),null);
+  assert.equal(M.current(a.date,'2025-11-30').end,'2025-11-30');
+  assert.equal(M.current(a.date,'2025-12-01').end,'2026-11-30');
+  assert.equal(M.current(a.date,'2026-12-01').end,'2027-11-30');
+  assert.equal(M.current('2024-02-29','2025-02-28').end,'2025-02-28');
   console.log('PASS photo-only API guards, 1-20 photo bundles, immutable history, approval warning dismissal, resubmission and anniversary boundaries');
  }finally{await f.db.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

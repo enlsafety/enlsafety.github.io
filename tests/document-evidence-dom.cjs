@@ -43,11 +43,11 @@ async function until(fn){for(let i=0;i<400;i++){if(fn())return;await pause();}as
   }
   for(const kind of ['chart','appointment','certificate','policy','objectives']){
    const {w,d,calls,button,drop}=await mount('field',kind);
-   if(kind==='certificate'){button('교육수료증 등록').click();const date=d.querySelector('[name=completedOn]');d.querySelector('[name=trainingMethod]').value='classroom';d.querySelector('[name=trainingHours]').value='16';date.value='2026-11-01';date.dispatchEvent(new w.Event('input'));assert.equal(d.querySelector('[aria-label="교육기간 선택"]'),null);}
+   if(kind==='certificate'){button('교육수료증 등록').click();d.querySelector('[name=trainingKind]').value='supervisor';button('다음').click();const date=d.querySelector('[name=completedOn]');d.querySelector('[name=trainingMethod]').value='classroom';d.querySelector('[name=trainingHours]').value='16';date.value='2026-11-01';date.dispatchEvent(new w.Event('input'));button('다음').click();button('다음').click();assert.equal(d.querySelector('[aria-label="교육기간 선택"]'),null);}
    const before=calls.length;drop([{name:'proof.pdf',type:'application/pdf'}]);await pause();assert.equal(calls.length,before,'PDF cannot be submitted');
    if(kind!=='certificate'){drop([{},{}]);await pause();assert.equal(calls.length,before,'single-photo slots reject a batch');}
    drop(kind==='certificate'?[{},{}]:[{}]);
-   if(kind==='certificate'){await until(()=>d.querySelectorAll('.cert-photo img').length===2);button('수료증 저장').click();await until(()=>d.querySelector('.cert-record'));button('첨부파일 및 저장 이력').click();}
+   if(kind==='certificate'){await until(()=>d.querySelectorAll('.cert-photo img').length===2);button('수료증 저장').click();await until(()=>d.querySelector('.cert-record'));button('상세보기').click();}
    await until(()=>d.querySelector('.enl-proof-thumb'));
    assert.equal(d.querySelector('.enl-submission-complete'),null,'submission alone does not turn approval green');
    assert.ok(d.querySelector('.org-folder .org-state.progress,.policy-folder .policy-document-dot.is-progress'),kind+' pending site uses orange progress');
@@ -55,7 +55,7 @@ async function until(fn){for(let i=0;i<400;i++){if(fn())return;await pause();}as
   }
   for(const kind of ['chart','appointment','certificate','policy','objectives']){
    const {w,d,button}=await mount('safety',kind);
-   if(kind==='certificate'){button('첨부파일 및 저장 이력').click();await until(()=>d.querySelector('.cert-editor img'));}
+   if(kind==='certificate'){button('상세보기').click();await until(()=>d.querySelector('.cert-editor img'));}
    const approve=button(kind==='certificate'?'수료증 승인':'확인완료'),check=d.querySelector('.org-evidence input,.cert-review input,.policy-check-photo input');assert.ok(approve.disabled);
    const images=[...d.querySelectorAll('.enl-proof-thumb img')];assert.ok(images.length);
    images[0].dispatchEvent(new w.Event('load'));
