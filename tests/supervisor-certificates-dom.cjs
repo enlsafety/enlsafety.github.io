@@ -15,7 +15,7 @@ async function until(fn){for(let i=0;i<300;i++){if(fn())return;await pause()}ass
    const api=async body=>{const r=await f.call(role,body);if(r.status!==200)throw Error(r.body.message);return r.body;};
    w.enlSupervisorCertificates(d.querySelector('main'),{role},api,{site_id:'qa-site'},{isCurrent:()=>true,busy:v=>busy=v,dirty:v=>dirty=v});
    await until(()=>d.querySelector('.cert-overview')&&!busy);
-   assert.ok(d.querySelector('.cert-facts').textContent.includes('2024-12-01'));assert.equal(d.querySelector('[aria-label="교육기간 선택"]'),null);
+   assert.ok(d.querySelector('[aria-label="교육수료증 관리감독자 선택"]').textContent.includes('2024-12-01'));assert.equal(d.querySelector('[aria-label="교육기간 선택"]'),null);
    const btn=text=>[...d.querySelectorAll('button')].find(b=>b.textContent===text);
    if(role==='field'){
     btn('교육수료증 등록').click();const date=d.querySelector('[name=completedOn]');assert.equal(date.value,'','no invented completion date');

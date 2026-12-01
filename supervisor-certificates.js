@@ -35,21 +35,27 @@
       pick.setAttribute('aria-label','교육수료증 관리감독자 선택');
       for(const a of model.appointments)pick.add(new Option(a.appointment.name+' / '+a.appointment.position+' / 임명일 '+a.appointment.date,a.document_id,false,a.document_id===selectedId));
       pick.onchange=()=>{const id=pick.value;pick.value=selectedId;if(canChange()){selectedId=id;setDirty(false);render();}};
-      label.append(pick);toolbar.append(label,button('최신 자료 불러오기',()=>{if(canChange())load(selectedId);}));root.append(toolbar);
+      const actions=el('div',null,'cert-actions');
+      label.append(pick);toolbar.append(label,actions);root.append(toolbar);
+      const refresh=button('새로고침',()=>{if(canChange())load(selectedId);});actions.append(refresh);
       if(!model.appointments.length){pick.disabled=true;root.append(el('p','등록된 관리감독자 임명장이 없습니다. 「02. 관리감독자 임명장」에서 성명과 임명일을 먼저 저장해 주세요.','org-status'));return;}
       const a=model.appointments.find(a=>a.document_id===selectedId),data=a.appointment;
       const all=model.records.filter(r=>r.appointment_id===a.document_id),today=model.today,current=M.current(data.date,today);
       if(!current){root.append(el('p','임명일을 확인할 수 없습니다. 임명장을 확인해 주세요.','org-status'));return;}
+      const add=button('교육수료증 등록',()=>{if(canChange()){setDirty(false);showEditor(a);}},'org-primary');
+      add.disabled=!editable()||data.date>today;actions.prepend(add);
       const overview=el('section',null,'cert-overview');
-      const heading=el('div',null,'cert-heading');heading.append(el('h3',data.name+' 관리감독자'));overview.append(heading);
-      const facts=el('dl',null,'cert-facts'),cell=el('div');cell.append(el('dt','임명일 (임명장 연동)'),el('dd',data.date));facts.append(cell);
-      overview.append(facts,el('p','교육별로 교육방식, 실제 수료일, 교육시간을 입력하고 수료증 출력물 사진을 첨부해 주세요. 집체교육 16시간 수료증이 2장이면 한 교육에 사진 2장을 함께 올리세요. 온라인 8시간과 집체 8시간처럼 날짜나 방식이 다르면 교육을 각각 등록하세요. 같은 교육의 사진을 여러 장 올려도 시간은 한 번만 합산합니다.','cert-guidance'));
       const currentRecords=M.summary(data,all,current,today).certificates,totals=M.totals(currentRecords),approval=M.approvalState(currentRecords);
       const total=el('div',null,'cert-totals');
-      total.append(el('strong','현재 교육주기 등록 '+totals.hours+'시간 / 승인 '+totals.approvedHours+'시간'),el('p',current.start+' ~ '+current.end+' / 교육 '+currentRecords.length+'건'));
-      if(totals.unknown)total.append(el('p','교육시간 미입력 '+totals.unknown+'건은 합계에서 제외됩니다. 기존 자료를 확인해 보완해 주세요.'));
-      total.append(el('p',approval==='approved'?'✓ 등록된 교육 모두 안전관리자 승인 완료':approval==='pending'?'안전관리자 승인 대기 교육이 있습니다.':'현재 교육주기에 등록된 교육이 없습니다.',approval==='approved'?'cert-success':'org-status'));
-      overview.append(total);root.append(overview);
+      total.append(el('strong','등록 '+totals.hours+'시간 / 승인 '+totals.approvedHours+'시간'),el('span',approval==='approved'?'✓ 승인 완료':approval==='pending'?'승인 대기':'미등록',approval==='approved'?'cert-state cert-approved':'cert-state'));
+      overview.append(total,el('p','교육기간 '+current.start+' ~ '+current.end+' / '+currentRecords.length+'건','cert-period'));
+      if(totals.unknown)overview.append(el('p','시간 미입력 '+totals.unknown+'건은 합계에서 제외됩니다.','org-status'));
+      root.append(overview);
+      const guide=el('details',null,'cert-help');guide.append(el('summary','등록 안내'));
+      guide.append(el('p','같은 교육의 수료증은 사진 여러 장을 함께 올리세요. 날짜나 교육방식이 다르면 각각 등록하세요.','cert-guidance'));
+      guide.append(el('p','사진 장수와 관계없이 교육시간은 한 번만 합산합니다. 현재 교육주기의 모든 대상자와 등록 교육이 승인되면 왼쪽 메뉴가 녹색 체크로 바뀝니다.','cert-footnote'));
+      guide.append(el('p','등록 상태는 교육시간 충족 여부의 최종 판정이 아닙니다. 교육시간과 감면 적용 여부는 수료증 내용으로 확인해 주세요.','cert-footnote'));
+      const source=el('a','교육주기 안내 (고용노동부)');source.href='https://1350.moel.go.kr/rtmview.do?id=1000261996';source.target='_blank';source.rel='noopener noreferrer';guide.append(source);root.append(guide);
       const list=el('section',null,'cert-records');list.append(el('h3','등록된 교육수료증'));
       const records=all.filter(r=>M.matches(r,data)).sort((a,b)=>b.completed_on.localeCompare(a.completed_on));
       if(!records.length)list.append(el('p','등록된 수료증이 없습니다.','org-status'));
@@ -60,9 +66,6 @@
         const old=el('details',null,'cert-previous');old.append(el('summary','임명장 변경 전 수료증 '+others.length+'건 (현재 기간에 자동 반영하지 않음)'));
         for(const record of others)old.append(recordRow(record));root.append(old);
       }
-      const add=button('교육수료증 등록',()=>{if(canChange()){setDirty(false);showEditor(a);}},'org-primary');add.disabled=!editable()||data.date>today;root.append(add,el('p','날짜나 교육방식이 다른 수료증은 「교육수료증 등록」으로 추가하세요. 현재 교육주기의 모든 대상자와 등록 교육이 승인되면 왼쪽 메뉴가 녹색 체크로 바뀝니다.','cert-footnote'));
-      root.append(el('p','수료증 등록 상태는 교육시간 충족 여부에 대한 최종 판정이 아닙니다. 교육시간과 감면 적용 여부는 수료증 내용으로 확인해 주세요.','cert-footnote'));
-      const source=el('a','교육주기 안내 (고용노동부)');source.href='https://1350.moel.go.kr/rtmview.do?id=1000261996';source.target='_blank';source.rel='noopener noreferrer';root.append(source);
       editor=el('section',null,'cert-editor');editor.hidden=true;root.append(editor);
       function recordRow(record){
         const row=el('div',null,'cert-record');row.append(el('strong',(M.methods[record.training_method]||'교육방식 미입력')+' / '+(record.training_hours==null?'시간 미입력':record.training_hours+'시간')+' / 수료일 '+record.completed_on),el('span',record.appointment.name+' / '+record.actor_name+(record.event==='approve'?' 승인 / ':' 등록 / ')+when(record.saved_at)));

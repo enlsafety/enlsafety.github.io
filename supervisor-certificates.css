@@ -1,12 +1,12 @@
 #app .cert-content{min-width:0;font-size:16px;line-height:1.6}
 #app .cert-content h3{margin:0;font-size:19px}
-#app .cert-toolbar{display:flex;align-items:end;gap:12px;margin:16px 0}
+#app .cert-toolbar{display:flex;align-items:end;gap:12px;margin:8px 0 12px}
 #app .cert-toolbar label{flex:1;min-width:0}
 #app .cert-content label{display:flex;flex-direction:column;gap:6px;font-weight:700}
 #app .cert-content select,#app .cert-content input{box-sizing:border-box;max-width:100%;min-width:0;font:inherit;border:1px solid #a6bfd4;border-radius:7px;padding:10px;background:#fff;color:#1c3c55}
 #app .cert-content select{width:100%}
 #app .cert-content button{min-height:44px;white-space:normal}
-#app .cert-overview{padding:20px;background:#f1f8fe;border:1px solid #c9dfef;border-radius:12px;margin:16px 0}
+#app .cert-overview{padding:12px 16px;background:#f1f8fe;border:1px solid #c9dfef;border-radius:12px;margin:12px 0}
 #app .cert-heading{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
 #app .cert-state{font-size:16px;color:#255b7d}
 #app .cert-overview[data-state=due] .cert-state{color:#8a5000}
@@ -16,7 +16,7 @@
 #app .cert-facts dt{font-size:14px;color:#4e6476}
 #app .cert-facts dd{margin:4px 0 0;font-size:18px;font-weight:700;color:#163e60;overflow-wrap:anywhere}
 #app .cert-guidance{margin:0;border-top:1px solid #c9dfef;padding-top:12px}
-#app .cert-period{margin:18px 0}
+#app .cert-period{margin:4px 0 0;color:#52677b;font-size:14px}
 #app .cert-warning{padding:12px;border:1px solid #e4bdc0;background:#fff6f6;color:#8e2730;border-radius:8px}
 #app .cert-success{padding:12px;background:#eff9f3;color:#176045;border-radius:8px}
 #app .cert-records{margin:20px 0}
@@ -43,10 +43,20 @@
 #app .cert-form>.enl-document-drop{flex:1;min-width:220px}
 @media(max-width:750px){#app .cert-form>.enl-document-drop{min-width:0;width:100%;flex-basis:100%}}
 
-#app .cert-totals{margin-top:18px;padding-top:16px;border-top:1px solid #c9dfef}
+#app .cert-totals{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 16px}
 #app .cert-totals strong{font-size:18px;color:#163e60}
 #app .cert-totals p{margin:8px 0 0}
 #app .cert-form select:not(:disabled){background:#f2f8ff}
 #app .cert-form select:disabled{background:#edf2f6;opacity:1}
 #app .cert-record .cert-success{color:#176045}
 #app .cert-record .cert-warning{color:#8e2730}
+
+/* Keep registration ahead of the summary and history at every viewport size. */
+#app .cert-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
+#app .cert-actions .org-primary{min-width:160px}
+#app .cert-help{margin:10px 0;font-size:14px;color:#52677b}
+#app .cert-help summary{cursor:pointer;min-height:28px;line-height:28px;width:fit-content}
+#app .cert-help .cert-guidance{border:0;padding-top:8px}
+#app .cert-help p{margin:6px 0}
+#app .cert-approved{color:#176045;font-weight:700}
+@media(max-width:750px){#app .cert-toolbar{gap:8px}#app .cert-actions{width:100%}#app .cert-actions .org-primary{flex:1;min-width:0}#app .cert-overview{padding:12px}#app .cert-totals strong{font-size:16px}}
