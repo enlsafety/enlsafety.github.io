@@ -42,5 +42,11 @@
     return {hours:sum(known),approvedHours:sum(known.filter(r=>r.event==='approve')),unknown:records.length-known.length};
   }
   function approvalState(records){return !records.length?'empty':records.every(r=>r.event==='approve')?'approved':'pending';}
-  root.enlSupervisorTrainingModel={validDate,today,period,current,matches,summary,timingWarning,methods,totals,approvalState};
+  // Document approval is independent of the annual training deadline.
+  function submissionState(appointment,records){return approvalState(records.filter(r=>matches(r,appointment)));}
+  function siteSubmissionState(appointments,records){
+    const states=appointments.map(a=>submissionState(a.appointment,records.filter(r=>r.appointment_id===a.document_id)));
+    return !states.length||states.every(s=>s==='empty')?'empty':states.every(s=>s==='approved')?'approved':'pending';
+  }
+  root.enlSupervisorTrainingModel={validDate,today,period,current,matches,summary,timingWarning,methods,totals,approvalState,submissionState,siteSubmissionState};
 })(globalThis);

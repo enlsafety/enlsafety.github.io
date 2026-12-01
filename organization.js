@@ -93,7 +93,7 @@
     function incomplete(site){return ['chart','appointment','certificate'].some(key=>!evidence.complete(u.role,documentState(site,key)));}
     function documentBadge(node,site,key){
       if(key==='evaluation'||site.active===false)return;
-      const state=documentState(site,key),approved=evidence.complete(u.role,state),label=key==='certificate'?(approved?'안전관리자 승인 완료':state==='pending'?'안전관리자 승인 대기':'교육수료증 미등록 또는 현재 교육주기 확인 필요'):evidence.label(u.role,state),progress=!approved&&state!=='empty';
+      const state=documentState(site,key),approved=evidence.complete(u.role,state),label=key==='certificate'?(approved?'안전관리자 승인 완료':state==='pending'?'안전관리자 승인 대기':'교육수료증 미제출'):evidence.label(u.role,state),progress=!approved&&state!=='empty';
       const dot=el('span',approved?'✓':null,approved?'org-document-dot is-approved':progress?'org-document-dot is-progress':'org-document-dot');
       dot.setAttribute('role','img');dot.setAttribute('aria-label',label);dot.title=label;
       node.setAttribute('aria-description',label);node.append(dot);
@@ -110,10 +110,10 @@
       if(allowed&&approvalPending!==null)host.setDocumentApprovalState?.('organization',approvalPending,(u.role==='field'?'안전보건 조직 서류 제출 필요 ':'안전보건 조직 서류 승인 미완료 ')+approvalPending+'개 사업장',approvalTotal,'반기 확인완료',approvalProgress);
     }
     const listFlights=new Map();
-    async function readList(manageFolders=false){
+    async function readList(manageFolders=false,fresh=false){
       const token=++listRequest;
       const key=manageFolders===true;
-      let flight=listFlights.get(key)||(!key&&listFlights.get(true));
+      let flight=!fresh&&(listFlights.get(key)||(!key&&listFlights.get(true)));
       if(!flight){flight=api({action:'platform_org_list',manageFolders:key}).finally(()=>{if(listFlights.get(key)===flight)listFlights.delete(key);});listFlights.set(key,flight);}
       const result=await flight;
       if(token===listRequest && sameUser() && allowed){
@@ -125,10 +125,10 @@
       }
       return result;
     }
-    function refresh(){
+    function refresh(options={}){
       if(!allowed||!sameUser()||document.hidden)return;
-      readList().then(result=>{
-        if(onScreen()&&shownPeriod&&railBody&&!managerForm&&!busy){
+      return readList(false,options.fresh===true).then(result=>{
+        if(onScreen()&&railBody&&!managerForm&&!busy){
           folders=result.sites;listingPeriod=result.period;paintRail();
           if(!shownDoc){
             const selected=folders.find(s=>s.site_id===shownSite);
