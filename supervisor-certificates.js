@@ -35,21 +35,42 @@
       pick.setAttribute('aria-label','교육수료증 관리감독자 선택');
       for(const a of model.appointments)pick.add(new Option(a.appointment.name+' / '+a.appointment.position+' / 임명일 '+a.appointment.date,a.document_id,false,a.document_id===selectedId));
       pick.onchange=()=>{const id=pick.value;pick.value=selectedId;if(canChange()){selectedId=id;setDirty(false);render();}};
-      label.append(pick);toolbar.append(label,button('최신 자료 불러오기',()=>{if(canChange())load(selectedId);}));root.append(toolbar);
+      const actions=el('div',null,'cert-actions');
+      label.append(pick);toolbar.append(label,actions);root.append(toolbar);
+      const refresh=button('새로고침',()=>{if(canChange())load(selectedId);});actions.append(refresh);
       if(!model.appointments.length){pick.disabled=true;root.append(el('p','등록된 관리감독자 임명장이 없습니다. 「02. 관리감독자 임명장」에서 성명과 임명일을 먼저 저장해 주세요.','org-status'));return;}
       const a=model.appointments.find(a=>a.document_id===selectedId),data=a.appointment;
       const all=model.records.filter(r=>r.appointment_id===a.document_id),today=model.today,current=M.current(data.date,today);
       if(!current){root.append(el('p','임명일을 확인할 수 없습니다. 임명장을 확인해 주세요.','org-status'));return;}
+      const add=button('교육수료증 등록',()=>{if(canChange()){setDirty(false);showEditor(a);}},'org-primary');
+      add.disabled=!editable()||data.date>today;
+      const submitted=all.filter(r=>M.matches(r,data)),approval=M.submissionState(data,all);
+      const flow=el('div',null,'org-flow-steps cert-flow');flow.setAttribute('aria-label','교육수료증 제출 및 확인');
+      function step(number,title,control,role,required){
+        const card=el('div',null,'org-flow-step');card.dataset.kind=number;
+        card.dataset.actionState=required?'required':control.disabled?'not-needed':'general';
+        card.append(el('strong',number+'. '+title,'org-flow-heading'),control,el('small',role,'org-flow-role'));flow.append(card);
+      }
+      const pending=submitted.find(r=>r.event!=='approve');
+      const confirm=button('확인완료',()=>{if(pending&&canChange())openRecord(pending);},'org-primary');
+      confirm.disabled=user.role!=='safety'||!pending;
+      evidence.mark(confirm,approval==='approved','확인완료');
+      step(1,'서류 제출',add,'현장 담당자',editable()&&!submitted.length);
+      step(2,'확인',confirm,'안전관리자',user.role==='safety'&&!!pending);
+      root.append(flow);
       const overview=el('section',null,'cert-overview');
-      const heading=el('div',null,'cert-heading');heading.append(el('h3',data.name+' 관리감독자'));overview.append(heading);
-      const facts=el('dl',null,'cert-facts'),cell=el('div');cell.append(el('dt','임명일 (임명장 연동)'),el('dd',data.date));facts.append(cell);
-      overview.append(facts,el('p','교육별로 교육방식, 실제 수료일, 교육시간을 입력하고 수료증 출력물 사진을 첨부해 주세요. 집체교육 16시간 수료증이 2장이면 한 교육에 사진 2장을 함께 올리세요. 온라인 8시간과 집체 8시간처럼 날짜나 방식이 다르면 교육을 각각 등록하세요. 같은 교육의 사진을 여러 장 올려도 시간은 한 번만 합산합니다.','cert-guidance'));
-      const currentRecords=M.summary(data,all,current,today).certificates,totals=M.totals(currentRecords),approval=M.approvalState(currentRecords);
+      const currentRecords=M.summary(data,all,current,today).certificates,totals=M.totals(currentRecords);
       const total=el('div',null,'cert-totals');
-      total.append(el('strong','현재 교육주기 등록 '+totals.hours+'시간 / 승인 '+totals.approvedHours+'시간'),el('p',current.start+' ~ '+current.end+' / 교육 '+currentRecords.length+'건'));
-      if(totals.unknown)total.append(el('p','교육시간 미입력 '+totals.unknown+'건은 합계에서 제외됩니다. 기존 자료를 확인해 보완해 주세요.'));
-      total.append(el('p',approval==='approved'?'✓ 등록된 교육 모두 안전관리자 승인 완료':approval==='pending'?'안전관리자 승인 대기 교육이 있습니다.':'현재 교육주기에 등록된 교육이 없습니다.',approval==='approved'?'cert-success':'org-status'));
-      overview.append(total);root.append(overview);
+      total.append(el('strong','현재 기간 등록 '+totals.hours+'시간 / 승인 '+totals.approvedHours+'시간'),el('span',approval==='approved'?'✓ 서류 승인 완료':approval==='pending'?'서류 승인 대기':'미제출',approval==='approved'?'cert-state cert-approved':'cert-state'));
+      overview.append(total,el('p','교육기간 '+current.start+' ~ '+current.end+' / '+currentRecords.length+'건','cert-period'));
+      if(totals.unknown)overview.append(el('p','시간 미입력 '+totals.unknown+'건은 합계에서 제외됩니다.','org-status'));
+      if(submitted.length&&!currentRecords.length)overview.append(el('p','현재 교육기간의 수료증은 미등록입니다. 서류 승인과 교육기한은 별도로 확인하세요.','cert-cycle-note'));
+      root.append(overview);
+      const guide=el('details',null,'cert-help');guide.append(el('summary','등록 안내'));
+      guide.append(el('p','같은 교육의 수료증은 사진 여러 장을 함께 올리세요. 날짜나 교육방식이 다르면 각각 등록하세요.','cert-guidance'));
+      guide.append(el('p','사진 장수와 관계없이 교육시간은 한 번만 합산합니다. 현재 임명된 모든 관리감독자의 제출 수료증을 승인하면 왼쪽 메뉴가 녹색 체크로 바뀝니다. 교육기한은 별도로 확인합니다.','cert-footnote'));
+      guide.append(el('p','등록 상태는 교육시간 충족 여부의 최종 판정이 아닙니다. 교육시간과 감면 적용 여부는 수료증 내용으로 확인해 주세요.','cert-footnote'));
+      const source=el('a','교육주기 안내 (고용노동부)');source.href='https://1350.moel.go.kr/rtmview.do?id=1000261996';source.target='_blank';source.rel='noopener noreferrer';guide.append(source);root.append(guide);
       const list=el('section',null,'cert-records');list.append(el('h3','등록된 교육수료증'));
       const records=all.filter(r=>M.matches(r,data)).sort((a,b)=>b.completed_on.localeCompare(a.completed_on));
       if(!records.length)list.append(el('p','등록된 수료증이 없습니다.','org-status'));
@@ -60,16 +81,13 @@
         const old=el('details',null,'cert-previous');old.append(el('summary','임명장 변경 전 수료증 '+others.length+'건 (현재 기간에 자동 반영하지 않음)'));
         for(const record of others)old.append(recordRow(record));root.append(old);
       }
-      const add=button('교육수료증 등록',()=>{if(canChange()){setDirty(false);showEditor(a);}},'org-primary');add.disabled=!editable()||data.date>today;root.append(add,el('p','날짜나 교육방식이 다른 수료증은 「교육수료증 등록」으로 추가하세요. 현재 교육주기의 모든 대상자와 등록 교육이 승인되면 왼쪽 메뉴가 녹색 체크로 바뀝니다.','cert-footnote'));
-      root.append(el('p','수료증 등록 상태는 교육시간 충족 여부에 대한 최종 판정이 아닙니다. 교육시간과 감면 적용 여부는 수료증 내용으로 확인해 주세요.','cert-footnote'));
-      const source=el('a','교육주기 안내 (고용노동부)');source.href='https://1350.moel.go.kr/rtmview.do?id=1000261996';source.target='_blank';source.rel='noopener noreferrer';root.append(source);
       editor=el('section',null,'cert-editor');editor.hidden=true;root.append(editor);
       function recordRow(record){
         const row=el('div',null,'cert-record');row.append(el('strong',(M.methods[record.training_method]||'교육방식 미입력')+' / '+(record.training_hours==null?'시간 미입력':record.training_hours+'시간')+' / 수료일 '+record.completed_on),el('span',record.appointment.name+' / '+record.actor_name+(record.event==='approve'?' 승인 / ':' 등록 / ')+when(record.saved_at)));
         const state=record.event==='approve'?'approved':'pending',done=evidence.complete(user.role,state);
         row.append(el('span',(done?'✓ ':'')+(done?'안전관리자 승인 완료':'안전관리자 승인 대기'),done?'cert-success':'cert-warning'));
         if(record.event!=='approve'&&record.timing_warning)row.append(warningBox(record.timing_warning));
-        row.append(button('첨부파일 및 저장 이력',()=>{if(canChange())openRecord(record);}));return row;
+        const open=button('첨부파일 및 저장 이력',()=>{if(canChange())openRecord(record);});evidence.mark(open,done,'첨부파일 및 저장 이력');row.append(open);return row;
       }
     }
     async function openRecord(record,revision){
@@ -113,7 +131,7 @@
         });
       }
       paintPhotos();
-      const save=el('button',doc?'수료증 수정 저장':'수료증 저장','org-primary');save.type='submit';save.disabled=!writable;
+      const save=el('button',doc?'수료증 수정 제출':'수료증 제출','org-primary');save.type='submit';save.disabled=!writable;
       const close=button('닫기',()=>{if(canChange()){setDirty(false);editor.hidden=true;editor.replaceChildren();}});
       function dateHint(){
         periodNote.replaceChildren();
@@ -128,36 +146,37 @@
         setBusy(true);root.inert=true;note.textContent='사진을 처리하고 있습니다.';
         try{
           const prepared=[];for(const image of selected){const result=await evidence.prepare(image);prepared.push('data:'+result.mime+';base64,'+result.base64);}
-          if(!active())return;photos.push(...prepared);photosChanged=true;setDirty(true);paintPhotos();dateHint();note.textContent=photos.length+'장 준비 완료. 수료일과 사진을 확인한 후 저장해 주세요.';
+          if(!active())return;photos.push(...prepared);photosChanged=true;setDirty(true);paintPhotos();dateHint();note.textContent=photos.length+'장 준비 완료. 수료일과 사진을 확인한 후 제출해 주세요.';
         }catch(error){if(active())note.textContent=evidence.error(error);}
         finally{setBusy(false);root.inert=false;}
       };
       form.onsubmit=async e=>{
         e.preventDefault();if(busy||!writable||!form.reportValidity())return;
         if(!photos.length){note.textContent='교육수료증 출력물 사진을 첨부해 주세요.';return;}
-        setBusy(true);root.inert=true;note.textContent='저장 중입니다.';
+        setBusy(true);root.inert=true;note.textContent='제출 중입니다.';
         try{
           await api({action:'platform_org_certificate_save',siteId:site.site_id,appointmentId:a.document_id,appointmentRevision:a.revision,folderRevision:site.folder_revision,certificateId:id,revision:doc?.revision||0,completedOn:date.value,trainingMethod:method.value,trainingHours:Number(hours.value),...(photosChanged||!doc?{photos:photos.map(source=>source.split(',')[1])}:{})});
           if(!active())return;
-          setDirty(false);await load(a.document_id);hooks.changed?.();
-          if(active())root.prepend(el('p','교육수료증을 저장했습니다.','cert-success'));
+          setDirty(false);await load(a.document_id);await hooks.changed?.({fresh:true});
+          if(active())root.prepend(el('p','제출 완료 / 안전관리자 확인 대기','cert-success'));
         }catch(e){if(active())note.replaceChildren(el('span',errorText(e)),button('최신 자료 불러오기',()=>{if(canChange())load(a.document_id);}));}
         finally{setBusy(false);root.inert=false;}
       };
       form.append(methodLabel,dateLabel,hoursLabel,fileLabel,periodNote,preview,note,save,close);editor.append(form);
       if(doc){
-        editor.append(el('p',doc.event==='approve'?'✓ 안전관리자 승인 완료. 수정 저장하면 다시 승인을 받아야 합니다.':'작성중 / 안전관리자 승인 대기 중입니다.',evidence.complete(user.role,doc.event==='approve'?'approved':'pending')?'cert-success':'cert-warning'));
+        editor.append(el('p',doc.event==='approve'?'✓ 안전관리자 승인 완료. 수정 제출하면 다시 승인을 받아야 합니다.':'제출 완료 / 안전관리자 확인 대기',evidence.complete(user.role,doc.event==='approve'?'approved':'pending')?'cert-success':'cert-warning'));
       }
+      if(doc?.event==='approve'){const done=button('확인완료',()=>{});done.disabled=true;evidence.mark(done,true,'확인완료');editor.append(done);}
       if(doc&&!historic&&M.matches(doc,a.appointment)&&doc.event!=='approve'&&user.role==='safety'){
         let photoLoaded=false;
         const reviewLabel=el('label',null,'cert-review'),review=el('input');review.type='checkbox';review.disabled=true;
         reviewLabel.append(review,document.createTextNode('첨부된 모든 수료증 사진의 성명, 교육내용, 교육방식, 교육시간, 수료일과 기한 경과 안내를 확인했습니다.'));
-        const approve=button('수료증 승인',async()=>{
+        const approve=button('확인완료',async()=>{
           if(busy||dirty||!review.checked||!photoLoaded)return;
           setBusy(true);root.inert=true;note.textContent='승인 중입니다.';
           try{
             await api({action:'platform_org_certificate_approve',siteId:site.site_id,appointmentId:a.document_id,appointmentRevision:a.revision,folderRevision:site.folder_revision,certificateId:id,revision:doc.revision,reviewedPhotoRevision:doc.photo_revision});
-            if(!active())return;await load(a.document_id);hooks.changed?.();
+            if(!active())return;await load(a.document_id);await hooks.changed?.({fresh:true});
             if(active())root.prepend(el('p','교육수료증을 승인했습니다.','cert-success'));
           }catch(e){if(active())note.textContent=errorText(e);}
           finally{setBusy(false);root.inert=false;}
@@ -169,7 +188,8 @@
         review.onchange=updateReview;form.addEventListener('input',updateReview);form.addEventListener('change',()=>{review.checked=false;updateReview();});
         updateReview();editor.append(reviewLabel,approve);
       }
-      if(!doc)date.focus();
+      editor.scrollIntoView?.({block:'start',behavior:'auto'});
+      if(!doc)date.focus();else{editor.tabIndex=-1;editor.focus({preventScroll:true});}
     }
     load();
   };

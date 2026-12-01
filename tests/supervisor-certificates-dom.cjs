@@ -15,32 +15,32 @@ async function until(fn){for(let i=0;i<300;i++){if(fn())return;await pause()}ass
    const api=async body=>{const r=await f.call(role,body);if(r.status!==200)throw Error(r.body.message);return r.body;};
    w.enlSupervisorCertificates(d.querySelector('main'),{role},api,{site_id:'qa-site'},{isCurrent:()=>true,busy:v=>busy=v,dirty:v=>dirty=v});
    await until(()=>d.querySelector('.cert-overview')&&!busy);
-   assert.ok(d.querySelector('.cert-facts').textContent.includes('2024-12-01'));assert.equal(d.querySelector('[aria-label="교육기간 선택"]'),null);
-   const btn=text=>[...d.querySelectorAll('button')].find(b=>b.textContent===text);
+   assert.ok(d.querySelector('[aria-label="교육수료증 관리감독자 선택"]').textContent.includes('2024-12-01'));assert.equal(d.querySelector('[aria-label="교육기간 선택"]'),null);
+   const btn=text=>[...d.querySelectorAll('button')].find(b=>b.textContent.replace(/^✓ /,'')===text);
    if(role==='field'){
     btn('교육수료증 등록').click();const date=d.querySelector('[name=completedOn]');assert.equal(date.value,'','no invented completion date');
     d.querySelector('[name=trainingMethod]').value='classroom';d.querySelector('[name=trainingHours]').value='16';date.value='2026-11-01';date.dispatchEvent(new w.Event('input'));assert.ok(dirty);
-    btn('수료증 저장').click();assert.ok(d.querySelector('.cert-form').textContent.includes('사진을 첨부'));
+    btn('수료증 제출').click();assert.ok(d.querySelector('.cert-form').textContent.includes('사진을 첨부'));
     const file=d.querySelector('input[type=file]');Object.defineProperty(file,'files',{value:[{name:'QA.jpg',type:'image/jpeg'}]});file.dispatchEvent(new w.Event('change'));
-    await until(()=>!busy&&d.querySelector('.cert-photo img'));btn('수료증 저장').click();
+    await until(()=>!busy&&d.querySelector('.cert-photo img'));btn('수료증 제출').click();
 
     await until(()=>!busy&&!dirty&&d.querySelector('.cert-success'));assert.ok(d.querySelector('.cert-timing-warning'));
     btn('첨부파일 및 저장 이력').click();await until(()=>!busy&&d.querySelector('.cert-editor img'));
     d.querySelector('.enl-proof-thumb').click();assert.ok(viewed,'photo zoom');
-    const edit=d.querySelector('[name=completedOn]');edit.value='2026-11-02';edit.dispatchEvent(new w.Event('input'));btn('수료증 수정 저장').click();
+    const edit=d.querySelector('[name=completedOn]');edit.value='2026-11-02';edit.dispatchEvent(new w.Event('input'));btn('수료증 수정 제출').click();
     await until(()=>!busy&&!dirty&&d.querySelector('.cert-record').textContent.includes('2026-11-02'));
    }else if(role==='safety'){
     assert.equal(btn('교육수료증 등록').disabled,false);btn('첨부파일 및 저장 이력').click();await until(()=>!busy&&d.querySelector('.cert-editor img'));
-    const approve=btn('수료증 승인'),review=d.querySelector('.cert-review input');assert.ok(approve.disabled);assert.ok(review.disabled);
+    const approve=[...d.querySelectorAll('.cert-editor button')].find(b=>b.textContent==='확인완료'),review=d.querySelector('.cert-review input');assert.ok(approve.disabled);assert.ok(review.disabled);
     d.querySelector('.cert-photo img').dispatchEvent(new w.Event('load'));assert.equal(review.disabled,false);
     review.checked=true;review.dispatchEvent(new w.Event('change'));assert.equal(approve.disabled,false);
     approve.click();await until(()=>!busy&&d.querySelector('.cert-record').textContent.includes('안전관리자 승인 완료'));
-    assert.equal(d.querySelector('.cert-timing-warning'),null);btn('첨부파일 및 저장 이력').click();await until(()=>!busy&&d.querySelector('.cert-editor img'));assert.equal(btn('수료증 승인'),undefined);assert.equal(d.querySelector('.cert-timing-warning'),null);
+    assert.equal(d.querySelector('.cert-timing-warning'),null);btn('첨부파일 및 저장 이력').click();await until(()=>!busy&&d.querySelector('.cert-editor img'));assert.ok(btn('확인완료').disabled);assert.equal(d.querySelector('.cert-timing-warning'),null);
     const versions=d.querySelector('[aria-label="수료증 저장 이력"]');assert.equal(versions.options.length,3);versions.value=1;versions.dispatchEvent(new w.Event('change'));
-    await until(()=>!busy&&d.querySelector('[name=completedOn]')?.value==='2026-11-01');assert.ok(btn('수료증 수정 저장').disabled,'history is immutable');
+    await until(()=>!busy&&d.querySelector('[name=completedOn]')?.value==='2026-11-01');assert.ok(btn('수료증 수정 제출').disabled,'history is immutable');
    }else{
-    assert.equal(btn('수료증 승인'),undefined);assert.ok(btn('교육수료증 등록').disabled);btn('첨부파일 및 저장 이력').click();await until(()=>!busy&&d.querySelector('.cert-editor img'));
-    assert.ok(btn('수료증 수정 저장').disabled);assert.ok(d.querySelector('[name=completedOn]').readOnly);assert.ok(d.querySelector('input[type=file]').disabled);
+    assert.ok(btn('확인완료').disabled);assert.ok(btn('교육수료증 등록').disabled);btn('첨부파일 및 저장 이력').click();await until(()=>!busy&&d.querySelector('.cert-editor img'));
+    assert.ok(btn('수료증 수정 제출').disabled);assert.ok(d.querySelector('[name=completedOn]').readOnly);assert.ok(d.querySelector('input[type=file]').disabled);
    }
   }
   if(process.env.CERTIFICATE_QA_FIXTURE){

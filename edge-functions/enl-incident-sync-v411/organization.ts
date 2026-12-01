@@ -84,14 +84,9 @@ export async function organizationRequest(sql:any, actor:any, body:any, reply:an
     return reply({ok:true,period,candidates,sites:sites.map((s:any)=>{
       const state=reviewState(s,period,s.tip);
       const {tip,confirmed,review_event,appointments,certificates,...summary}=s;
-      const model=(globalThis as any).enlSupervisorTrainingModel,today=model.today(),people=appointments||[],records=certificates||[];
+      const model=(globalThis as any).enlSupervisorTrainingModel,people=appointments||[],records=certificates||[];
       const appointment=!people.length?'empty':people.every((a:any)=>a.event==='approve')?'approved':people.every((a:any)=>['submit','approve'].includes(a.event))?'pending':'draft';
-      const certificateStates=people.map((a:any)=>{
-        const p=model.current(a.appointment.date,today);if(!p)return 'empty';
-        const selected=model.summary(a.appointment,records.filter((c:any)=>c.appointment_id===a.document_id),p,today).certificates;
-        return !selected.length?(records.some((c:any)=>c.appointment_id===a.document_id&&model.matches(c,a.appointment))?'draft':'empty'):model.approvalState(selected);
-      });
-      const certificate=!certificateStates.length||certificateStates.every((v:string)=>v==='empty')?'empty':certificateStates.every((v:string)=>v==='approved')?'approved':'pending';
+      const certificate=model.siteSubmissionState(people,records);
       return {...summary,state,checked:state==='approved',documentStates:{chart:state,appointment,certificate}};
     })});
   }

@@ -12,7 +12,7 @@ async function until(fn){for(let i=0;i<400;i++){if(fn())return;await pause();}as
   for(const body of [{action:'platform_org_save',siteId,period,revision:0,chart},{action:'platform_org_appointment_save',siteId,documentId,folderRevision:1,revision:0,appointment:{department:'QA',name:'QA',position:'QA',date:'2026-01-01'}}])assert.equal((await f.call('field',body)).status,200);
   const pdf=samplePdf(),encoded=photo,alerts=[];
   async function mount(role,kind){
-   dom?.window.close();dom=new JSDOM('<div id="app"><main data-workspace="organization"></main></div>',{runScripts:'outside-only',url:'https://isolated.test/'});
+   dom?.window.close();dom=new JSDOM('<div id="app"><main data-workspace="organization"></main></div>',{runScripts:'outside-only',url:'https://isolated.test/',pretendToBeVisual:true});
    const w=dom.window,d=w.document;w.structuredClone=structuredClone;w.TextDecoder=TextDecoder;w.confirm=()=>true;w.alert=x=>alerts.push(x);
    w.HTMLCanvasElement.prototype.getContext=()=>({measureText:()=>({width:100})});
    w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'));};
@@ -47,7 +47,7 @@ async function until(fn){for(let i=0;i<400;i++){if(fn())return;await pause();}as
    const before=calls.length;drop([{name:'proof.pdf',type:'application/pdf'}]);await pause();assert.equal(calls.length,before,'PDF cannot be submitted');
    if(kind!=='certificate'){drop([{},{}]);await pause();assert.equal(calls.length,before,'single-photo slots reject a batch');}
    drop(kind==='certificate'?[{},{}]:[{}]);
-   if(kind==='certificate'){await until(()=>d.querySelectorAll('.cert-photo img').length===2);button('수료증 저장').click();await until(()=>d.querySelector('.cert-record'));button('첨부파일 및 저장 이력').click();}
+   if(kind==='certificate'){await until(()=>d.querySelectorAll('.cert-photo img').length===2);button('수료증 제출').click();await until(()=>d.querySelector('.cert-record'));button('첨부파일 및 저장 이력').click();}
    await until(()=>d.querySelector('.enl-proof-thumb'));
    assert.equal(d.querySelector('.enl-submission-complete'),null,'submission alone does not turn approval green');
    assert.ok(d.querySelector('.org-folder .org-state.progress,.policy-folder .policy-document-dot.is-progress'),kind+' pending site uses orange progress');
@@ -56,13 +56,18 @@ async function until(fn){for(let i=0;i<400;i++){if(fn())return;await pause();}as
   for(const kind of ['chart','appointment','certificate','policy','objectives']){
    const {w,d,button}=await mount('safety',kind);
    if(kind==='certificate'){button('첨부파일 및 저장 이력').click();await until(()=>d.querySelector('.cert-editor img'));}
-   const approve=button(kind==='certificate'?'수료증 승인':'확인완료'),check=d.querySelector('.org-evidence input,.cert-review input,.policy-check-photo input');assert.ok(approve.disabled);
+   const approve=kind==='certificate'?[...d.querySelectorAll('.cert-editor button')].find(b=>b.textContent==='확인완료'):button('확인완료'),check=d.querySelector('.org-evidence input,.cert-review input,.policy-check-photo input');assert.ok(approve.disabled);
    const images=[...d.querySelectorAll('.enl-proof-thumb img')];assert.ok(images.length);
    images[0].dispatchEvent(new w.Event('load'));
    if(images.length>1)assert.ok(check.disabled,'all bundled photos must load before review');
    images.slice(1).forEach(img=>img.dispatchEvent(new w.Event('load')));
    assert.equal(check.disabled,false);assert.equal(check.checked,false);check.checked=true;check.dispatchEvent(new w.Event('change'));assert.equal(approve.disabled,false);
    approve.click();await until(()=>kind==='certificate'?d.querySelector('.cert-record')?.textContent.includes('안전관리자 승인 완료'):button('확인완료')?.textContent.startsWith('✓'));
+   if(kind==='certificate'){
+    await until(()=>d.querySelector('.org-submenu [data-doc="certificate"] .is-approved'));
+    assert.ok(d.querySelector('.cert-flow .enl-submission-complete'),'confirmation action becomes green immediately');
+    assert.ok(d.querySelector('.cert-record .enl-submission-complete'),'submitted evidence becomes green');
+   }
   }
   const {w,d}=await mount('field','chart'),E=w.enlDocumentEvidence;
   assert.equal(E.aggregate(['empty','empty','empty','unimplemented']),'empty');
