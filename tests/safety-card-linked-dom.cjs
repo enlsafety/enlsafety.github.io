@@ -18,7 +18,7 @@ const tick=()=>new Promise(r=>setImmediate(r));
   return {linked:linked(),site,canEdit:['safety','field'].includes(role),document:{revision,source:'edit',template_version:model.template.version,content:{authority:'card-v1',masterValues,values,notes,overrides,provenance:{}},saved_at:new Date().toISOString(),actor_name:'QA'}};
  };
  const card=w.enlSafetyCards(w.document.getElementById('host'),{role},api,()=>true,()=>{});
- await card.open();w.document.querySelector('[data-card-site]').click();await tick();
+ await card.open();assert.equal(w.document.querySelector('[data-card-site]'),null);await tick();
  const q=s=>w.document.querySelector(s),field=k=>q('[data-card-field="'+k+'"]'),set=(k,v)=>{field(k).value=v;field(k).dispatchEvent(new w.Event('input'));};
  assert.equal(field('C9').value,'12');assert.equal(q('[data-card-result="G9"]').textContent,'15');
  assert.ok(q('.safety-card-header-tools [data-card-save]'));assert.equal(q('.safety-card-editor .safety-card-tools'),null);
@@ -41,7 +41,7 @@ const tick=()=>new Promise(r=>setImmediate(r));
   assert.equal(q('[data-cell="M16"]').colSpan,9);assert.equal(q('[data-cell="J12"]').colSpan,16);assert.equal(q('[data-cell="J12"]').parentNode.rowIndex+1,16);assert.equal(q('[data-cell="B21"]').parentNode.rowIndex+1,8);assert.equal(q('[data-cell="B21"]').cellIndex,1);
 
  }else{assert.equal(field('C9').readOnly,true);assert.equal(field('P32').disabled,true);assert.equal(q('[data-card-reset]'),null);set('C9','8');assert.equal(q('[data-card-save]').disabled,true,'read-only synthetic input cannot mark dirty');}
- card.back();assert.ok(q('[data-card-site]'));card.leave();dom.window.close();
+ card.back();assert.equal(q('[data-card-site]'),null);card.leave();dom.window.close();
  console.log('PASS card overrides, reset, source refresh, colors, conflict, print, back and permissions:',role);
  }
 })().catch(e=>{console.error(e);process.exitCode=1});

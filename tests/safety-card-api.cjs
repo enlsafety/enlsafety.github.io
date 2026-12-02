@@ -45,6 +45,20 @@ if(require.main===module)(async()=>{
   const failure=await call('field','save',rollback);assert.equal(failure.status,500);await f.db.exec('alter table enl_site_audit drop constraint qa_reject_card_audit');
   card=await open();assert.equal(card.document.revision,revisionBefore,'audit failure rolls back card revision');assert.equal(card.document.content.masterValues.C9,'35');assert.equal(card.linked.values.C9,'35','audit failure rolls back shared projection');
   await assert.rejects(f.db.query("insert into private.enl_safety_cards(site_id,revision,template_version,content,source,actor_id,actor_name) values('qa-site',999,$1,$2,'edit','old','old')",[model.template.version,JSON.stringify({...card.document.content,authority:undefined,masterValues:undefined})]),/card_primary_required/);
+  // An active master site is visible immediately, even without a workbook.
+  await f.db.exec("insert into enl_site_master(site_id,site_name,active,regular_count,daily_count) values('new-test','신규 검수',true,1,0)");
+  assert.equal((await call('field','list')).body.sites.some(s=>s.site_id==='new-test'),false);
+  for(const action of ['open','links','save'])assert.equal((await call('field',action,{siteId:'new-test'})).status,403);
+  assert.equal((await call('safety','list')).body.sites.some(s=>s.site_id==='new-test'),true);
+  await f.db.exec("update enl_site_master set site_name='신규 명칭' where site_id='new-test'");
+  const first=(await call('safety','open',{siteId:'new-test'})).body;
+  assert.equal(first.document.revision,0);assert.equal(first.document.content.masterValues.D6,'신규 명칭');
+  assert.equal((await f.db.query("select count(*)::int as n from private.enl_safety_cards where site_id='new-test'")).rows[0].n,0);
+  first.document.content.values.D42='첫 저장';
+  const payload={siteId:'new-test',expectedRevision:0,templateVersion:model.template.version,content:first.document.content};
+  const created=await call('safety','save',payload);assert.equal(created.status,200,JSON.stringify(created));
+  assert.equal(created.body.document.revision,1);assert.equal(created.body.document.content.values.D42,'첫 저장');
+  assert.equal((await call('safety','save',payload)).status,409);
   const grants=(await f.db.query("select has_function_privilege('anon','private.enl_site_from_primary_card()','EXECUTE') as anon,has_function_privilege('authenticated','private.enl_site_from_primary_card()','EXECUTE') as signed_in")).rows[0];assert.equal(grants.anon,false);assert.equal(grants.signed_in,false);
 
   console.log('PASS primary-card migration, site projection and protection, original history, atomic save, revisions, role scope, account/incident/approval preservation and audit');

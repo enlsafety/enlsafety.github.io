@@ -1,9 +1,17 @@
 /* Isolated browser fixture: all external requests are blocked; no production credentials. */
 (()=>{
  const role=new URLSearchParams(location.search).get('role')||'safety',actor={id:'fixture-'+role,name:'검수 담당',position:new URLSearchParams(location.search).get('position')||(role==='field'?'현장소장':role==='executive'?'상무':'안전관리자'),role,siteId:['field','worker'].includes(role)?'qa-site':'',active:true};
+ const directory=new URLSearchParams(location.search).get('directory');
+ const last=directory&&history.state?.enlCard?.owner;
+ if(role==='field'&&directory==='joint'){
+   actor.pinHash='b'.repeat(64);
+   if(last){const [id,,siteId]=JSON.parse(last);if(id==='fixture-second'&&siteId==='second'){actor.id=id;actor.siteId=siteId;}}
+ }
  localStorage.clear();sessionStorage.clear();localStorage.setItem('enl_setup_intro_seen_v1','1');localStorage.setItem('enl_safety_session_v3',JSON.stringify({manager:actor,loggedAt:new Date().toISOString()}));
  localStorage.setItem('enl.verified-session.v1',JSON.stringify({key:(['field','worker'].includes(role)?'site:':'hq:')+actor.id,token:'a'.repeat(64),expires:new Date(Date.now()+86400000).toISOString(),policy:{initial:false,nextPrompt:'2099-01-01'}}));
  const sites=[{site_id:'qa-site',site_name:'검수 골프장',active:true,manager_name:'검수 담당'}];
+ const directorySites=directory?[{site_id:'second',site_name:'소피아그린'},{site_id:'three',site_name:'3공장'},{site_id:'green',site_name:'가온'},{site_id:'qa-site',site_name:'검수 골프장'},{site_id:'double',site_name:'까치'},{site_id:'eight',site_name:'12공장'},{site_id:'bj',site_name:'비에이비스타'}]:sites;
+ const peers=directory==='joint'?['qa-site','second'].map((id,i)=>({accountKey:'site:fixture-'+(i?'second':'field'),siteId:id,label:directorySites.find(s=>s.site_id===id).site_name,name:actor.name})):[];
  const incidents=[{id:'qa-incident',siteId:'qa-site',category:'property',status:'reported',summary:'격리된 검수용 작업차량 접촉',eventType:'차량 접촉',occurredAt:'2026-11-04T01:00:00Z',updatedAt:new Date().toISOString(),reporterId:'fixture-field',reporterName:'검수 담당',reportDetails:{place:'검수 구역',incidentHow:'검수용 사고 내용'},photos:[],_syncVersion:1}];
  const moduleKeys=['incident','risk','tbm','organization','training','msds'],serviceKeys=['history','approvals','notices','documents','dashboard',...(role==='safety'?['system']:[])];
  const make=key=>({key,state:['incident','history','notices','system'].includes(key)?'live':'building',enabled:true,preview:false,pilots:[],roles:['safety','manager','executive','field','worker'],canEnter:['incident','history','notices','system'].includes(key)});
@@ -20,15 +28,22 @@
   if(b.action==='platform_analysis_target_get'){const baseline=window.ENLTargetPolicy.baseline(incidents,b.year,b.siteId||'');out={ok:true,baseline,baselineKey:JSON.stringify(baseline),targetYear:b.year+1,record:null};}
   if(b.action==='platform_storage_usage')out={ok:true,fileBytes:120984794,databaseBytes:12886016,projectDatabaseBytes:99056437,quota:{plan:'free',verifiedAt:'2026-11-17',fileBytes:1073741824,databaseBytes:524288000},fileCount:132,unknownFiles:0,checkedAt:'2026-11-17T07:00:00Z'};
   if(b.action==='platform_catalog')out={ok:true,...config};
-  if(b.action==='platform_safety_card_list')out={ok:true,sites:sites.map(s=>({...s,revision:safetyCards.get(s.site_id)?.revision||1,source:safetyCards.get(s.site_id)?.source||'import',saved_at:new Date().toISOString()}))};
+  if(b.action==='joint_sites')out={ok:true,sites:peers};
+  if(b.action==='login_site'&&directory==='joint'){
+    const peer=peers.find(s=>s.accountKey===b.accountKey&&s.siteId===b.siteId);
+    out=peer?{ok:true,person:{personnel_id:peer.accountKey.slice(5),name:peer.name,site_id:peer.siteId,access_role:'field',active:true},deviceSession:'c'.repeat(64),expiresAt:new Date(Date.now()+86400000).toISOString(),passwordPolicy:{initial:false}}:{ok:false,message:'forbidden'};
+  }
+  if(b.action==='platform_safety_card_list')out={ok:true,scope:actor.siteId?'assigned':'all',sites:directorySites.filter(s=>!actor.siteId||s.site_id===actor.siteId).map(s=>({...s,revision:safetyCards.get(s.site_id)?.revision||1,source:safetyCards.get(s.site_id)?.source||'import',saved_at:new Date().toISOString()}))};
   if(b.action==='platform_safety_card_links')out={ok:true,linked:cardLinked()};
   if(b.action==='platform_safety_card_open'||b.action==='platform_safety_card_save'){
    const template=window.ENLSafetyCardModel.template;
    if(!safetyCards.has(b.siteId))safetyCards.set(b.siteId,{revision:1,template_version:template.version,source:'import',actor_name:'엑셀 원본',saved_at:new Date().toISOString(),content:{authority:'card-v1',masterValues:Object.fromEntries(window.ENLSafetyCardModel.masterKeys.map(k=>[k,cardLinked().values[k]||''])),values:{...Object.fromEntries(Object.keys(template.fields).map(k=>[k,''])),D6:'검수 골프장',C9:'12',E9:'10',P41:'미확인'},overrides:{},notes:{D43:'검수 원본 메모'},provenance:{}}});
    if(b.action==='platform_safety_card_save'){const prev=safetyCards.get(b.siteId),next=structuredClone(b.content);for(const key of window.ENLSafetyCardModel.masterKeys)if(Object.hasOwn(next.overrides||{},key)){next.masterValues[key]=next.overrides[key];delete next.overrides[key];}safetyCards.set(b.siteId,{...prev,content:next,revision:prev.revision+1,source:'edit',actor_name:actor.name,saved_at:new Date().toISOString()});}
-   out={ok:true,linked:cardLinked(),site:sites.find(s=>s.site_id===b.siteId),document:structuredClone(safetyCards.get(b.siteId)),canEdit:['safety','field'].includes(role)};
+   out={ok:true,linked:cardLinked(),site:directorySites.find(s=>s.site_id===b.siteId),document:structuredClone(safetyCards.get(b.siteId)),canEdit:['safety','field'].includes(role)};
   }
 
+  if(directory&&b.action==='platform_safety_card_open'&&out.site)out.document.content.masterValues.D6=out.site.site_name;
+  if(b.action?.startsWith('platform_safety_card_')&&b.siteId&&actor.siteId&&b.siteId!==actor.siteId){status=403;out={ok:false,message:'forbidden'};}
   if(b.action==='platform_enter'){const m=[...config.modules,...config.services].find(x=>x.key===b.key);if(!m||m.enabled===false||m.state==='hidden'||m.state!=='live'&&!m.preview){out={ok:false,message:'module_unavailable'};status=403}else out={ok:true,key:b.key,state:m.state}}
   if(b.action==='platform_home_cards'){
    config.omitted=b.omitted;

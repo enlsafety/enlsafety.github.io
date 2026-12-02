@@ -10,7 +10,7 @@
     const item={at:Date.now(),promise};cache.set(key,item);
     try{return await promise;}catch(e){if(cache.get(key)===item)cache.delete(key);throw e;}
   }
-  function open(user,sites){
+  function open(user,sites,cardTarget){
     if(keyOf(currentUser())!==keyOf(user)||document.querySelector('.joint-site-dialog'))return;
     if(window.ENLProcessing?.active()||window.enlIncidentSaveInProgress?.()||window.enlUiModalBusy?.())return;
     const frame=document.querySelector('.app-shell')?.enlWorkspaceFrame;
@@ -19,10 +19,11 @@
     const title=element('h2','담당 사업장 변경');title.id='jointSiteTitle';
     const form=element('form'),label=element('label','업무 사업장'),select=element('select');select.setAttribute('aria-label','업무 사업장');
     for(const site of sites)select.add(new Option(site.label,site.accountKey,false,site.accountKey===keyOf(user)));
+    if(cardTarget){select.value=cardTarget.accountKey;select.disabled=true;}
     label.append(select);
     const passwordLabel=element('label','선택한 사업장 비밀번호'),password=element('input');password.type='password';password.autocomplete='current-password';passwordLabel.append(password);passwordLabel.hidden=!!user.pinHash;
     const note=element('p','선택한 사업장의 자료와 업무 화면으로 전환됩니다.');note.setAttribute('role','status');
-    const footer=element('footer'),cancel=element('button','취소'),submit=element('button','사업장 변경');cancel.type='button';submit.type='submit';submit.disabled=true;footer.append(cancel,submit);
+    const footer=element('footer'),cancel=element('button','취소'),submit=element('button','사업장 변경');cancel.type='button';submit.type='submit';submit.disabled=select.value===keyOf(user);footer.append(cancel,submit);
     form.append(label,passwordLabel,note,footer);d.append(title,form);document.body.append(d);let busy=false;
     const same=()=>d.open&&keyOf(currentUser())===keyOf(user);
     select.onchange=()=>{submit.disabled=select.value===keyOf(user);password.value='';};
@@ -36,7 +37,7 @@
         const target=latest.find(s=>s.accountKey===select.value&&s.accountKey!==keyOf(user));
         if(!target)throw Error('assignment_changed');
         const hash=password.value?await sha256(password.value):user.pinHash;
-        await window.enlLoginToJointSite(target,hash,same);
+        await window.enlLoginToJointSite(target,hash,same,cardTarget?'safetyCard':undefined);
       }catch(error){
         if(!same())return;
         if(error.message==='invalid_login'){passwordLabel.hidden=false;password.value='';note.textContent='선택한 사업장의 비밀번호를 입력해 주세요.';}
@@ -45,8 +46,14 @@
         else note.textContent='사업장을 변경하지 못했습니다. 현재 사업장을 유지합니다. 연결 상태를 확인하고 다시 시도해 주세요.';
       }finally{busy=false;form.inert=false;}
     };
-    d.showModal();select.focus();
+    d.showModal();
+    if(cardTarget&&user.pinHash)form.requestSubmit();
+    else if(cardTarget)password.focus();else select.focus();
   }
+  window.enlCardAssignments={
+    list:user=>user.role==='field'?list(user,true):Promise.resolve([]),
+    enter:(user,target)=>open(user,[target],target)
+  };
   window.enlMountSiteSwitch=(user,menu)=>{
     if(user?.role!=='field'||!menu||menu.querySelector('[data-site-switch]'))return;
     const b=element('button','담당 사업장 변경');b.type='button';b.dataset.siteSwitch='';b.hidden=true;

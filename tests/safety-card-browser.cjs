@@ -2,13 +2,13 @@
 const {chromium,webkit}=require('playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 async function verify(engine,mobile) {
- const browser=await engine.launch();
+ const browser=await engine.launch(engine===chromium&&process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{});
  try{
   for(const role of ['safety','field','manager','executive']){
    const p=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1366,height:900},hasTouch:mobile,isMobile:mobile});
    const errors=[];
    p.on('pageerror',err=>errors.push(err.message));
-   const origin='http://sidebar.test';
+   const origin='https://sidebar.test';
    await p.route('**/*',async route=>{
     const u=new URL(route.request().url()),file=path.join(process.cwd(),u.pathname);
     if(u.origin!==origin||!fs.existsSync(file)||!fs.statSync(file).isFile())return route.abort();
@@ -22,7 +22,7 @@ async function verify(engine,mobile) {
    await nav.locator('[data-hub="safetyCard"]').waitFor({state:'attached'});
    if(mobile)await p.locator('.hub-mobile-menu').click();
    await nav.locator('[data-hub="safetyCard"]').click();
-   await p.locator('[data-card-site="qa-site"]').click();
+   assert.equal(await p.locator('[data-card-site]').count(),0);
    const field=key=>p.locator('[data-card-field="'+key+'"]');
    await field('C9').waitFor();
    assert.ok(!await p.locator('.safety-card-panel').innerText().then(t=>t.includes('엑셀 원본을 반영한 카드입니다.')));
@@ -71,8 +71,6 @@ async function verify(engine,mobile) {
     if(!mobile)await p.pdf({path:'qa-output/safety-card.pdf',format:'A4',printBackground:true,preferCSSPageSize:true});
     await p.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
    }
-   await p.getByRole('button',{name:'사업장 목록으로 뒤로가기',exact:true}).click();
-   await p.locator('[data-card-site="qa-site"]').waitFor();
    await p.getByRole('button',{name:'통합 홈으로 뒤로가기',exact:true}).click();
    assert.equal(await p.locator('[data-worktab="home"]').getAttribute('aria-current'),'page');
    assert.deepEqual(errors,[]);

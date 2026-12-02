@@ -1,6 +1,18 @@
 import "../../safety-card-model.js";
 import {loadSafetyCardLinks,linkedCardKeys} from "./safety-card-links.ts";
 
+// A newly registered site has no workbook history. Read its current master
+// values and create revision 1 only when an authorized editor saves.
+async function firstCard(sql:any,siteId:string) {
+  const model=(globalThis as any).ENLSafetyCardModel;
+  const [row]=await sql`select private.enl_card_initial_master(s) as master from public.enl_site_master s
+    where s.site_id=${siteId} and s.active`;
+  if(!row)return null;
+  return {revision:0,template_version:model.template.version,source:'new',saved_at:null,actor_name:'',
+    content:{authority:'card-v1',masterValues:row.master,
+      values:Object.fromEntries(Object.keys(model.template.fields).map(key=>[key,''])),notes:{},overrides:{},provenance:{}}};
+}
+
 export async function safetyCardRequest(sql:any, actor:any, body:any, reply:any) {
   if(!['safety','field','worker','manager','executive'].includes(actor.role))
     return reply({ok:false,message:'forbidden'},403);
@@ -8,12 +20,12 @@ export async function safetyCardRequest(sql:any, actor:any, body:any, reply:any)
   const visible=scoped?sql`s.site_id=${actor.siteId}`:sql`true`;
   if(body.action==='platform_safety_card_list'){
     const sites=await sql`select s.site_id,s.site_name,s.active,c.revision,c.saved_at,c.actor_name,c.source
-      from public.enl_site_master s join lateral (
+      from public.enl_site_master s left join lateral (
         select revision,saved_at,actor_name,source from private.enl_safety_cards
         where site_id=s.site_id order by revision desc limit 1
-      ) c on true where ${visible} order by s.site_name`;
+      ) c on true where ${visible} and (s.active or c.revision is not null) order by s.site_name`;
     sites.sort((a:any,b:any)=>a.site_name.localeCompare(b.site_name,'ko',{numeric:true}));
-    return reply({ok:true,sites});
+    return reply({ok:true,sites,scope:scoped?'assigned':'all'});
   }
   if(typeof body.siteId!=='string'||!body.siteId||(scoped&&body.siteId!==actor.siteId))
     return reply({ok:false,message:'forbidden'},403);
@@ -22,8 +34,9 @@ export async function safetyCardRequest(sql:any, actor:any, body:any, reply:any)
   const canEdit=actor.role==='safety'||actor.role==='field';
   if(body.action==='platform_safety_card_links')return reply({ok:true,linked:await loadSafetyCardLinks(sql,site.site_id,actor.role)});
   if(body.action==='platform_safety_card_open'){
-    const [document]=await sql`select revision,template_version,content,source,saved_at,actor_name
+    const [stored]=await sql`select revision,template_version,content,source,saved_at,actor_name
       from private.enl_safety_cards where site_id=${site.site_id} order by revision desc limit 1`;
+    const document=stored||await firstCard(sql,site.site_id);
     if(!document)return reply({ok:false,message:'card_unavailable'},404);
     if(actor.role==='worker'){
       const keys=(globalThis as any).ENLSafetyCardModel.incidentKeys;
@@ -34,7 +47,7 @@ export async function safetyCardRequest(sql:any, actor:any, body:any, reply:any)
   if(body.action!=='platform_safety_card_save')return reply({ok:false,message:'unknown_action'},400);
   if(!canEdit)return reply({ok:false,message:'forbidden'},403);
   const model=(globalThis as any).ENLSafetyCardModel;
-  if(body.templateVersion!==model.template.version||!Number.isInteger(body.expectedRevision)||body.expectedRevision<1)
+  if(body.templateVersion!==model.template.version||!Number.isInteger(body.expectedRevision)||body.expectedRevision<0)
     return reply({ok:false,message:'invalid_card_version'},400);
   if(body.content?.authority!=='card-v1')return reply({ok:false,message:'card_source_changed'},409);
   const problem=model.validate(body.content);
@@ -44,8 +57,9 @@ export async function safetyCardRequest(sql:any, actor:any, body:any, reply:any)
     // Read the revision only after taking this lock, preventing stale overwrites.
     const [masterBefore]=await tx`select * from public.enl_site_master where site_id=${site.site_id} for update`;
     await tx`select pg_advisory_xact_lock(hashtextextended(${site.site_id},2913))`;
-    const [previous]=await tx`select revision,template_version,content from private.enl_safety_cards
+    const [stored]=await tx`select revision,template_version,content from private.enl_safety_cards
       where site_id=${site.site_id} order by revision desc limit 1`;
+    const previous=stored||await firstCard(tx,site.site_id);
     if(!previous)return reply({ok:false,message:'card_unavailable'},404);
     if(previous.revision!==body.expectedRevision)return reply({ok:false,message:'card_changed'},409);
     if(previous.template_version!==body.templateVersion)return reply({ok:false,message:'invalid_card_version'},409);

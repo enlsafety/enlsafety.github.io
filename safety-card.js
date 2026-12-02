@@ -4,25 +4,57 @@
   const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
   const button=(text,run,cls)=>{const b=el('button',text,cls);b.type='button';b.onclick=run;return b;};
   const when=value=>new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});
+  const initials='ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ',groups='ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ';
+  const simple=value=>value.replace(/[ㄲㄸㅃㅆㅉ]/g,c=>({'ㄲ':'ㄱ','ㄸ':'ㄷ','ㅃ':'ㅂ','ㅆ':'ㅅ','ㅉ':'ㅈ'})[c]);
+  const canonical=value=>String(value||'').normalize('NFC').replace(/[ᄀ-ᄒ]/g,c=>initials[c.charCodeAt(0)-0x1100]).toLocaleLowerCase('ko').replace(/\s+/g,'');
+  const initial=c=>c>='가'&&c<='힣'?initials[Math.floor((c.charCodeAt(0)-0xac00)/588)]:c;
+  const collator=new Intl.Collator('ko',{numeric:true,sensitivity:'base'});
+  function groupOf(name){
+    const first=canonical(name)[0]||'';
+    if(/[0-9０-９]/.test(first))return '숫자';
+    const key=simple(initial(first));
+    return key&&groups.includes(key)?key:'기타';
+  }
+  function matches(name,query){
+    const text=canonical(name),needle=canonical(query);
+    if(text.includes(needle))return true;
+    for(let start=0;start+needle.length<=text.length;start++){
+      if([...needle].every((ch,i)=>text[start+i]===ch||(initials.includes(ch)&&(initial(text[start+i])===ch||simple(initial(text[start+i]))===ch))))return true;
+    }
+    return false;
+  }
   window.enlSafetyCards=(host,user,api,sameUser,onHome)=>{
     let panel,main,status,sites=[],site=null,record=null,content=null,allowed=false,linked=null,headerTools;
     let sequence=0,busy=false,dirty=false,activeCell='',noteButton,saveButton,backButton,heading,closeNote=null;
-    let searchQuery='';
+    let searchQuery='',fullScope=false,loadingDirectory=false;
+    const owner=JSON.stringify([user.id||user.personnelId,user.role,user.siteId||'']);
+    function remember(id,push=false){
+      if(host.dataset.workspace&&host.dataset.workspace!=='safetyCard')return;
+      const route=history.state?.enlCard;
+      if(route?.owner===owner&&route.id===id)return;
+      if(history.state?.enlModuleEntry!==owner){
+        history.replaceState({enlHub:owner},'');
+        history.pushState({enlModuleEntry:owner,enlCard:{owner,id}},'');
+      }else history[push?'pushState':'replaceState']({enlModuleEntry:owner,enlCard:{owner,id,fromPicker:push}},'');
+    }
     const current=token=>sameUser()&&token===sequence;
-    function canLeave(){return !busy&&(!dirty||confirm('저장하지 않은 안전관리카드 내용이 있습니다. 이동할까요?'));}
-    const beforeUnload=event=>{if(dirty||busy){event.preventDefault();event.returnValue='';}};
-    function leave(){closeNote=null;sequence++;dirty=false;busy=false;record=null;site=null;content=null;panel?.remove();panel=null;window.removeEventListener('beforeunload',beforeUnload);}
+    function canLeave(){return !closeNote&&!busy&&(!dirty||confirm('저장하지 않은 안전관리카드 내용이 있습니다. 이동할까요?'));}
+    const beforeUnload=event=>{if(dirty||busy||closeNote){event.preventDefault();event.returnValue='';}};
+    function leave(){closeNote=null;searchQuery='';sites=[];loadingDirectory=false;sequence++;dirty=false;busy=false;record=null;site=null;content=null;panel?.remove();panel=null;window.removeEventListener('beforeunload',beforeUnload);}
     function navigation(){
-      backButton.textContent='뒤로가기';
-      backButton.setAttribute('aria-label',site?'사업장 목록으로 뒤로가기':'통합 홈으로 뒤로가기');
-      backButton.title=site?'사업장 목록으로':'통합 홈으로';
+      const switchable=site&&sites.length>1;
+      backButton.textContent=switchable?'사업장 변경':'뒤로가기';
+      backButton.setAttribute('aria-label',switchable?'사업장 변경':'통합 홈으로 뒤로가기');
+      backButton.title=switchable?'사업장 선택 화면으로':'통합 홈으로';
       heading.textContent=site?site.site_name+' 안전관리카드':'안전관리카드';
       headerTools.replaceChildren(backButton);
     }
     function back(){
       if(closeNote){closeNote();return;}
+      if(site&&sites.length>1&&history.state?.enlCard?.fromPicker){history.back();return;}
       if(!canLeave())return;
-      if(site)showList();else onHome?.();
+      if(site&&sites.length>1)loadDirectory('');
+      else onHome?.();
     }
     function markDirty(){dirty=true;status.textContent='저장하지 않은 변경사항이 있습니다.';saveButton.disabled=!allowed||busy;paintCalculated();}
     function message(error){
@@ -156,13 +188,14 @@
       try{
         const result=await api({action:'platform_safety_card_save',siteId:site.site_id,expectedRevision:record.revision,templateVersion:record.template_version,content});
         if(!current(token))return;
-        record=result.document;site={...site,...result.site};heading.textContent=site.site_name+' 안전관리카드';const titlePicker=headerTools.querySelector('select');if(titlePicker){const option=[...titlePicker.options].find(o=>o.value===site.site_id);if(option)option.textContent=site.site_name;}content=structuredClone(record.content);content.overrides??={};linked=result.linked;dirty=false;renderPaper();
+        record=result.document;site={...site,...result.site};heading.textContent=site.site_name+' 안전관리카드';content=structuredClone(record.content);content.overrides??={};linked=result.linked;dirty=false;renderPaper();
         status.textContent='저장했습니다. '+when(record.saved_at)+' / '+record.actor_name;
         const summary=sites.find(s=>s.site_id===site.site_id);if(summary)Object.assign(summary,{site_name:site.site_name,revision:record.revision,source:record.source,saved_at:record.saved_at});
       }catch(error){if(current(token))status.textContent=message(error);}
       finally{if(current(token)){busy=false;headerTools.disabled=false;main.querySelector('.safety-card-editor').disabled=false;saveButton.disabled=!dirty||!allowed;}}
     }
     async function refreshLinked(){
+      if(panel&&!site&&!loadingDirectory)return loadDirectory('');
       if(!record||!site||busy)return;
       const token=sequence;
       try{
@@ -174,26 +207,31 @@
         paintCalculated();
       }catch(error){if(current(token)){const info=main.querySelector('.safety-card-link-status');if(info)info.textContent='연동값을 갱신하지 못했습니다. 마지막 조회값입니다. 새로고침해 주세요.';}}
     }
-    async function choose(id,force=false){
+    function clearDetail(){
+      record=null;site=null;content=null;linked=null;activeCell='';allowed=false;dirty=false;
+      headerTools.disabled=false;
+    }
+    async function choose(id,force=false,push=false){
       if(!force&&!canLeave())return;
-      const token=++sequence;busy=false;site=sites.find(s=>s.site_id===id);dirty=false;record=null;
-      if(!site)return showList();
-      navigation();
+      const next=sites.find(item=>item.site_id===id);
+      if(!next)return;
+      if(next.assignment){window.enlCardAssignments.enter(user,next.assignment);return;}
+      const token=++sequence;clearDetail();site=next;
+      remember(id,push);navigation();
       main.replaceChildren(el('p','안전관리카드를 불러오는 중입니다.'));
       try{
         const result=await api({action:'platform_safety_card_open',siteId:id});
         if(!current(token))return;
-        if(result.document.template_version!==model.template.version)throw Error('invalid_card_version');
-        record=result.document;site={...site,...result.site};heading.textContent=site.site_name+' 안전관리카드';const titlePicker=headerTools.querySelector('select');if(titlePicker){const option=[...titlePicker.options].find(o=>o.value===site.site_id);if(option)option.textContent=site.site_name;}content=structuredClone(record.content);content.overrides??={};linked=result.linked;allowed=result.canEdit===true&&['safety','field'].includes(user.role);activeCell='';
-        const tools=headerTools;tools.disabled=false;
-        const picker=el('select');picker.setAttribute('aria-label','안전관리카드 사업장 선택');
-        for(const item of sites)picker.append(new Option(item.site_name,item.site_id));picker.value=id;
-        picker.onchange=()=>{const next=picker.value;picker.value=site.site_id;choose(next);};
+        if(result.site.site_id!==id||result.document.template_version!==model.template.version||!result.linked)throw Error('invalid_card');
+        record=result.document;site=result.site;heading.textContent=site.site_name+' 안전관리카드';
+        content=structuredClone(record.content);content.overrides??={};linked=result.linked;
+        allowed=result.canEdit===true&&['safety','field'].includes(user.role);
+        const tools=headerTools;
         saveButton=button('저장',save,'primary');saveButton.disabled=true;saveButton.dataset.cardSave='';
         noteButton=button('셀 메모',()=>note(activeCell));noteButton.disabled=true;
         const reload=button('새로고침',()=>choose(id));reload.title='최신 내용 불러오기';reload.setAttribute('aria-label','최신 내용 불러오기');
-        tools.append(picker,saveButton,noteButton,button('인쇄 / PDF',print),reload);
-        status=el('p',record.source==='import'?'':'마지막 저장 '+when(record.saved_at)+' / '+record.actor_name,'safety-card-status');status.setAttribute('role','status');
+        tools.append(saveButton,noteButton,button('인쇄 / PDF',print),reload);
+        status=el('p',record.source==='new'?'아직 저장된 카드가 없습니다.':record.source==='import'?'':'마지막 저장 '+when(record.saved_at)+' / '+record.actor_name,'safety-card-status');status.setAttribute('role','status');
         if(!allowed)status.textContent+=(status.textContent?' / ':'')+'조회 전용';
         const fieldset=el('fieldset',null,'safety-card-editor');
         if(!linked)throw Error('linked_data_unavailable');
@@ -202,21 +240,62 @@
         for(const [cls,label] of [['label','항목 구분'],['input-cell','직접 입력'],['select-cell','드롭다운 선택'],['calculated','자동 계산']])legend.append(el('span',label,'safety-card-'+cls));
         main.replaceChildren(status,legend,info,fieldset);renderPaper();
         fieldset.append(main.querySelector('.safety-card-scroll'));
-      }catch(error){if(current(token))main.replaceChildren(el('p','카드를 불러오지 못했습니다.'),button('다시 시도',()=>choose(id,true)),button('사업장 목록',showList));}
+      }catch(error){
+        if(current(token)){record=null;linked=null;allowed=false;navigation();main.replaceChildren(el('p','카드를 불러오지 못했습니다.'),button('다시 시도',()=>loadDirectory(id)));}
+      }
     }
     function showList(){
-      sequence++;dirty=false;site=null;record=null;content=null;linked=null;navigation();
-      const search=el('input');search.type='search';search.value=searchQuery;search.placeholder='사업장 검색';search.setAttribute('aria-label','안전관리카드 사업장 검색');
-      const grid=el('div',null,'safety-card-sites');
+      navigation();
+      const grouped=fullScope||sites.length>5;
+      const bar=el('div',null,'safety-card-directory-bar');
+      const count=el('strong',(fullScope?'전체':'담당')+' 사업장 '+sites.length+'곳');bar.append(count);
+      const results=el('div',null,'safety-card-groups');
+      let search;
+      if(grouped){
+        search=el('input');search.type='search';search.value=searchQuery;search.placeholder='사업장명 또는 초성 검색';
+        search.setAttribute('aria-label','사업장명 또는 초성 검색');bar.append(search);
+      }
+      const feedback=el('span',null,'safety-card-match-count');feedback.setAttribute('role','status');bar.append(feedback);
       const paint=()=>{
-        grid.replaceChildren();
-        for(const item of sites.filter(s=>s.site_name.includes(search.value.trim()))){
-          const b=button('',()=>choose(item.site_id));b.dataset.cardSite=item.site_id;
-          b.append(el('strong',item.site_name));if(item.source!=='import')b.append(el('span','저장 '+when(item.saved_at)));grid.append(b);
+        results.replaceChildren();
+        const query=search?.value.trim()||'';
+        const visible=sites.filter(item=>matches(item.site_name,query));
+        feedback.textContent=query?'검색 결과 '+visible.length+'곳':'';
+        if(!visible.length){results.append(el('p',query?'검색 결과가 없습니다.':'조회 가능한 사업장이 없습니다.'));return;}
+        for(const key of grouped?['숫자',...groups,'기타']:['']){
+          const items=key?visible.filter(item=>groupOf(item.site_name)===key):visible;
+          if(!items.length)continue;
+          const row=el('section',null,'safety-card-site-group');
+          if(key)row.append(el('h3',key));
+          const grid=el('div',null,'safety-card-sites');
+          for(const item of items){
+            const b=button(item.site_name,()=>choose(item.site_id,false,true));b.dataset.cardSite=item.site_id;grid.append(b);
+          }
+          row.append(grid);results.append(row);
         }
-        if(!grid.childElementCount)grid.append(el('p','표시할 사업장 카드가 없습니다.'));
       };
-      search.oninput=()=>{searchQuery=search.value;paint();};main.replaceChildren(search,grid);paint();
+      if(search)search.oninput=()=>{searchQuery=search.value;paint();};
+      main.replaceChildren(bar,results);paint();
+    }
+    async function loadDirectory(requested=''){
+      const token=++sequence;clearDetail();sites=[];loadingDirectory=true;navigation();
+      main.replaceChildren(el('p','사업장 목록을 불러오는 중입니다.'));
+      try{
+        const [result,joint]=await Promise.all([api({action:'platform_safety_card_list'}),window.enlCardAssignments?.list(user)||[]]);
+        if(!current(token))return;
+        const local=new Map(result.sites.map(item=>[item.site_id,item]));
+        const preferred=local.has(requested)?requested:'';
+        fullScope=result.scope==='all';
+        for(const assignment of joint){
+          if(!local.has(assignment.siteId))local.set(assignment.siteId,{site_id:assignment.siteId,site_name:assignment.label,assignment});
+        }
+        sites=[...local.values()].sort((a,b)=>collator.compare(a.site_name,b.site_name)||collator.compare(a.site_id,b.site_id));
+        loadingDirectory=false;
+        if(preferred||sites.length===1&&!sites[0].assignment)return choose(preferred||sites[0].site_id,true);
+        remember('');showList();
+      }catch(error){
+        if(current(token)){loadingDirectory=false;main.replaceChildren(el('p','사업장 목록을 불러오지 못했습니다.'),button('다시 시도',()=>loadDirectory(requested)));}
+      }
     }
     async function open(){
       if(!panel){panel=el('section',null,'hub-tool-panel safety-card-panel');panel.dataset.listWorkspace='safetyCard';host.append(panel);window.addEventListener('beforeunload',beforeUnload);}
@@ -224,10 +303,14 @@
       const header=el('header',null,'safety-card-header');
       backButton=button('뒤로가기',back,'safety-card-back');backButton.dataset.cardBack='';
       heading=el('h2','안전관리카드');headerTools=el('fieldset',null,'safety-card-tools safety-card-header-tools');header.append(heading,headerTools);panel.replaceChildren(header,main);navigation();
-      const token=++sequence;main.append(el('p','사업장 목록을 불러오는 중입니다.'));
-      try{const result=await api({action:'platform_safety_card_list'});if(!current(token))return;sites=result.sites;showList();}
-      catch(error){if(current(token))main.replaceChildren(el('p','사업장 목록을 불러오지 못했습니다.'),button('다시 시도',open));}
+      const route=history.state?.enlCard;
+      return loadDirectory(route?.owner===owner?route.id:'');
     }
-    return {open,leave,back,refreshLinked,hasDetail:()=>!!site,canLeave,canSuspend:()=>!busy};
+    function restore(id){
+      if(record&&site.site_id===id){remember(id);return;}
+      if(!canLeave()){history.pushState({enlModuleEntry:owner,enlCard:{owner,id:site?.site_id||'',fromPicker:!!site&&sites.length>1}},'');return;}
+      loadDirectory(id);
+    }
+    return {open,leave,back,restore,refreshLinked,remember:()=>remember(site?.site_id||''),canLeave,canSuspend:()=>!busy&&!closeNote};
   };
 })();

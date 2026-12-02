@@ -562,6 +562,7 @@
   function showTab(key,historyScope='all'){
     if(active==='incident')incidentView=currentView;
     if(key==='inquiry')inquiryOrigin=active;
+    if(active==='safetyCard'&&history.state?.enlCard?.owner===userKey)history.replaceState({enlModuleEntry:userKey},'');
     const saved=retainedTabs.get(key),view=retainTab();
     if(!opened.includes(key))opened.push(key);
     active=key;host.classList.remove('hub-menu-open','hub-editing');
@@ -571,7 +572,7 @@
     restoringTab=saved||null;
     if(!saved&&(key==='history'||key==='recent'))window.enlRequestHistory?.(historyScope);
     go(saved?.route||native[key]||'platform-tool');
-    if(saved)return;
+    if(saved){if(key==='safetyCard')safetyCards.remember();return;}
     if(key==='organization')org.open();
     if(key==='policy')policy.open();
     if(key==='risk')risk.open();
@@ -900,8 +901,18 @@
     window.scrollTo(0,Number(detail.dataset.listScroll)||0);
   }
   host.boardHistory=state=>{
-    if(active==='safetyCard'&&state?.enlHub===userKey&&safetyCards?.hasDetail()){safetyCards.back();history.pushState({enlModuleEntry:userKey},'');return true;}
-    if(active==='safetyCard'&&state?.enlHub===userKey&&safetyCards&&!safetyCards.canLeave()){history.pushState({enlModuleEntry:userKey},'');return true;}
+    if(state?.enlCard?.owner===userKey&&sameUser()){
+      if(active==='safetyCard')safetyCards.restore(state.enlCard.id);
+      else{
+        const retained=retainedTabs.has('safetyCard');
+        selectTab('safetyCard').then(ok=>{if(ok&&retained)safetyCards.restore(state.enlCard.id);});
+      }
+      return true;
+    }
+    if(active==='safetyCard'&&state?.enlHub===userKey){
+      if(!safetyCards.canLeave()){history.pushState({enlModuleEntry:userKey},'');safetyCards.remember();return true;}
+      selectTab('home');return true;
+    }
     if(active==='organization'&&state?.enlHub===userKey&&org&&!org.canLeave()){history.pushState({enlModuleEntry:userKey},'');return true;}
     if(!boards[active]||!sameUser())return false;
     const entry=state?.enlBoardPost;
@@ -1129,6 +1140,7 @@
   const bannerRenew=setInterval(()=>{if(!sameUser()){clearInterval(bannerRenew);window.removeEventListener('enl-banners-changed',bannerRefresh)}else if(active==='home')loadBanners()},3600000);
   const recentRefresh=()=>{if(sameUser())loadRecent();else window.removeEventListener('enl-activity-changed',recentRefresh)};window.addEventListener('enl-activity-changed',recentRefresh);
   navigation();loadContent();loadRecent();
+  if(history.state?.enlCard?.owner===userKey)queueMicrotask(()=>{if(sameUser())selectTab('safetyCard');});
   return {area,services,status,addShortcut,afterCards,selectTab};
  }
  document.addEventListener('input',ev=>{
