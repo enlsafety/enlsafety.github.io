@@ -176,7 +176,6 @@ async function check(browser, role) {
       await wrapper.locator('[data-hub=edit]').click();
     }
     if(role==='safety'){
-      let firstTop;
       for(feedCount of [0,1,4,5,8,12]){
         await page.goto(origin+'/stable412.html?role=safety&count='+feedCount);
         await page.waitForFunction(()=>currentUser() && window.enlReturnToPlatform);
@@ -191,9 +190,11 @@ async function check(browser, role) {
           const list=wrapper.locator('[data-list='+panel+']');
           assert.ok(await list.evaluate(e=>Math.abs(e.getBoundingClientRect().height-4*parseFloat(getComputedStyle(e).getPropertyValue('--feed-row')))<1));
         }
-        const top=await wrapper.locator('.hub-features').evaluate(e=>e.getBoundingClientRect().top+scrollY);
-        if(firstTop===undefined)firstTop=top;
-        assert.ok(Math.abs(top-firstTop)<=1,'stable features top '+top+' vs '+firstTop);
+        const weeks=wrapper.locator('.hub-week-items');
+        assert.ok(await weeks.evaluateAll(lists=>lists.every(list=>{
+          const last=list.lastElementChild;
+          return list.scrollHeight<=list.clientHeight+1&&last.getBoundingClientRect().bottom<=list.getBoundingClientRect().bottom+1;
+        })),'both week lists expand to show every entry');
       }
     }
     console.log('PASS',role,'eight viewport widths, notice priority, detail links, schedule, approvals and card visibility');
