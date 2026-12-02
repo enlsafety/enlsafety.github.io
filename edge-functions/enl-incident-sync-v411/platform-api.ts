@@ -128,6 +128,10 @@ function boardAttachment(f:any){
 function scheduleDetails(input:any){
  if(!input||typeof input!=='object'||Array.isArray(input))throw Error('invalid_event_details');
  const result:any={};
+ if(input.completed!==undefined){
+  if(typeof input.completed!=='boolean')throw Error('invalid_event_details');
+  result.completed=input.completed;
+ }
  for(const [key,max] of Object.entries({site:150,address:1000,manager:150,managerPhone:50,clerk:150,clerkPhone:50,trip:150,alpSelection:30})){
   if(input[key]!==undefined&&(typeof input[key]!=='string'||input[key].length>max))throw Error('invalid_event_details');
   result[key]=input[key]||'';
@@ -321,7 +325,7 @@ export async function platformRequest(sql:any,actor:any,body:any,reply:any){
         for(const f of assets){const [old]=await tx`select name,mime,replace(encode(bytes,'base64'),E'\\n','') as base64 from private.enl_board_assets where content_id=${id}::uuid and id=${f.id}::uuid`;if(old&&(old.name!==f.name||old.mime!==f.mime||old.base64!==f.base64))return reply({ok:false,message:'immutable_asset'},400);}
         [after]=await tx`update private.enl_hub_content set title=${title},body=${text},label=${label},site_id=${site||null},starts_at=${kind==='event'?start:null}::timestamptz,ends_at=${kind==='event'?end:null}::timestamptz,revision=revision+1,updated_at=now(),updated_by=${actor.id} where id=${id}::uuid returning *`;
       }else [after]=await tx`insert into private.enl_hub_content(kind,title,body,label,site_id,starts_at,ends_at,created_by,updated_by) values(${kind},${title},${text},${label},${site||null},${kind==='event'?start:null}::timestamptz,${kind==='event'?end:null}::timestamptz,${actor.id},${actor.id}) returning *`;
-      if(eventDetails!==undefined){[after]=await tx`update private.enl_hub_content set event_details=${tx.json(eventDetails)}::jsonb where id=${after.id} returning *`;}
+      if(eventDetails!==undefined){[after]=await tx`update private.enl_hub_content set event_details=event_details || ${tx.json(eventDetails)}::jsonb where id=${after.id} returning *`;}
       if(publication!==undefined){
         [after]=await tx`update private.enl_hub_content set pinned=${publication.pinned},expires_at=${publication.expiresAt}::timestamptz,shared_sites=${tx.json(publication.sites)}::jsonb where id=${after.id} returning *`;
       }

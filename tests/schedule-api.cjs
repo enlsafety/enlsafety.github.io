@@ -27,5 +27,12 @@ const legacy=await call('safety','platform_hub_save',{...base,eventDetails:undef
 const audit=await f.db.query("select count(*)::int n from private.enl_hub_content_audit where action='update'");assert.equal(audit.rows[0].n,5);
 assert.equal((await call('safety','platform_hub_archive',{id:a.id,revision:4})).status,200);
 assert.equal((await call('safety','platform_schedule_list',range)).body.items.length,1);
+const edit=(revision,extra)=>call('safety','platform_hub_save',{...base,id:b.id,revision,eventDetails:{...base.eventDetails,...extra}});
+const revision=(await call('safety','platform_schedule_list',range)).body.items[0].revision;
+assert.equal((await edit(revision,{completed:'yes'})).status,400);
+assert.equal((await edit(revision,{completed:true})).body.item.event_details.completed,true);
+assert.equal((await edit(revision,{completed:false})).status,409);
+assert.equal((await edit(revision+1,{})).body.item.event_details.completed,true);
+assert.equal((await edit(revision+2,{completed:false})).body.item.event_details.completed,false);
 console.log('PASS schedule: roles, site scope, Seoul dates, details, atomic swap, duration, conflicts, undo, today, legacy compatibility and archive audit');
 }finally{await f.db.close();}})().catch(e=>{console.error(e);process.exit(1)});

@@ -888,6 +888,10 @@
         const stamp=first===last?monthDay(first)+' '+time(item.starts_at):monthDay(first)+' ~ '+monthDay(last);
         const row=rowButton(list,item.title,stamp,()=>readContent(item),'calendar');
         row.classList.add('hub-event-row');row.title=item.title;
+        const status=document.createElement('span'),done=item.event_details?.completed===true;
+        status.className='hub-event-status'+(done?' is-complete':'');
+        status.textContent=done?'✓ 완료':'미완료';
+        row.querySelector('svg').replaceWith(status);
       }
       if(!entries.length)list.innerHTML='<p>등록된 일정이 없습니다.</p>';
       group.append(heading,list);sections.push(group);
