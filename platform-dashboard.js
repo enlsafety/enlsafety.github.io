@@ -442,7 +442,7 @@
   const canManageBoard=item=>admin||(item.kind==='request'&&u.role==='field'&&['현장소장','파트장','서무'].includes(u.position)&&item.created_by===(u.id||u.personnelId)&&item.site_id===u.siteId);
   const sidebarBuiltins={safetyCard:{title:'안전관리카드',icon:'safety-card'},boards:{title:'게시판',icon:'bulletins'}};
   const boardKey=kind=>Object.keys(boards).find(key=>boards[key].kind===kind);
-  const builtins={...Object.fromEntries(Object.entries(boards).map(([key,b])=>[key,b.title])),home:'통합 홈',safetyCard:sidebarBuiltins.safetyCard.title,support:'공통업무지원서비스',schedule:'전체 일정',recent:'최근 업무 기록',inquiry:admin?'문의함':'안전관리자 문의'};
+  const builtins={...Object.fromEntries(Object.entries(boards).map(([key,b])=>[key,b.title])),home:'통합 홈',safetyCard:sidebarBuiltins.safetyCard.title,support:'공통업무지원서비스',schedule:'일정관리',recent:'최근 업무 기록',inquiry:admin?'문의함':'안전관리자 문의'};
   let stripSignature='';
   let active='home',request=0,incidentView='',inquiryOrigin='home';
   const strip=document.createElement('nav');
@@ -459,7 +459,7 @@
     const selectedFeature=documentInfo(active)?.key||active;
     const trainingGroup=host.querySelector('.hub-training-menus');
     if(trainingGroup){const selected=!!documentMenuItems().find(m=>m.key==='training')?.children?.some(m=>m.key===selectedFeature);trainingGroup.classList.toggle('has-active',selected);if(selected)trainingGroup.open=true;}
-    const selectedMenu=boards[active]?'boards':['home','support','safetyCard'].includes(active)?active:'feature:'+selectedFeature;
+    const selectedMenu=boards[active]?'boards':['home','support','safetyCard','schedule'].includes(active)?active:'feature:'+selectedFeature;
     host.querySelectorAll('.hub-sidebar nav [data-hub]').forEach(b=>{
       const selected=b.dataset.hub===selectedMenu;b.classList.toggle('on',selected);
       if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
@@ -723,6 +723,7 @@
     const previousTraining=nav.querySelector('.hub-training-menus');if(previousTraining)trainingExpanded=previousTraining.open;
     nav.innerHTML=action('home',sidebarIcon('home')+'<span>홈</span>',active==='home'?'on':'');
     nav.firstElementChild.onclick=()=>dispatch('home');
+    const scheduleButton=document.createElement('button');scheduleButton.type='button';scheduleButton.dataset.hub='schedule';scheduleButton.innerHTML=sidebarIcon('schedule')+'<span>일정관리</span>';scheduleButton.onclick=()=>dispatch('schedule');nav.append(scheduleButton);
     if(admin){
       const edit=editPanel.querySelector('[data-edit]'),cancel=editPanel.querySelector('[data-cancel]');
       edit.textContent=sidebarDraft?'순서 저장':'편집모드';edit.disabled=!catalog||savingSidebar;
@@ -913,6 +914,7 @@
   };
   async function readContent(x,originKey,push=true){
     const key=boardKey(x.kind);
+    if(!key&&x.kind==='event')return window.ENLSchedule.open(scheduleContext(),x,()=>host.querySelector('[data-list-workspace="schedule"]')?._schedule?.reload());
     if(!key){
       const d=dialog(host,'일정 상세'),box=d.querySelector('.hub-dialog-body');
       box.innerHTML='<h3>'+safe(x.title)+'</h3><p class="hub-detail-meta">'+safe(x.site_name||'전체 사업장')+' / '+safe(date(x.starts_at)+' '+time(x.starts_at)+' ~ '+time(x.ends_at))+'</p><div class="hub-detail-body"></div>';
@@ -968,7 +970,7 @@
       b.onclick=async()=>{b.disabled=true;try{const f=await get();if(!f)return;const url=boardBlob(f);const a=document.createElement('a');a.href=url;a.download=f.name;post.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}catch{b.textContent='다시 다운로드: '+file.name}finally{b.disabled=false}};
     }
   }
-  async function editContent(item){const kind=item.kind,requestBoard=kind==='request',board=boards[boardKey(kind)],d=dialog(host,(board?.title||'일정')+(item.id?' 수정':' 등록')),box=d.querySelector('.hub-dialog-body');
+  async function editContent(item){if(item.kind==='event')return window.ENLSchedule.edit(scheduleContext(),item);const kind=item.kind,requestBoard=kind==='request',board=boards[boardKey(kind)],d=dialog(host,(board?.title||'일정')+(item.id?' 수정':' 등록')),box=d.querySelector('.hub-dialog-body');
    if(board)d.classList.add('hub-board-edit');
    if(board&&!loaded)await loadContent();
    if(!sameUser()||!d.open)return;
@@ -1090,27 +1092,12 @@
     }
     await load();
   }
+  function scheduleContext(){return {host,admin,api,sameUser,changed:loadContent,sites:async()=>{if(admin&&!content.publicationSites)await loadContent();return content.publicationSites||data.sites||[];}};}
   function listSchedule(){
     let panel=host.querySelector('[data-list-workspace="schedule"]');
-    if(!panel){panel=document.createElement('section');panel.className='hub-tool-panel';panel.dataset.listWorkspace='schedule';host.append(panel)}
+    if(!panel){panel=document.createElement('section');panel.className='hub-tool-panel';panel.dataset.listWorkspace='schedule';host.append(panel);}
     panel.hidden=false;
-    panel.innerHTML='<h2>'+tabTitle('schedule')+'</h2><div class="hub-list-tools">'+(admin?action('new','＋ 일정 등록'):'')+action('reload','새로고침')+'</div><label class="hub-date-filter">조회 날짜 <input type="date" value="'+day()+'"></label><div data-content-list></div>';
-    const input=panel.querySelector('input'),target=panel.querySelector('[data-content-list]');
-    panel.querySelector('[data-hub=new]')?.addEventListener('click',()=>editContent({kind:'event'}));
-    function paint(events){
-      const selected=input.value||day();
-      target.replaceChildren();
-      for(const x of events.filter(x=>day(new Date(x.starts_at))<=selected&&day(new Date(x.ends_at))>=selected)){
-        rowButton(target,x.title,time(x.starts_at)+' ~ '+time(x.ends_at),()=>readContent(x));
-      }
-      if(!target.children.length)target.innerHTML='<p class="hub-empty">등록된 항목이 없습니다.</p>';
-    }
-    async function reload(){
-      const selected=input.value||day();
-      try{const r=await api({action:'platform_hub',date:selected});if(target.isConnected&&sameUser()&&selected===(input.value||day()))paint(r.events||[])}
-      catch{if(target.isConnected)target.textContent='일정을 불러오지 못했습니다.'}
-    }
-    panel.querySelector('[data-hub=reload]').onclick=reload;input.onchange=reload;paint(content.events);
+    return window.ENLSchedule.mount(panel,scheduleContext());
   }
   function search(){const d=dialog(host,'통합검색'),box=d.querySelector('.hub-dialog-body');box.innerHTML='<label class="hub-search-label">검색어<input type="search" placeholder="메뉴, 사고, 공지사항, 일정 검색" maxlength="100"></label><p>조회 권한이 있는 현재 자료에서 검색합니다.</p><div data-results></div>';const input=box.querySelector('input'),out=box.querySelector('[data-results]');const paint=()=>{out.replaceChildren();const q=input.value.trim().toLocaleLowerCase();if(!q)return;let count=0;for(const m of items().filter(m=>m.state!=='hidden'&&featureName(m).toLocaleLowerCase().includes(q))){rowButton(out,featureName(m),'업무 메뉴',()=>{d.close();clickFeature(m.key)});count++}if(entry('incident')?.state==='live'&&entry('incident')?.enabled!==false&&entry('incident')?.canEnter!==false)for(const i of scopedIncidents().filter(i=>[i.eventType,i.summary,siteById(i.siteId)?.name].join(' ').toLocaleLowerCase().includes(q)).slice(0,30)){rowButton(out,i.eventType||'사고보고',siteById(i.siteId)?.name||'',()=>openIncident(i.id));count++}for(const x of [...content.notices,...content.events].filter(x=>[x.title,x.body].join(' ').toLocaleLowerCase().includes(q))){rowButton(out,x.title,x.kind==='notice'?'공지사항':'일정',()=>{d.close();readContent(x)});count++}if(!count)out.innerHTML='<p class="hub-empty">검색 결과가 없습니다.</p>'};input.oninput=paint;input.focus()}
   function guide(){const d=dialog(host,'모듈 안내');d.querySelector('.hub-dialog-body').innerHTML='<p>운영 중인 업무는 카드를 눌러 바로 이용할 수 있습니다. 구현 중인 업무는 관리자가 허용한 시험 사용자만 진입합니다.</p><p>공지사항과 일정은 안전관리자가 등록하고 대상 사업장의 사용자에게 공유합니다.</p>'+(admin?'<p>편집을 누르면 이름 수정, 접근 설정, 순서 이동 도구가 나타납니다. 손잡이를 끌거나 접근 설정의 앞으로/뒤로 버튼으로 순서를 변경하세요.</p>':'')}

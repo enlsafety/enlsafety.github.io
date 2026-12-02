@@ -97,6 +97,11 @@ jobs:
           node tests/personnel-card-sync.cjs
           node tests/safety-card-api.cjs
           node tests/activity-history.cjs
+      - name: Shared schedule regression
+        run: |
+          node tests/schedule-api.cjs
+          node tests/schedule-dom.cjs
+          node tests/schedule-export.cjs
       - name: Supervisor appointment workflow regression
         run: |
           node tests/supervisor-appointments.cjs

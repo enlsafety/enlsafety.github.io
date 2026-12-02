@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="ko" style="--calendar-font: 9pt;"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>이앤엘 | 사업장 안전지원 현장점검 일정표</title><style>
+:root{--navy:#173b67;--blue:#286cad;--sky:#eaf5fd;--paper:#fff;--line:#dce7f2;--ink:#20334b;--muted:#6b7f95;--bg:#f3f7fb;--red:#b85c26;--good:#176d54;}
+*{box-sizing:border-box}html{font-family:Malgun Gothic,Apple SD Gothic Neo,Noto Sans KR,sans-serif;color:var(--ink);font-size:13px}body{margin:0;background:var(--bg);line-height:1.42}button,input,textarea,select{font:inherit}button{cursor:pointer}a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}
+.wrap{max-width:1430px;padding:24px 20px 50px;margin:0 auto}.header{background:linear-gradient(118deg,#123761,#236fae);color:white;padding:22px 25px;border-radius:18px;box-shadow:0 8px 24px #173b671c}.eyebrow{letter-spacing:.17em;font-size:11px;font-weight:700;color:#b9d9f5}.header h1{font-size:25px;letter-spacing:-.06em;margin:6px 0 5px}.header p{color:#e2eef8;margin:0;font-size:12px}.header-row{display:flex;justify-content:space-between;gap:16px;align-items:center}.header-mark{font-weight:900;letter-spacing:.05em;border:1px solid #cde4fa99;border-radius:10px;padding:9px 15px;font-size:14px}.toolbar{display:flex;gap:7px;flex-wrap:wrap;margin:14px 0}.btn{border:1px solid #cbdbe9;background:white;color:var(--navy);font-weight:800;border-radius:9px;padding:9px 13px;box-shadow:0 2px 5px #abc0d011}.btn.primary{background:var(--blue);color:white;border-color:var(--blue)}.btn.danger{color:#a4343c;border-color:#e2b5b8}.btn:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #2f87de;outline-offset:1px}.muted{color:var(--muted)}.callout{padding:10px 14px;margin:11px 0 13px;background:#fff;border-left:4px solid #5aa7dc;border-radius:8px;line-height:1.6;font-size:12px}.callout.warning{border-left-color:#eeb66c;background:#fff9eb}.section-title{display:flex;justify-content:space-between;align-items:center;margin:15px 0 7px}.section-title h2{margin:0;font-size:17px;color:var(--navy)}.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin:14px 0}.kpi{border-radius:11px;border:1px solid var(--line);background:#fff;padding:11px 14px}.kpi .lab{font-size:11px;color:var(--muted)}.kpi .val{font-weight:850;font-size:20px;color:var(--navy);margin:3px 0}.kpi .sub{font-size:10px;color:var(--muted)}.help{font-size:11px;color:var(--muted);margin:9px 2px}.stamp{color:#cde3f5;font-size:11px;text-align:right}.footer{font-size:10px;color:#688199;line-height:1.55;border-top:1px solid var(--line);padding:7px 0 0;margin-top:10px}.table-wrap{overflow:auto;background:white;border:1px solid var(--line);border-radius:12px}table{width:100%;border-collapse:collapse}th,td{padding:8px;border-bottom:1px solid #dfebf3;text-align:left;vertical-align:middle}thead th{font-size:11px;background:#e7f2fc;color:#214c7b;font-weight:850;white-space:nowrap}tbody tr:last-child td{border-bottom:0}.right{text-align:right}.center{text-align:center}.nowrap{white-space:nowrap}.num{font-variant-numeric:tabular-nums}.empty{color:#b4bec9}.text-input,.num-input,.select-input{border:1px solid #d2e2ef;background:#f6fbff;padding:5px 7px;border-radius:6px;color:var(--ink)}.num-input{max-width:88px;text-align:right}.text-input{width:100%;min-width:80px}.select-input{max-width:100%}.no-print{display:initial}
+@page{size:A4 landscape;margin:7mm}
+@media print{html{font-size:8px}body{background:white;-webkit-print-color-adjust:exact;print-color-adjust:exact}.wrap{max-width:none;padding:0;margin:0}.header{box-shadow:none;border-radius:0;padding:4mm 5mm}.header h1{font-size:15px}.header p,.stamp{font-size:8px}.eyebrow{font-size:7px}.header-mark{font-size:9px;padding:5px 8px}.toolbar,.no-print{display:none!important}.callout{font-size:8px;padding:5px 8px;margin:4px 0 6px}.kpis{gap:5px;margin:7px 0}.kpi{padding:6px 9px}.kpi .lab{font-size:8px}.kpi .val{font-size:16px}.kpi .sub{font-size:7px}.section-title{margin:6px 0 4px}.section-title h2{font-size:11px}.footer,.help{font-size:7px}.table-wrap{border-radius:0;overflow:visible}th,td{padding:4px 6px}thead th{font-size:7.5px}.num-input,.text-input,.select-input{border:0;background:transparent!important;color:#20334b;padding:0;box-shadow:none;font-size:7.5px}button{display:none!important}a{color:inherit!important;text-decoration:none!important}}
+
+.subhead{margin:12px 0 10px;display:flex;gap:7px;flex-wrap:wrap}.chip{display:inline-flex;align-items:center;padding:7px 11px;border-radius:8px;background:white;border:1px solid var(--line);font-weight:800;font-size:11px}.chip b{color:#24649e;margin-right:5px}
+.week{margin-bottom:10px}.week-top{display:flex;justify-content:space-between;align-items:baseline;margin:12px 1px 5px}.week-top strong{font-size:12px;color:#3d678d}.week-top small{color:#8b9bad;font-size:10px}.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.day{min-height:228px;background:white;border-radius:10px;border:1px solid #d4e2ef;overflow:hidden;display:flex;flex-direction:column}.day .datebar{background:#edf5fc;padding:6px 9px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #ddebf5}.datebar strong{font-size:12px;color:#1c507e}.datebar span{font-size:10px;color:#7188a0}.day.active{border-color:#83b0d8}.day.active .datebar{background:#d9edf9}.events{padding:6px 7px 3px;display:flex;flex-direction:column;gap:6px}.event{padding:7px 8px 6px;border:1px solid #cfdfeb;background:#f9fcff;border-left:3px solid #3b81bc;border-radius:6px;cursor:pointer;position:relative}.event.over{border-left-color:#bb8745;background:#fffcf6}.time{background:#246fb0;border-radius:4px;color:#fff;font-weight:800;font-size:10px;padding:2px 5px;display:inline-block}.event h3{font-size:12px;margin:3px 0 3px;color:#173e68;line-height:1.2}.site-address{font-size:10px;color:#475e76;line-height:1.42;margin:1px 0 3px;overflow-wrap:anywhere}.contacts{display:flex;flex-direction:column;gap:1px}.contact{font-size:9.4px;letter-spacing:-.025em;line-height:1.34;color:#324d65}.contact b{color:#1f5687}.contact a{color:#324d65}.contact em{font-size:9px;color:#9a733d;font-style:normal}.event-foot{border-top:1px dashed #d1e1ee;padding-top:3px;margin-top:4px;color:#70879a;font-size:9px}.daymemo{width:calc(100% - 14px);min-height:38px;flex:1;margin:5px 7px 8px;padding:3px 4px;border:0;border-radius:0;resize:vertical;outline:0!important;font-size:10px;color:#2b4d6a;background:repeating-linear-gradient(to bottom,transparent 0px,transparent 17px,#e4edf4 18px)}.legend{display:flex;gap:15px;flex-wrap:wrap;color:#687f96;font-size:10px}.legend span{display:inline-flex;align-items:center;gap:5px}.dot{height:7px;width:7px;border-radius:50%;display:inline-block;background:#3784bb}.dot.orange{background:#bf944c}
+.hidden{display:none!important}.overlay{position:fixed;z-index:1000;inset:0;background:#122a449c;display:flex;align-items:center;justify-content:center;padding:20px}.modal{width:min(640px,98vw);max-height:92vh;overflow:auto;background:white;border-radius:14px;padding:22px;box-shadow:0 18px 60px #06162855}.modal h2{margin:0 0 13px;color:#1d4773;font-size:18px}.edit-grid{display:grid;grid-template-columns:1fr 1fr;gap:11px}.field.full{grid-column:1/-1}.field label{display:block;font-weight:800;color:#47627e;font-size:11px;margin-bottom:4px}.field input,.field textarea,.field select{width:100%;padding:8px;border:1px solid #c3d8ea;border-radius:6px;background:#f6fbff}.field textarea{min-height:58px;resize:vertical}.modal-actions{display:flex;justify-content:space-between;gap:8px;margin-top:16px}
+@media print{
+ .header{padding:3mm 5mm}.header h1{font-size:15px;margin:2px 0}.header p{font-size:8px}.subhead{margin:3px 0}.chip{padding:2px 5px;font-size:7px}.week{margin-bottom:1mm}.week-top{margin:1.5mm 1mm 1mm}.week-top strong{font-size:8px}.week-top small{display:none}.grid{gap:1.2mm}.day{min-height:49mm;max-height:49mm;border-radius:2px}.week:nth-child(2) .day{min-height:39mm;max-height:39mm}.day .datebar{padding:1mm 1.5mm}.datebar strong{font-size:8.2px}.datebar span{font-size:7px}.events{padding:1mm;gap:1mm}.event{padding:.8mm 1mm .7mm;border-radius:0;border-left-width:2px}.event h3{font-size:8px;margin:.6mm 0}.time{font-size:7.2px;padding:.3mm 1mm}.site-address{font-size:6.9px;line-height:1.15;margin:0 0 .5mm}.contact{font-size:6.8px;line-height:1.16;white-space:normal}.contact em{font-size:6.8px}.event-foot{font-size:6.4px;padding-top:.5mm;margin-top:.6mm;line-height:1.15}.daymemo{min-height:4mm;margin:1mm 1mm 0;padding:0;font-size:7px;line-height:1.15;background:repeating-linear-gradient(to bottom,transparent 0px,transparent 3.6mm,#e4edf4 3.8mm);resize:none}.legend{display:none}.footer{display:none!important}
+}
+
+/* 기안문서용: 동일 크기의 일정칸, 메모창 및 부연 설명 제거 */
+.header{box-shadow:none;border-radius:11px;padding:18px 21px}
+.header h1{font-size:23px;letter-spacing:-.04em;margin:0 0 5px}
+.header p{font-size:12px}
+.header-summary{color:#cee4f9}
+.toolbar{margin:10px 0}
+.week{margin:0 0 9px}
+.week-top{margin:7px 1px 4px}
+.week-top strong{font-size:11px}
+.grid{gap:7px;grid-template-columns:repeat(5,minmax(0,1fr))}
+.day{height:245px;min-height:245px;max-height:245px;overflow:hidden;border:1px solid #cfdfeb;border-radius:7px;box-shadow:none}
+.day .datebar{flex:0 0 auto;min-height:29px;padding:5px 8px}
+.events{padding:6px;gap:5px;flex:1;min-height:0}
+.event{cursor:pointer;padding:6px 6px 5px;border-left-width:3px;overflow:hidden}
+.event-head{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:3px}
+.event-head h3{margin:0;color:#183e69;line-height:1.15;font-size:11px}
+.event-head .time{font-size:9px;padding:2px 4px;flex:none}
+.site-address{font-size:9px;line-height:1.28;overflow-wrap:anywhere;margin:0 0 4px}
+.contact{font-size:9px;line-height:1.31;letter-spacing:-.03em;overflow-wrap:anywhere}
+.contact b{display:inline-block;width:22px}
+.verify,.visit-tag{display:inline-block;flex:none;font-weight:700;font-size:8px;border-radius:3px;padding:1px 3px;color:#9c6022;background:#fff1d8}
+.visit-tag{color:#296387;background:#e6f4fc}
+.daymemo,.subhead,.callout,.footer,.event-foot,.legend{display:none!important}
+@page{size:A4 landscape;margin:7mm}
+@media print{
+ html{font-size:8px} body{margin:0;background:white;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ .wrap{max-width:none;margin:0;padding:0}
+ .header{border-radius:0;padding:3mm 4mm;height:17mm}
+ .header h1{font-size:16px;margin:0 0 1mm;line-height:1.18}
+ .header p{font-size:8px;line-height:1.2}
+ .header-mark{font-size:10px;padding:1.2mm 2mm}
+ .toolbar,.no-print,.overlay{display:none!important}
+ .week{margin:0 0 1.15mm;break-inside:avoid;page-break-inside:avoid}
+ .week-top{height:4mm;margin:0;padding-top:.8mm}
+ .week-top strong{font-size:8.5px}
+ .grid{gap:1.3mm;grid-template-columns:repeat(5,minmax(0,1fr))}
+ .day,.week:nth-child(2) .day{height:53mm!important;min-height:53mm!important;max-height:53mm!important;border-radius:1.2mm;overflow:hidden}
+ .day .datebar{min-height:4.9mm;height:4.9mm;padding:.7mm 1.5mm}
+ .datebar strong{font-size:9px}
+ .datebar span{font-size:7.5px}
+ .events{padding:1mm;gap:.75mm;min-height:0}
+ .event{border-left-width:1.6px;padding:.7mm .8mm .65mm;border-radius:.65mm;break-inside:avoid}
+ .event-head{gap:.75mm;margin-bottom:.4mm;flex-wrap:wrap}
+ .event-head h3{font-size:9px;line-height:1.1}
+ .event-head .time{font-size:8px;padding:.2mm .8mm}
+ .site-address{font-size:8px;line-height:1.17;margin:0 0 .55mm;overflow-wrap:anywhere}
+ .contact{font-size:8px;line-height:1.2;white-space:normal}
+ .contact b{width:4.7mm}
+ .verify,.visit-tag{font-size:7px;padding:.1mm .5mm}
+ .header-summary{color:#cee4f9}
+}
+
+
+/* 읽기 쉬운 큰 글씨: 원본 대비 약 5pt 확대. 편집 기능과 일정 데이터 보존 */
+.header h1{font-size:30px}
+.header p{font-size:18.7px}
+.header-mark{font-size:20.7px}
+.week-top strong{font-size:17.7px}
+.day{height:390px;min-height:390px;max-height:390px}
+.day .datebar{min-height:39px;padding:7px 8px}
+.datebar strong{font-size:18.7px}
+.datebar span{font-size:16.7px}
+.events{padding:6px;gap:5px}
+.event{padding:6px 6px 5px}
+.event-head{gap:4px;margin-bottom:4px}
+.event-head h3{font-size:17.7px;line-height:1.18}
+.event-head .time{font-size:15.7px;padding:3px 5px}
+.site-address{font-size:15.7px;line-height:1.23;margin-bottom:4px}
+.contact{font-size:15.7px;line-height:1.28;letter-spacing:-.04em}
+.contact b{width:30px}
+.verify,.visit-tag{font-size:14.7px;padding:2px 4px}
+@page{size:A4 landscape;margin:6mm}
+@media print{
+ .wrap{padding:0!important;margin:0!important;max-width:none}
+ .header{height:14.5mm;padding:.7mm 3mm;box-shadow:none;border-radius:0}
+ .header h1{font-size:22.7px;line-height:1.16;margin:0 0 .6mm}
+ .header p{font-size:14.7px;line-height:1.15}
+ .header-mark{font-size:16.7px;padding:1mm 1.6mm}
+ .week{margin:0 0 .7mm!important;break-inside:avoid;page-break-inside:avoid}
+ .week-top{display:none!important}
+ .grid{gap:1.1mm;grid-template-columns:repeat(5,minmax(0,1fr))}
+ .day,.week:nth-child(2) .day{height:60mm!important;min-height:60mm!important;max-height:60mm!important;border-radius:1mm;overflow:hidden}
+ .day .datebar{height:6mm;min-height:6mm;padding:.55mm 1.1mm}
+ .datebar strong{font-size:16.5px;line-height:1.1}
+ .datebar span{font-size:13.8px;line-height:1.1}
+ .events{padding:.45mm;gap:.3mm}
+ .event{border-left-width:1.5px;padding:.3mm .45mm;break-inside:avoid;border-radius:.6mm;overflow:visible;flex-shrink:0}
+ .event-head{gap:.45mm;margin-bottom:.3mm;flex-wrap:wrap}
+ .event-head h3{font-size:15.7px;line-height:1.13}
+ .event-head .time{font-size:14.7px;padding:.12mm .5mm;line-height:1.1}
+ .site-address{font-size:14.7px;line-height:1.14;margin:0 0 .3mm;overflow-wrap:anywhere}
+ .contact{font-size:14.7px;line-height:1.15;letter-spacing:-.03em;white-space:normal}
+ .contact b{width:auto;margin-right:.7mm}
+ .verify,.visit-tag{font-size:13.2px;padding:.1mm .5mm;line-height:1.1}
+ .event.over{background:#fffcf6}
+}
+
+
+/* 사용자 글씨 크기 조절: 화면과 A4 인쇄에 동일한 pt 값을 적용 */
+:root{--calendar-font:9pt}
+.header h1{font-size:calc(var(--calendar-font) * 1.65)}
+.header p{font-size:calc(var(--calendar-font) * 1.08)}
+.header-mark{font-size:calc(var(--calendar-font) * 1.20)}
+.week-top strong{font-size:calc(var(--calendar-font) * 1.15)}
+.datebar strong{font-size:calc(var(--calendar-font) * 1.19)}
+.datebar span{font-size:calc(var(--calendar-font) * .88)}
+.event-head h3{font-size:calc(var(--calendar-font) * 1.08)}
+.event-head .time{font-size:calc(var(--calendar-font) * .98)}
+.site-address,.contact{font-size:var(--calendar-font)}
+.verify,.visit-tag{font-size:calc(var(--calendar-font) * .87)}
+.contact b{width:2.6em}
+.font-panel{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:11px 14px;margin:-3px 0 11px;border:1px solid #d0e2f3;border-radius:9px;background:#fff}
+.font-panel.hidden{display:none!important}
+.font-panel label{font-weight:800;color:#23486e;font-size:13px}
+.font-panel input[type=range]{width:230px;max-width:45vw;accent-color:#286cad;cursor:pointer}
+.font-panel output{font-size:14px;font-weight:800;color:#286cad;min-width:55px;font-variant-numeric:tabular-nums}
+.font-panel .font-nudge{width:34px;height:32px;padding:3px;border:1px solid #bad3e8;border-radius:6px;background:#f3f9ff;color:#174474;font-weight:900;font-size:19px;cursor:pointer}
+.font-panel .font-reset{padding:7px 10px;border:1px solid #d0dfed;background:#fff;border-radius:6px;font-size:12px;font-weight:700;color:#365a7b}
+#fontToggle[aria-expanded=true]{background:#eaf5fd;border-color:#74a8d7}
+@media print{
+ .header h1{font-size:calc(var(--calendar-font) * 1.65)}
+ .header p{font-size:calc(var(--calendar-font) * 1.08)}
+ .header-mark{font-size:calc(var(--calendar-font) * 1.20)}
+ .datebar strong{font-size:calc(var(--calendar-font) * 1.19)}
+ .datebar span{font-size:calc(var(--calendar-font) * .88)}
+ .event-head h3{font-size:calc(var(--calendar-font) * 1.08)}
+ .event-head .time{font-size:calc(var(--calendar-font) * .98)}
+ .site-address,.contact{font-size:var(--calendar-font)}
+ .verify,.visit-tag{font-size:calc(var(--calendar-font) * .87)}
+ .contact b{width:auto}
+ .font-panel{display:none!important}
+}
+
+/* 날짜 칸 크기를 가장 내용이 많은 11/25에 맞추어 통일한다. */
+:root{--calendar-cell-screen:270px;--calendar-cell-print:45.8mm}
+#calendar .day,#calendar .week:nth-child(2) .day{
+ height:var(--calendar-cell-screen)!important;
+ min-height:var(--calendar-cell-screen)!important;
+ max-height:var(--calendar-cell-screen)!important;
+}
+#calendar .events{flex:0 0 auto;}
+/* 측정 중에만 날짜 칸의 원래 콘텐츠 높이를 확인한다. */
+#calendar.calendar-measuring .day,#calendar.calendar-measuring .week:nth-child(2) .day{
+ height:max-content!important;min-height:0!important;max-height:none!important;overflow:visible!important;
+}
+#calendar.calendar-measuring .events{flex:0 0 auto!important;}
+@media print{
+ #calendar .day,#calendar .week:nth-child(2) .day{
+  height:var(--calendar-cell-print)!important;
+  min-height:var(--calendar-cell-print)!important;
+  max-height:var(--calendar-cell-print)!important;
+ }
+}
+
+/* 일정 이동 및 교환: 인쇄물에는 조작 표시가 나타나지 않음 */
+.drag-guide{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 9px;padding:6px 2px;color:#526c84;font-size:12px}
+#dragStatus{color:#176d54;font-weight:700}
+#undoMove:disabled{opacity:.45;cursor:default}
+#calendar .event{cursor:grab;flex-shrink:0;user-select:none;-webkit-user-select:none}
+#calendar .event:active{cursor:grabbing}
+.drag-handle{display:none;color:#69869e;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;font-size:18px;line-height:1;padding:3px 6px;border:1px solid #d5e4ef;border-radius:5px;background:#fff;flex:none;margin-left:auto}
+@media (any-pointer:coarse){.drag-handle{display:inline-flex;align-items:center;justify-content:center;min-height:28px;min-width:28px}#calendar .event{cursor:pointer}}
+#calendar .drag-source{opacity:.35}
+#calendar .day.drop-move{border-color:#286cad;background:#eaf5fd;box-shadow:inset 0 0 0 2px #72a9d9}
+#calendar .event.drop-swap{outline:2px solid #286cad;outline-offset:-1px;background:#eaf5fd}
+#calendar .day.drop-swap-day{border-color:#286cad}
+.drag-preview{position:fixed!important;z-index:2000;pointer-events:none!important;opacity:.9;box-shadow:0 8px 24px #173b6740!important;cursor:grabbing!important;transform:rotate(1deg);margin:0!important;overflow:visible!important}
+body.dragging-calendar{cursor:grabbing;user-select:none;-webkit-user-select:none}
+/* 인쇄 시 실제 A4 가로 폭에서 가장 긴 날짜 칸을 측정한다. */
+@media print{
+ .drag-guide,.drag-handle,.drag-preview{display:none!important}
+ #calendar .drag-source{opacity:1!important}
+ #calendar .day.drop-move,#calendar .day.drop-swap-day{box-shadow:none;background:white}
+ #calendar .event.drop-swap{outline:none}
+ #calendar .event{user-select:auto;cursor:default}
+ #calendar .day,#calendar .week:nth-child(2) .day{height:auto!important;min-height:var(--calendar-cell-print)!important;max-height:none!important;overflow:visible}
+ #calendar.calendar-print-measuring .day,#calendar.calendar-print-measuring .week:nth-child(2) .day{height:max-content!important;min-height:0!important;max-height:none!important;overflow:visible!important}
+ #calendar .week{break-inside:avoid;page-break-inside:avoid}
+}
+
+.grid{grid-template-columns:repeat(7,minmax(0,1fr))}@media(max-width:700px){.grid{grid-template-columns:1fr}.header-row{flex-wrap:wrap}.edit-grid{grid-template-columns:1fr}}@media print{.grid{grid-template-columns:repeat(7,minmax(0,1fr))}}
+</style></head>
+<body><main class="wrap">
+<header class="header"><div class="header-row"><div><h1>이앤엘 안전보건 업무 일정표</h1><p></p></div><div class="header-mark">이앤엘</div></div></header>
+<p class="no-print">내려받은 파일의 수정 내용은 통합앱에 반영되지 않습니다.</p><div class="toolbar"><button class="btn primary" id="addVisit">+ 방문 추가</button><button class="btn" id="fontToggle" aria-controls="fontPanel" aria-expanded="false">글씨 크기 조절</button><button class="btn" onclick="window.print()">A4 가로 인쇄 / PDF</button><button class="btn" id="downloadEdit">수정한 내용 HTML로 저장</button><button class="btn" id="undoMove" disabled>이동 취소</button><button class="btn danger" id="resetAll">원본으로 초기화</button></div>
+<div class="drag-guide no-print"><span>사업장 카드를 끌어 빈 공간에 놓으면 날짜 이동, 다른 카드 위에 놓으면 날짜와 시간 교환</span><span id="dragStatus" role="status" aria-live="polite"></span></div>
+<div class="font-panel no-print hidden" id="fontPanel"><label for="fontRange">일정표 글씨 크기</label><button class="font-nudge" id="fontMinus" type="button" aria-label="글씨 축소">−</button><input id="fontRange" type="range" min="7" max="16" step="0.5" value="9" aria-label="일정표 글씨 크기"><button class="font-nudge" id="fontPlus" type="button" aria-label="글씨 확대">+</button><output id="fontSizeValue" for="fontRange">9.0pt</output><button class="font-reset" type="button" id="fontReset">기본 크기</button></div>
+
+
+<section id="calendar"></section>
+</main>
+<div class="overlay hidden" id="modalOverlay"><div class="modal" role="dialog" aria-modal="true"><h2 id="modalTitle">현장 방문 수정</h2><div class="edit-grid" id="editFields"></div><div class="modal-actions"><button class="btn danger" id="deleteVisit">방문 삭제</button><div style="display:flex;gap:8px"><button class="btn" id="cancelEdit">닫기</button><button class="btn primary" id="saveEdit">수정 적용</button></div></div></div></div>
+<script type="application/json" id="embeddedData">"__SCHEDULE_DATA__"</script>
+<script>
+function safeLoad(key,fallback){try{const raw=localStorage.getItem(key);return raw?JSON.parse(raw):JSON.parse(JSON.stringify(fallback))}catch{return JSON.parse(JSON.stringify(fallback))}}
+function persist(key,state){try{localStorage.setItem(key,JSON.stringify(state))}catch{}}
+function downloadAsHTML(state,filename){
+ const clone=document.documentElement.cloneNode(true);const data=clone.querySelector('#embeddedData');
+ data.textContent=JSON.stringify(state).replace(/</g,'\\u003c');
+ const modal=clone.querySelector('#modalOverlay');if(modal)modal.classList.add('hidden');
+ clone.querySelector('#editFields').replaceChildren();
+ clone.querySelector('#undoMove').disabled=true;clone.querySelector('#dragStatus').textContent='';
+ clone.querySelectorAll('.drag-preview').forEach(el=>el.remove());
+ clone.querySelectorAll('.drag-source,.drop-move,.drop-swap,.drop-swap-day,.dragging-calendar').forEach(el=>el.classList.remove('drag-source','drop-move','drop-swap','drop-swap-day','dragging-calendar'));
+ const panel=clone.querySelector('#fontPanel');if(panel)panel.classList.add('hidden');
+ const toggle=clone.querySelector('#fontToggle');if(toggle)toggle.setAttribute('aria-expanded','false');
+ const file='<!DOCTYPE html>\n'+clone.outerHTML;
+ const blob=new Blob([file],{type:'text/html;charset=utf-8'}); const url=URL.createObjectURL(blob);
+ const a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
+}
+function esc(s){return String(s??'').replace(/[&<>'"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]))}
+function fmtNum(x){return new Intl.NumberFormat('ko-KR',{maximumFractionDigits:0}).format(Number(x)||0)}
+function fmtMoney(x){return fmtNum(Math.round(x))+'원'}
+
+const INPUT=JSON.parse(document.getElementById('embeddedData').textContent);const DEFAULT=INPUT&&Array.isArray(INPUT.events)?INPUT:{events:[],settings:{fontPt:11},origin:''};
+function snapshotKey(state){const text=JSON.stringify(state);let h=2166136261;for(let i=0;i<text.length;i++)h=Math.imul(h^text.charCodeAt(i),16777619);return (h>>>0).toString(36)}
+const KEY='enl_calendar_drag_v1_'+snapshotKey(DEFAULT);let data=safeLoad(KEY,DEFAULT);
+// 저장된 과거 방문 일정이 있다면 그대로 사용하고, 글씨 크기 설정만 추가한다.
+if(!data.settings || typeof data.settings!=='object')data.settings={fontPt:9};
+function clampFont(v){const n=Number(v);return Number.isFinite(n)?Math.min(16,Math.max(7,Math.round(n*2)/2)):9}
+// 11/25 두 현장을 기준으로, 글씨 크기별 A4 출력 높이도 조정한다.
+const PRINT_CELL_MM={7:38.3,7.5:40.2,8:42.0,8.5:43.9,9:45.8,9.5:47.6,10:49.5,10.5:55.5,11:57.7};
+function fitCalendarCells(){
+  const cal=document.getElementById('calendar');
+  if(!cal || !cal.querySelector('.day'))return;
+  cal.classList.add('calendar-measuring');
+  const days=[...cal.querySelectorAll('.day')];
+  const reference=days.find(d=>d.querySelector('.datebar strong')?.textContent.includes('11/25'));
+  // 다른 날짜에 새 일정이 늘어나도 잘리지 않도록 최대 높이를 반영한다.
+  const minHeight=Math.max(reference?.getBoundingClientRect().height||0,...days.map(d=>d.getBoundingClientRect().height));
+  cal.classList.remove('calendar-measuring');
+  document.documentElement.style.setProperty('--calendar-cell-screen',Math.ceil(minHeight+4)+'px');
+  const pt=clampFont(data.settings.fontPt);
+  document.documentElement.style.setProperty('--calendar-cell-print',PRINT_CELL_MM[pt]+'mm');
+}
+function updateFont(v,save=true){
+  const pt=clampFont(v);data.settings.fontPt=pt;
+  document.documentElement.style.setProperty('--calendar-font',pt+'pt');
+  document.getElementById('fontRange').value=String(pt);
+  document.getElementById('fontSizeValue').textContent=pt.toFixed(1)+'pt';
+  fitCalendarCells();
+  if(save)persist(KEY,data);
+}
+const panel=document.getElementById('fontPanel');
+document.getElementById('fontToggle').onclick=()=>{
+  const isOpen=panel.classList.toggle('hidden')===false;
+  document.getElementById('fontToggle').setAttribute('aria-expanded',String(isOpen));
+};
+document.getElementById('fontRange').oninput=e=>updateFont(e.target.value);
+document.getElementById('fontMinus').onclick=()=>updateFont(data.settings.fontPt-0.5);
+document.getElementById('fontPlus').onclick=()=>updateFont(data.settings.fontPt+0.5);
+document.getElementById('fontReset').onclick=()=>updateFont(9);
+
+let WEEKS=[];
+function weeks(){const dates=data.events.map(e=>e.date).filter(Boolean).sort(),now=new Date().toISOString().slice(0,10);let first=dates[0]||now,last=dates.at(-1)||now;const d=new Date(first+'T12:00Z');d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));WEEKS=[];while(d.toISOString().slice(0,10)<=last){const w=[];for(let i=0;i<7;i++){w.push(d.toISOString().slice(0,10));d.setUTCDate(d.getUTCDate()+1);}WEEKS.push(w);}}
+const WEEKDAYS=['월','화','수','목','금','토','일'];const alpSites={pending:{site:'알펜시아',address:'회원제: 강원특별자치도 평창군 대관령면 용산리 425 / 700: 강원특별자치도 평창군 대관령면 수하리 240-72'},member:{site:'알펜시아 회원제',address:'강원특별자치도 평창군 대관령면 용산리 425'},public:{site:'알펜시아700',address:'강원특별자치도 평창군 대관령면 수하리 240-72'}};
+function calItem(e){
+ const warn=e.alpSelection==='pending'||e.site==='알펜시아';
+ const note=e.note||'';const tag=warn?'':(note.includes('1박')?'숙박':(note.includes('동탄 복귀')?'동탄 복귀':''));
+ const addr=warn?'평창군 대관령면 (회원제/700)<br>용산리425 / 수하리240-72':esc(e.address).replace(' / 700:','<br>700:');
+ return `<article class="event ${tag==='숙박'?'over':''}" tabindex="0" role="button" title="클릭: 방문 정보 수정 / 드래그: 일정 이동 또는 교환" data-edit="${esc(e.id)}"><div class="event-head"><span class="time">${esc(e.time)}</span><h3>${esc(e.site)}</h3>${warn?'<span class="verify">현장 구분 확인</span>':''}${tag?`<span class="visit-tag">${esc(tag)}</span>`:''}<span class="drag-handle no-print" aria-hidden="true" title="터치하여 일정 이동">⠿</span></div><div class="site-address">${addr}</div><div class="contacts"><div class="contact"><b>소장</b> ${esc(e.manager||'미등록')} <span>${esc(e.managerPhone||'')}</span></div><div class="contact"><b>서무</b> ${esc(e.clerk||'미등록')} <span>${esc(e.clerkPhone||'')}</span></div></div></article>`;
+}
+function renderCalendar(){
+ weeks();
+ document.getElementById('calendar').innerHTML=WEEKS.map((week,wi)=>`<div class="week"><div class="week-top"><strong>${week[0]} ~ ${week[6]}</strong></div><div class="grid">${week.map((d,di)=>{ const ev=data.events.filter(e=>e.date===d).sort((a,b)=>a.time.localeCompare(b.time));return `<div class="day ${ev.length?'active':''}" data-date="${d}"><div class="datebar"><strong>${d.slice(5).replace('-','/')} (${WEEKDAYS[di]})</strong><span>${ev.length?ev.length+'건':''}</span></div><div class="events">${ev.map(calItem).join('')}</div></div>`}).join('')}</div></div>`).join('');
+  updateHeader();
+  fitCalendarCells();
+}
+function updateHeader(){
+ const dates=data.events.map(e=>e.date).filter(Boolean).sort();
+ const p=document.querySelector('.header p');
+ const fmt=d=>d.replaceAll('-','. ')+'.';
+ const summary=document.createElement('span');summary.className='header-summary';
+ const sites=new Set(data.events.map(e=>e.site)).size;
+ const nights=data.events.filter(e=>(e.note||'').includes('1박')).length;
+ summary.textContent=`| ${sites}개 현장 / 출장 ${new Set(dates).size}일 / 숙박 ${nights}박`;
+ p.replaceChildren(document.createTextNode(dates.length?`${fmt(dates[0])} ~ ${fmt(dates[dates.length-1]).slice(6)} `:'등록된 일정 없음 '),summary);
+}
+let editing=null;
+const FIELD=[['date','방문일','date'],['time','방문시간','time'],['site','사업장 이름','text'],['address','현장 주소','textarea'],['manager','소장 이름','text'],['managerPhone','소장 전화번호','tel'],['clerk','서무 이름','text'],['clerkPhone','서무 전화번호','tel'],['note','이동 및 숙박 메모','textarea']];
+function openEditor(id,date=new Date().toISOString().slice(0,10)){ editing=id;let v=id?data.events.find(x=>x.id===id):{id:'v'+Date.now(),date,time:'10:00',site:'신규 사업장',address:'',manager:'',managerPhone:'',clerk:'',clerkPhone:'',note:'',trip:'기타',alpSelection:''};if(!v)return;
+ document.getElementById('modalTitle').textContent=id?'방문 일정 수정':'새 방문 일정 추가';let fields=FIELD.map(([k,label,type])=>`<div class="field ${k==='address'||k==='note'?'full':''}"><label for="ed_${k}">${label}</label>${type==='textarea'?`<textarea id="ed_${k}">${esc(v[k]||'')}</textarea>`:`<input type="${type}" id="ed_${k}" value="${esc(v[k]||'')}">`}</div>`).join('');
+ if(v.site.startsWith('알펜시아'))fields+=`<div class="field full"><label for="alpSelect">알펜시아 방문 현장 구분</label><select id="alpSelect"><option value="pending">미정 (회원제/700 확인 필요)</option><option value="member">알펜시아 회원제</option><option value="public">알펜시아700</option></select></div>`;
+ document.getElementById('editFields').innerHTML=fields;const a=document.getElementById('alpSelect');if(a){a.value=v.alpSelection||'pending';a.onchange=()=>{let opt=alpSites[a.value];document.getElementById('ed_site').value=opt.site;document.getElementById('ed_address').value=opt.address;}}
+ document.getElementById('deleteVisit').style.display=id?'':'none';document.getElementById('modalOverlay').classList.remove('hidden');
+}
+function closeEditor(){document.getElementById('modalOverlay').classList.add('hidden')}
+const calendar=document.getElementById('calendar');
+const dragStatus=document.getElementById('dragStatus');
+const undoButton=document.getElementById('undoMove');
+let undoSnapshot=null,drag=null,suppressClickUntil=0,scrollFrame=0;
+function clearUndo(){undoSnapshot=null;undoButton.disabled=true;dragStatus.textContent=''}
+function showDate(d){return d.slice(5).replace('-','/')}
+function applyDrop(id,date,targetId){
+ const source=data.events.find(e=>e.id===id);
+ const target=targetId?data.events.find(e=>e.id===targetId):null;
+ if(!source||!WEEKS.flat().includes(date)||target===source||(!target&&source.date===date))return false;
+ if(target&&(target.date!==date||(source.date===target.date&&source.time===target.time)))return false;
+ undoSnapshot=data.events.map(e=>({...e}));undoButton.disabled=false;
+ const oldDate=source.date,oldTime=source.time;
+ if(target){source.date=target.date;source.time=target.time;target.date=oldDate;target.time=oldTime;
+   dragStatus.textContent=`${source.site} ↔ ${target.site} 일정 교환 완료`;
+ }else{source.date=date;dragStatus.textContent=`${source.site}: ${showDate(oldDate)} → ${showDate(date)} 이동 완료`}
+ persist(KEY,data);renderCalendar();return true;
+}
+undoButton.onclick=()=>{if(!undoSnapshot)return;data.events=undoSnapshot;clearUndo();persist(KEY,data);renderCalendar();dragStatus.textContent='마지막 이동을 취소했어.'};
+function clearTargets(){calendar.querySelectorAll('.drop-move,.drop-swap,.drop-swap-day').forEach(el=>el.classList.remove('drop-move','drop-swap','drop-swap-day'))}
+function targetAt(x,y){
+ const hit=document.elementFromPoint(x,y),day=hit?.closest('#calendar .day');
+ if(!day)return null;
+ const card=hit.closest('[data-edit]');
+ if(card?.dataset.edit===drag.id)return null;
+ if(!card&&day.dataset.date===drag.date)return null;
+ return {day,date:day.dataset.date,card,id:card?.dataset.edit||null};
+}
+function updateDragTarget(){
+ if(!drag?.active)return;
+ drag.preview.style.left=(drag.x-drag.offsetX)+'px';drag.preview.style.top=(drag.y-drag.offsetY)+'px';
+ clearTargets();const dest=targetAt(drag.x,drag.y);
+ if(dest){dest.day.classList.add(dest.card?'drop-swap-day':'drop-move');if(dest.card)dest.card.classList.add('drop-swap')}
+}
+function autoScroll(){
+ if(!drag?.active)return;
+ const edge=64;let dy=drag.y<edge?-Math.ceil((edge-drag.y)/5):drag.y>innerHeight-edge?Math.ceil((drag.y-innerHeight+edge)/5):0;
+ if(dy){window.scrollBy(0,dy);updateDragTarget()}
+ scrollFrame=requestAnimationFrame(autoScroll);
+}
+function beginDrag(){
+ const r=drag.card.getBoundingClientRect();drag.active=true;
+ drag.offsetX=drag.startX-r.left;drag.offsetY=drag.startY-r.top;
+ const preview=drag.card.cloneNode(true);preview.classList.add('drag-preview');preview.removeAttribute('data-edit');preview.removeAttribute('tabindex');preview.setAttribute('aria-hidden','true');preview.style.width=r.width+'px';
+ document.body.appendChild(preview);drag.preview=preview;drag.card.classList.add('drag-source');document.body.classList.add('dragging-calendar');
+ try{drag.card.setPointerCapture(drag.pointerId)}catch{}
+ updateDragTarget();scrollFrame=requestAnimationFrame(autoScroll);
+}
+function finishDrag(e,commit){
+ if(!drag||e.pointerId!==drag.pointerId)return;
+ const current=drag;
+ const destination=commit&&current.active?targetAt(e.clientX,e.clientY):null;
+ drag=null;cancelAnimationFrame(scrollFrame);clearTargets();
+ current.card.classList.remove('drag-source');current.preview?.remove();document.body.classList.remove('dragging-calendar');
+ try{if(current.card.hasPointerCapture(current.pointerId))current.card.releasePointerCapture(current.pointerId)}catch{}
+ if(current.active){suppressClickUntil=performance.now()+400;if(destination)applyDrop(current.id,destination.date,destination.id)}
+}
+calendar.addEventListener('pointerdown',e=>{
+ const card=e.target.closest('[data-edit]');if(!card||!e.isPrimary||e.button!==0||drag)return;
+ if(e.pointerType!=='mouse'&&!e.target.closest('.drag-handle'))return;
+ drag={id:card.dataset.edit,date:card.closest('.day').dataset.date,card,pointerId:e.pointerId,startX:e.clientX,startY:e.clientY,x:e.clientX,y:e.clientY,active:false};
+});
+window.addEventListener('pointermove',e=>{
+ if(!drag||e.pointerId!==drag.pointerId)return;
+ drag.x=e.clientX;drag.y=e.clientY;
+ if(!drag.active&&Math.hypot(drag.x-drag.startX,drag.y-drag.startY)>=6)beginDrag();
+ if(drag.active){e.preventDefault();updateDragTarget()}
+},{passive:false});
+window.addEventListener('pointerup',e=>finishDrag(e,true));
+window.addEventListener('pointercancel',e=>finishDrag(e,false));
+calendar.addEventListener('lostpointercapture',e=>{if(drag?.active)finishDrag(e,false)});
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&drag)finishDrag({pointerId:drag.pointerId},false)});
+window.addEventListener('blur',()=>{if(drag)finishDrag({pointerId:drag.pointerId},false)});
+calendar.addEventListener('click',e=>{if(performance.now()<suppressClickUntil){e.preventDefault();return}const el=e.target.closest('[data-edit]');if(el&&!e.target.closest('.drag-handle'))openEditor(el.dataset.edit)});
+document.getElementById('calendar').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.closest('[data-edit]'))openEditor(e.target.closest('[data-edit]').dataset.edit)});
+
+document.getElementById('saveEdit').onclick=()=>{let vals={};for(const [k] of FIELD)vals[k]=document.getElementById('ed_'+k).value.trim();if(!/^\d{4}-\d{2}-\d{2}$/.test(vals.date)||!Number.isFinite(Date.parse(vals.date))||new Date(vals.date).toISOString().slice(0,10)!==vals.date||!vals.site){alert('방문일과 사업장명을 확인해 주세요.');return;}const idx=data.events.findIndex(x=>x.id===editing);let old=idx<0?{id:'v'+Date.now()}:data.events[idx];let target={...old,...vals};if(document.getElementById('alpSelect'))target.alpSelection=document.getElementById('alpSelect').value;if(idx<0)data.events.push(target);else data.events[idx]=target;clearUndo();persist(KEY,data);closeEditor();renderCalendar()};
+document.getElementById('deleteVisit').onclick=()=>{if(!confirm('이 방문 일정을 삭제할까?'))return;data.events=data.events.filter(x=>x.id!==editing);clearUndo();persist(KEY,data);closeEditor();renderCalendar()};
+document.getElementById('cancelEdit').onclick=closeEditor;
+document.getElementById('modalOverlay').addEventListener('click',e=>{if(e.target.id==='modalOverlay')closeEditor()});
+document.getElementById('addVisit').onclick=()=>openEditor(null);
+document.getElementById('downloadEdit').onclick=()=>downloadAsHTML(data,'이앤엘_사업장_안전지원_현장점검_일정표_드래그_수정본.html');
+document.getElementById('resetAll').onclick=()=>{if(confirm('현재 브라우저의 모든 수정 내용을 초기화할까?')){data=JSON.parse(JSON.stringify(DEFAULT));clearUndo();updateFont(data.settings?.fontPt??9);persist(KEY,data);renderCalendar()}};
+updateFont(data.settings.fontPt,false);
+renderCalendar();
+window.addEventListener('resize',fitCalendarCells);
+function fitPrintCells(){
+ const cal=document.getElementById('calendar');
+ const oldWidth=cal.style.width;cal.style.width='285mm';cal.classList.add('calendar-print-measuring');
+ const max=Math.max(...[...cal.querySelectorAll('.day')].map(el=>el.getBoundingClientRect().height));
+ cal.classList.remove('calendar-print-measuring');cal.style.width=oldWidth;
+ const original=(PRINT_CELL_MM[clampFont(data.settings.fontPt)]||70);
+ document.documentElement.style.setProperty('--calendar-cell-print',Math.max(original,Math.ceil((max+1)*25.4/96*10)/10)+'mm');
+}
+window.addEventListener('beforeprint',fitPrintCells);
+window.addEventListener('afterprint',fitCalendarCells);
+</script></body></html>

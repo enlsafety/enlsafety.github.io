@@ -39,8 +39,10 @@
   if(b.action==='platform_home_order'){config.homeOrder=b.order;config.revision++;out={ok:true,revision:config.revision}}
   if(b.action==='platform_save'){config[b.group||'modules']=b.modules;config.revision++;out={ok:true,revision:config.revision}}
   if(b.action==='platform_hub')out={ok:true,notices:records.filter(x=>x.kind==='notice'),events:records.filter(x=>x.kind==='event'),favorites};
+  if(b.action==='platform_schedule_list')out={ok:true,items:records.filter(x=>x.kind==='event')};
+  if(b.action==='platform_schedule_move'){if(role!=='safety'){status=403;out={ok:false,message:'forbidden'};}else if(b.changes.some(c=>records.find(x=>x.id===c.id)?.revision!==c.revision)){status=409;out={ok:false,message:'content_changed'};}else{const items=b.changes.map(c=>{const x=records.find(x=>x.id===c.id),duration=Date.parse(x.ends_at)-Date.parse(x.starts_at);x.starts_at=c.startsAt;x.ends_at=new Date(Date.parse(c.startsAt)+duration).toISOString();x.revision++;return x;});out={ok:true,items};}}
   if(b.action==='platform_hub_favorites'){favorites=b.favorites;out={ok:true}}
-  if(b.action==='platform_hub_save'){const old=records.find(x=>x.id===b.id);if(old)records=records.filter(x=>x.id!==b.id);const row={...b,id:b.id||'00000000-0000-4000-8000-'+String(++serial).padStart(12,'0'),revision:(old?.revision||0)+1,site_id:b.siteId,starts_at:b.startsAt,ends_at:b.endsAt,created_at:new Date().toISOString()};records.push(row);out={ok:true,item:row}}
+  if(b.action==='platform_hub_save'){const old=records.find(x=>x.id===b.id);if(old)records=records.filter(x=>x.id!==b.id);const row={...b,id:b.id||'00000000-0000-4000-8000-'+String(++serial).padStart(12,'0'),revision:(old?.revision||0)+1,site_id:b.siteId,starts_at:b.startsAt,ends_at:b.endsAt,event_details:b.eventDetails||old?.event_details||{},created_at:new Date().toISOString()};records.push(row);out={ok:true,item:row}}
   if(b.action==='platform_board_list'){
    const filtered=records.filter(x=>x.kind!=='event'&&(b.kind==='all'||x.kind===b.kind)&&(!b.query||(x.title+x.body).includes(b.query)));
    const start=b.offset||0,limit=b.pageSize||50;out={ok:true,items:filtered.slice(start,start+limit).map(x=>({...x,asset_ids:(x.attachments||[]).map(f=>f.id)})),total:filtered.length,more:start+limit<filtered.length};

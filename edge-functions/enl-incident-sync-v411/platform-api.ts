@@ -124,8 +124,51 @@ function boardAttachment(f:any){
  if(/\.jpe?g$/i.test(f.name)){if(b.length<4||b[0]!==255||b[1]!==216||b[2]!==255)throw Error('invalid_board_file');mime='image/jpeg';}
  return {...f,mime};
 }
+// Schedule changes use existing verified actors, private storage and audit history.
+function scheduleDetails(input:any){
+ if(!input||typeof input!=='object'||Array.isArray(input))throw Error('invalid_event_details');
+ const result:any={};
+ for(const [key,max] of Object.entries({site:150,address:1000,manager:150,managerPhone:50,clerk:150,clerkPhone:50,trip:150,alpSelection:30})){
+  if(input[key]!==undefined&&(typeof input[key]!=='string'||input[key].length>max))throw Error('invalid_event_details');
+  result[key]=input[key]||'';
+ }
+ return result;
+}
+async function scheduleRequest(sql:any,actor:any,body:any,reply:any){
+ const validDate=(v:any)=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
+ if(body.action==='platform_schedule_list'){
+  if(!validDate(body.from)||!validDate(body.to)||body.to<body.from||Date.parse(body.to)-Date.parse(body.from)>93*86400000)return reply({ok:false,message:'invalid_date'},400);
+  const hq=['safety','manager','executive'].includes(actor.role);
+  const items=await sql`select c.*,s.site_name from private.enl_hub_content c left join public.enl_site_master s on s.site_id=c.site_id
+    where c.kind='event' and c.archived_at is null and (${hq} or c.site_id is null or c.site_id=${actor.siteId||''})
+    and c.starts_at<((${body.to}::date+1)::timestamp at time zone 'Asia/Seoul') and c.ends_at>=(${body.from}::date::timestamp at time zone 'Asia/Seoul')
+    order by c.starts_at,c.id limit 2001`;
+  if(items.length>2000)return reply({ok:false,message:'schedule_range_too_large'},400);
+  return reply({ok:true,items});
+ }
+ if(actor.role!=='safety')return reply({ok:false,message:'forbidden'},403);
+ if(body.action!=='platform_schedule_move')return reply({ok:false,message:'unknown_action'},400);
+ const changes=body.changes;
+ if(!Array.isArray(changes)||changes.length<1||changes.length>2||new Set(changes.map((c:any)=>c?.id)).size!==changes.length||changes.some((c:any)=>!c||typeof c.id!=='string'||!/^[-0-9a-f]{36}$/i.test(c.id)||!Number.isSafeInteger(c.revision)||c.revision<1||typeof c.startsAt!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(c.startsAt)||!Number.isFinite(Date.parse(c.startsAt))))return reply({ok:false,message:'invalid_event'},400);
+ return sql.begin(async(tx:any)=>{
+  // Lock in stable order. Validate every revision before updating either row.
+  const rows=await tx`select * from private.enl_hub_content where id::text in(select jsonb_array_elements_text(${tx.json(changes.map((c:any)=>c.id))}::jsonb)) and kind='event' and archived_at is null order by id for update`;
+  if(rows.length!==changes.length||rows.some((r:any)=>r.revision!==changes.find((c:any)=>c.id===r.id)?.revision))return reply({ok:false,message:'content_changed'},409);
+  const items=[];
+  for(const before of rows){
+   const change=changes.find((c:any)=>c.id===before.id);
+   const end=new Date(Date.parse(change.startsAt)+Date.parse(before.ends_at)-Date.parse(before.starts_at)).toISOString();
+   const [after]=await tx`update private.enl_hub_content set starts_at=${change.startsAt}::timestamptz,ends_at=${end}::timestamptz,revision=revision+1,updated_by=${actor.id},updated_at=now() where id=${before.id}::uuid returning *`;
+   await tx`insert into private.enl_hub_content_audit(content_id,action,actor_id,actor_name,before_record,after_record) values(${after.id}::uuid,'update',${actor.id},${actor.name},${tx.json(before)}::jsonb,${tx.json(after)}::jsonb)`;
+   items.push(after);
+  }
+  return reply({ok:true,items});
+ });
+}
+
 export async function platformRequest(sql:any,actor:any,body:any,reply:any){
   const admin=actor.role==='safety',action=body.action;
+  if(action.startsWith('platform_schedule_'))return scheduleRequest(sql,actor,body,reply);
   if(action.startsWith('platform_safety_card_'))return safetyCardRequest(sql,actor,body,reply);
   if(action==='platform_storage_usage')return storageUsageRequest(sql,actor,reply);
   if(action.startsWith('platform_analysis_target_'))return analysisTargetRequest(sql,actor,body,reply);
@@ -259,6 +302,8 @@ export async function platformRequest(sql:any,actor:any,body:any,reply:any){
       if(body.attachments!==undefined){if(!boardKinds.includes(kind)||!Array.isArray(body.attachments)||body.attachments.length>5)throw Error();assets=body.attachments.map(boardAttachment);if(assets.reduce((n,f)=>n+f.size,0)>10485760||new Set(assets.map(f=>f.id)).size!==assets.length)throw Error();}
       if(body.document!=null){if(!boardKinds.includes(kind)||body.attachments===undefined)throw Error();document=boardDocument(body.document,new Set(assets.filter(f=>f.mime.startsWith('image/')).map(f=>f.id)));}
     }catch{return reply({ok:false,message:'invalid_board_document'},400);}
+    let eventDetails:any;
+    if(body.eventDetails!==undefined){try{if(kind!=='event')throw Error();eventDetails=scheduleDetails(body.eventDetails);}catch{return reply({ok:false,message:'invalid_event_details'},400);}}
     const file=body.file;
     if(file!=null&&(kind!=='resource'||typeof file.name!=='string'||file.name.length>180||!boardFileName.test(file.name)||
       typeof file.base64!=='string'||!Number.isInteger(file.size)||file.size<1||file.size>5242880||
@@ -276,6 +321,7 @@ export async function platformRequest(sql:any,actor:any,body:any,reply:any){
         for(const f of assets){const [old]=await tx`select name,mime,replace(encode(bytes,'base64'),E'\\n','') as base64 from private.enl_board_assets where content_id=${id}::uuid and id=${f.id}::uuid`;if(old&&(old.name!==f.name||old.mime!==f.mime||old.base64!==f.base64))return reply({ok:false,message:'immutable_asset'},400);}
         [after]=await tx`update private.enl_hub_content set title=${title},body=${text},label=${label},site_id=${site||null},starts_at=${kind==='event'?start:null}::timestamptz,ends_at=${kind==='event'?end:null}::timestamptz,revision=revision+1,updated_at=now(),updated_by=${actor.id} where id=${id}::uuid returning *`;
       }else [after]=await tx`insert into private.enl_hub_content(kind,title,body,label,site_id,starts_at,ends_at,created_by,updated_by) values(${kind},${title},${text},${label},${site||null},${kind==='event'?start:null}::timestamptz,${kind==='event'?end:null}::timestamptz,${actor.id},${actor.id}) returning *`;
+      if(eventDetails!==undefined){[after]=await tx`update private.enl_hub_content set event_details=${tx.json(eventDetails)}::jsonb where id=${after.id} returning *`;}
       if(publication!==undefined){
         [after]=await tx`update private.enl_hub_content set pinned=${publication.pinned},expires_at=${publication.expiresAt}::timestamptz,shared_sites=${tx.json(publication.sites)}::jsonb where id=${after.id} returning *`;
       }
