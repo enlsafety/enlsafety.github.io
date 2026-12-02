@@ -15,7 +15,9 @@ async function check(browser, role) {
   }));
   const approvalsOpen = ['safety','executive'].includes(role);
   const lead = role==='safety'?6:role==='manager'?5:0;
-  const events=Array.from({length:12},(_,i)=>({id:'event-'+i,kind:'event',title:'검증 일정 '+i,body:'일정 내용',starts_at:now,ends_at:now}));
+  const kstDay=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+  const nextSunday=new Date(Date.parse(kstDay+'T00:00:00+09:00')+(7-new Date(kstDay+'T00:00Z').getUTCDay())*86400000).toISOString();
+  const events=Array.from({length:12},(_,i)=>({id:'event-'+i,kind:'event',title:'검증 일정 '+i,body:'일정 내용',starts_at:i%2?nextSunday:now,ends_at:i%2?nextSunday:now}));
   let feedCount=8;
   const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp'};
   try {
@@ -144,7 +146,7 @@ async function check(browser, role) {
     await home();
     await wrapper.locator('.hub-event-row').first().click();
     const dialog=page.locator('dialog[open]');
-    await dialog.getByRole('heading',{name:'검증 일정 0'}).waitFor();
+    await dialog.getByRole('heading',{name:role==='safety'?'일정 수정':'일정 상세'}).waitFor();
     await dialog.locator('header button').first().click();
     await wrapper.locator('[data-hub=schedule]').click();
     await page.locator('[data-list-workspace=schedule]').waitFor();
@@ -180,10 +182,12 @@ async function check(browser, role) {
         await page.waitForFunction(()=>currentUser() && window.enlReturnToPlatform);
         await page.evaluate(()=>window.enlReturnToPlatform(currentUser()));
         await page.waitForFunction(n=>['[data-event-count]','[data-approval-count]'].every(s=>document.querySelector(s)?.textContent===String(n)),feedCount);
-        assert.equal(await wrapper.locator('.hub-event-row').count(),Math.min(4,feedCount));
+        assert.equal(await wrapper.locator('.hub-event-row').count(),feedCount);
+        assert.equal(await wrapper.locator('.hub-week-group').count(),2);
+        assert.equal(await wrapper.locator('.hub-week-group').last().locator('.hub-event-row').count(),Math.floor(feedCount/2));
         assert.equal(await wrapper.locator('.hub-approval-row').count(),Math.min(4,feedCount));
         await page.waitForFunction(()=>document.querySelectorAll('.hub-home-content [data-list=recent] .hub-data-row').length===4);
-        for(const panel of ['schedule','approvals']){
+        for(const panel of ['approvals']){
           const list=wrapper.locator('[data-list='+panel+']');
           assert.ok(await list.evaluate(e=>Math.abs(e.getBoundingClientRect().height-4*parseFloat(getComputedStyle(e).getPropertyValue('--feed-row')))<1));
         }

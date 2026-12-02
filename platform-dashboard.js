@@ -350,7 +350,7 @@
   const panel=(key,title,icon,more)=>'<section class="hub-panel hub-'+key+'"><header><h2>'+svg(icon,icons)+title+'</h2>'+action(key,more||'더보기 ›')+'</header><div data-list="'+key+'"><p class="hub-empty">불러오는 중입니다.</p></div></section>';
   host.innerHTML='<aside class="hub-sidebar"><div class="hub-logo"><span class="hub-wordmark" role="img" aria-label="이앤엘 E&amp;L"><span aria-hidden="true">E<span class="hub-wordmark-amp">&amp;</span>L</span><i aria-hidden="true"></i></span></div><nav aria-label="통합시스템 메뉴"></nav><section class="hub-favorites"><header><h2>'+sidebarIcon('favorites')+'즐겨찾기</h2>'+action('favorites','＋')+'</header><div></div></section><div class="hub-sidebar-wave" aria-hidden="true"></div></aside><button class="hub-sidebar-backdrop" type="button" data-hub="close-menu" aria-label="메뉴 닫기"></button><section class="hub-hero"><div class="hub-hero-image" role="img" aria-label="골프장 풍경과 이앤엘 문구: 안전이 일상이 되는 안전보건관리 통합시스템"></div><div class="hub-original-slogan"><b>E&amp;L</b><div><span>안전이 일상이 되는</span><strong>안전보건관리 통합시스템</strong></div></div></section><div class="hub-middle hub-home-content">'+
     '<div class="hub-newsroom"><div class="hub-newsroom-main">'+panel('bulletins','공지사항','notice')+panel('recent','최근 업무 기록','clock')+'</div>'+
-      '<div class="hub-right">'+panel('schedule','오늘의 일정 <small>'+safe(new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric',weekday:'short'}).format(new Date()))+'</small>','calendar','전체 일정 <span class="hub-feed-count" data-event-count hidden></span> ›')+
+      '<div class="hub-right">'+panel('schedule','주간 일정','calendar','전체 일정 <span class="hub-feed-count" data-event-count hidden></span> ›')+
       panel('approvals','통합결재 대기','approvals','더보기 <span class="hub-feed-count" data-approval-count hidden></span> ›')+'</div></div>'+
     '<section class="hub-features"><header class="hub-section-heading"><h2>'+svg('grid')+'주요 업무기능</h2><p>안전보건 업무를 한 곳에서 통합 관리하세요.</p>'+action('guide','ⓘ 모듈 안내')+(admin?action('manage-cards','카드 관리','hub-card-manager')+action('edit','편집','hub-edit-toggle'):'')+'</header><div class="platform-modules feature-list"></div></section></div><p class="hub-status" role="status" aria-live="polite"></p><section class="hub-support hub-tool-panel" hidden><h2>공통업무지원서비스</h2><section class="platform-services feature-list"><div class="platform-grid"></div></section></section><section class="hub-module-preview hub-tool-panel" hidden><h2></h2><p>이 업무의 세부 기능은 구현 중입니다.</p></section>';
   const area=host.querySelector('.platform-modules'),services=host.querySelector('.platform-services .platform-grid'),status=host.querySelector('.hub-status');
@@ -528,7 +528,7 @@
   const trackScroll=e=>{const n=e.target;if(n instanceof Element&&(n.closest('#view')||host.contains(n)))scrolled.add(n);};
   document.addEventListener('scroll',trackScroll,true);
   let restoringTab=null;
-  host.disposeWorkTabs=()=>{document.removeEventListener('scroll',trackScroll,true);scrolled.clear();restoringTab=null;retainedTabs.clear();org?.leave();policy?.leave();risk?.leave();safetyCards?.leave();};
+  host.disposeWorkTabs=()=>{clearTimeout(weeklyTimer);weeklyRequest++;document.removeEventListener('scroll',trackScroll,true);scrolled.clear();restoringTab=null;retainedTabs.clear();org?.leave();policy?.leave();risk?.leave();safetyCards?.leave();};
   host.ownsRetainedNode=node=>sameUser()&&[...retainedTabs.values()].some(saved=>saved.root===node||saved.root.contains(node));
   function retainTab(){
     const view=host.closest('.app-shell').querySelector('#view');
@@ -853,8 +853,7 @@
   async function loadRecent(){recentLink.hidden=!window.enlHistoryAvailable?.(u);if(recentLink.hidden){recentError='조회 가능한 작업 기록이 없습니다.';paintRecent();return}try{const r=await api({action:'activity_list',feed:'all',recentOnly:true});if(!sameUser())return;recent=r.rows||[];recentError=''}catch{recentError='작업 기록을 불러오지 못했습니다.'}if(sameUser())paintRecent()}
   function paintContent(){
    const noticeList=host.querySelector('[data-list=bulletins]');
-   const scheduleList=host.querySelector('[data-list=schedule]');
-   noticeList.replaceChildren();scheduleList.replaceChildren();
+   noticeList.replaceChildren();
    const newest=[...content.notices].sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at));
    const lead=newest.find(boardPinned)||newest.find(x=>x.label==='important')||newest[0];
    if(lead){
@@ -866,19 +865,58 @@
      row.querySelector('svg').outerHTML='<span class="hub-tag '+safe(item.label)+'">'+({important:'중요',info:'안내',general:'일반'}[item.label]||'안내')+'</span>';
     }
    }
-   const today=day();
-   const events=content.events.filter(x=>day(new Date(x.starts_at))<=today&&day(new Date(x.ends_at||x.starts_at))>=today);
-   if(loaded)showFeedCount('[data-event-count]',events.length);
-   for(const item of events.slice(0,homeFeedLimit)){
-    const row=rowButton(scheduleList,item.title,time(item.starts_at)+' ~ '+time(item.ends_at),()=>readContent(item),'calendar');
-    row.classList.add('hub-event-row');
-   }
-   for(const [list,empty] of [[noticeList,'등록된 공지사항이 없습니다.'],[scheduleList,'오늘 등록된 일정이 없습니다.']]){
-    if(!list.childElementCount)list.innerHTML='<p class="hub-empty">'+safe(contentError||(loaded?empty:'불러오는 중입니다.'))+'</p>';
-   }
+   if(!noticeList.childElementCount)noticeList.innerHTML='<p class="hub-empty">'+safe(contentError||(loaded?'등록된 공지사항이 없습니다.':'불러오는 중입니다.'))+'</p>';
    paintFavorites();
   }
-  async function loadContent(){try{const r=await api({action:'platform_hub',includePublicationSites:admin});if(!sameUser())return;content={publicationSites:r.publicationSites,notices:r.notices||[],events:r.events||[],favorites:r.favorites||[]};loaded=true;contentError='';
+  const weeklyList=host.querySelector('[data-list=schedule]');
+  let weeklyRequest=0,weeklyStart='',weeklyTimer;
+  const shiftDate=(date,n)=>new Date(Date.parse(date+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);
+  function weekStart(){
+    const today=day();return shiftDate(today,-new Date(today+'T00:00:00Z').getUTCDay());
+  }
+  const monthDay=d=>Number(d.slice(5,7))+'/'+Number(d.slice(8));
+  function paintWeeks(start,items){
+    const sections=[];
+    for(const [i,label] of ['이번 주 일정','다음 주 예정'].entries()){
+      const from=shiftDate(start,i*7),to=shiftDate(from,6);
+      const entries=items.filter(x=>day(new Date(x.starts_at))<=to&&day(new Date(x.ends_at||x.starts_at))>=from);
+      const group=document.createElement('section'),heading=document.createElement('h3'),list=document.createElement('div');
+      group.className='hub-week-group';list.className='hub-week-items';
+      heading.innerHTML=label+' <small>'+monthDay(from)+' ~ '+monthDay(to)+'</small>';
+      for(const item of entries){
+        const first=day(new Date(item.starts_at)),last=day(new Date(item.ends_at||item.starts_at));
+        const stamp=first===last?monthDay(first)+' '+time(item.starts_at):monthDay(first)+' ~ '+monthDay(last);
+        const row=rowButton(list,item.title,stamp,()=>readContent(item),'calendar');
+        row.classList.add('hub-event-row');row.title=item.title;
+      }
+      if(!entries.length)list.innerHTML='<p>등록된 일정이 없습니다.</p>';
+      group.append(heading,list);sections.push(group);
+    }
+    weeklyList.replaceChildren(...sections);
+    showFeedCount('[data-event-count]',items.length);
+  }
+  async function loadWeeks(){
+    const start=weekStart(),to=shiftDate(start,13),token=++weeklyRequest;
+    if(weeklyStart!==start||!weeklyList.childElementCount){
+      weeklyList.textContent='일정을 불러오는 중입니다.';host.querySelector('[data-event-count]').hidden=true;
+    }
+    weeklyStart=start;
+    clearTimeout(weeklyTimer);
+    weeklyTimer=setTimeout(()=>{if(sameUser())loadWeeks();},Math.max(1,Date.parse(shiftDate(start,7)+'T00:00:00+09:00')-Date.now()+50));
+    try{
+      const r=await api({action:'platform_schedule_list',from:start,to});
+      if(!sameUser()||token!==weeklyRequest)return;
+      const items=r.items.filter(x=>day(new Date(x.starts_at))<=to&&day(new Date(x.ends_at||x.starts_at))>=start);
+      paintWeeks(start,items.sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at)));
+    }catch{
+      if(!sameUser()||token!==weeklyRequest)return;
+      weeklyList.textContent='주간 일정을 불러오지 못했습니다. ';
+      const retry=document.createElement('button');retry.textContent='다시 조회';retry.onclick=loadWeeks;weeklyList.append(retry);
+      host.querySelector('[data-event-count]').hidden=true;
+    }
+  }
+  async function loadContent(){await Promise.all([loadHomeFeed(),loadWeeks()]);}
+  async function loadHomeFeed(){try{const r=await api({action:'platform_hub',includePublicationSites:admin});if(!sameUser())return;content={publicationSites:r.publicationSites,notices:r.notices||[],events:r.events||[],favorites:r.favorites||[]};loaded=true;contentError='';
    host.availableNoticeIds=content.notices.length<250?new Set(content.notices.map(n=>n.id)):null;syncBannerNoticeLinks(host);
   }catch{contentError='자료를 불러오지 못했습니다. 더보기에서 다시 시도하세요.'}if(sameUser())paintContent()}
   function renderPostBody(x,body){
