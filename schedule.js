@@ -9,7 +9,71 @@ const iso=v=>new Date(v+':00+09:00').toISOString();
 function days(from,to){const out=[];for(let d=from;d<=to;d=addDays(d,1))out.push(d);return out;}
 const details=x=>x.event_details||{};
 const when=x=>local(x.starts_at).slice(11)+(x.ends_at!==x.starts_at?' ~ '+local(x.ends_at).slice(11):'');
-function card(x){const v=details(x);return '<div class="sc-event-head"><time>'+esc(when(x))+'</time><strong>'+esc(x.title)+'</strong></div>'+(v.site&&v.site!==x.title?'<div>'+esc(v.site)+'</div>':'')+(v.address?'<p>'+esc(v.address)+'</p>':'')+['manager','clerk'].map((k,i)=>(v[k]||v[k+'Phone'])?'<div class="sc-contact"><b>'+(i?'서무':'소장')+'</b> '+esc(v[k])+' '+esc(v[k+'Phone'])+'</div>':'').join('')+(x.body?'<p class="sc-note">'+esc(x.body)+'</p>':'');}
+const weekdays=['일','월','화','수','목','금','토'];
+const weekday=date=>new Date(date+'T12:00:00Z').getUTCDay();
+const sunday=date=>addDays(date,-weekday(date));
+const shortDate=date=>date.slice(5).replace('-','.');
+const sheetTitle='사업장 안전지원 현장점검 일정표';
+const fontKey='enl.schedule.font';
+function nightCount(item){return Number(item.body?.match(/(\d+)\s*박/)?.[1]||0);}
+function summary(items,[from,to]){
+ const visits=items.filter(x=>details(x).site),nights=new Map();
+ for(const x of visits){
+  const date=local(x.starts_at).slice(0,10);
+  nights.set(date,Math.max(nights.get(date)||0,nightCount(x)));
+ }
+ const facts=[];
+ if(visits.length)facts.push(new Set(visits.map(x=>details(x).site)).size+'개 현장','출장 '+nights.size+'일','숙박 '+[...nights.values()].reduce((a,b)=>a+b,0)+'박');
+ if(!visits.length||items.length!==visits.length)facts.push('일정 '+items.length+'건');
+ const first=items.length?items.map(x=>local(x.starts_at).slice(0,10)).sort()[0]:from;
+ const last=items.length?items.map(x=>local(x.ends_at).slice(0,10)).sort().at(-1):to;
+ const left=first<from?from:first,right=last>to?to:last;
+ return left.replaceAll('-','. ')+'. ~ '+(left.slice(0,4)===right.slice(0,4)?right.slice(5):right).replaceAll('-','. ')+'.　|　'+facts.join(' / ');
+}
+function card(x,{grip=false,detail=false}={}){
+ const v=details(x),site=v.site||'',name=site&&[site,site+' 현장점검'].includes(x.title)?site:x.title;
+ const pending=v.alpSelection==='pending'||site==='알펜시아'&&!v.alpSelection;
+ const tag=pending?'현장 구분 확인':nightCount(x)?'숙박':x.body?.includes('동탄 복귀')?'동탄 복귀':'';
+ const originalAlpAddress='회원제: 강원특별자치도 평창군 대관령면 용산리 425 / 700: 강원특별자치도 평창군 대관령면 수하리 240-72';
+ const address=pending&&!detail&&v.address===originalAlpAddress?'평창군 대관령면 (회원제/700)\n용산리 425 / 수하리 240-72':v.address;
+ const contacts=['manager','clerk'].map((k,i)=>site||v[k]||v[k+'Phone']
+  ?'<div class="sc-contact"><b>'+(i?'서무':'소장')+'</b> '+esc(v[k]||'미등록')+' <span>'+esc(v[k+'Phone'])+'</span></div>':'').join('');
+ return '<div class="sc-event-head"><time>'+esc(when(x))+'</time><strong>'+esc(name)+'</strong>'+
+  (tag?'<span class="sc-tag'+(pending?' sc-verify':'')+'">'+tag+'</span>':'')+
+  (grip?'<button type="button" class="sc-grip" aria-label="'+esc(x.title)+' 이동 손잡이">⠿</button>':'')+'</div>'+
+  (site&&site!==name?'<div class="sc-address">'+esc(site)+'</div>':'')+
+  (address?'<div class="sc-address">'+esc(address)+'</div>':'')+contacts+
+  ((detail||!site)&&x.body?'<p class="sc-note">'+esc(x.body)+'</p>':'');
+}
+function dayMarkup(date,items,mode){
+ const index=weekday(date),todayClass=date===today()?' sc-today':'';
+ const controls=mode==='edit';
+ const cards=items.map(x=>'<article class="sc-event'+(nightCount(x)?' sc-overnight':'')+'"'+(mode==='print'?'':' data-id="'+esc(x.id)+'" tabindex="0" role="button" aria-label="'+esc(x.title)+' 상세"')+'>'+card(x,{grip:controls})+'</article>').join('');
+ return '<section class="sc-day'+(items.length?' sc-active':'')+todayClass+'" data-date="'+date+'" data-weekday="'+index+'">'+
+  '<header><strong>'+date.slice(5).replace('-','/')+' ('+weekdays[index]+')</strong><span class="sc-day-count">'+(items.length?items.length+'건':'')+'</span>'+
+  (controls?'<button type="button" data-add="'+date+'" aria-label="'+date+' 일정 등록">＋</button>':'')+'</header><div class="sc-events">'+cards+'</div></section>';
+}
+function calendarMarkup(items,[from,to],view,mode){
+ const byDay=new Map();
+ for(const x of [...items].sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at))){
+  const start=local(x.starts_at).slice(0,10),end=local(x.ends_at).slice(0,10);
+  for(const date of days(start<from?from:start,end>to?to:end)){
+   if(!byDay.has(date))byDay.set(date,[]);
+   byDay.get(date).push(x);
+  }
+ }
+ if(view==='list')return days(from,to).filter(d=>byDay.has(d)).map(d=>dayMarkup(d,byDay.get(d),mode)).join('')||'<p class="sc-empty">등록된 일정이 없습니다.</p>';
+ const weeks=[];
+ for(let start=sunday(from);start<=to;start=addDays(start,7)){
+  const end=addDays(start,6);
+  const cells=days(start,end).map(d=>d<from||d>to?'<div class="sc-blank" aria-hidden="true"></div>':dayMarkup(d,byDay.get(d)||[],mode));
+  weeks.push('<section class="sc-week"><h3>'+shortDate(start)+' ~ '+shortDate(end)+'</h3><div class="sc-grid">'+cells.join('')+'</div></section>');
+ }
+ return weeks.join('');
+}
+function sheetHeader(text=''){
+ return '<header class="sc-heading"><div><h2>'+sheetTitle+'</h2><p class="sc-summary">'+esc(text)+'</p></div><span class="sc-brand">이앤엘</span></header>';
+}
 function modal(ctx,title){const d=document.createElement('dialog');d.className='sc-dialog';d.innerHTML='<header><h2>'+esc(title)+'</h2><button type="button" data-close aria-label="닫기">×</button></header><div data-body></div>';ctx.host.append(d);d.querySelector('[data-close]').onclick=()=>d.close();d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();return d;}
 function errorText(e){return e?.message==='content_changed'?'다른 변경이 있습니다. 새로고침 후 다시 시도하세요.':'저장하지 못했습니다. 연결 상태를 확인하고 다시 시도하세요.';}
 async function edit(ctx,item={kind:'event'},onSaved){
@@ -21,37 +85,64 @@ async function edit(ctx,item={kind:'event'},onSaved){
  body.innerHTML='<form class="sc-form"><div class="sc-fields">'+field('title','일정 제목','text',item.title||'')+'<label>공유 대상<select name="siteId"><option value="">전체 사업장</option>'+sites.map(s=>'<option value="'+esc(s.id||s.site_id)+'">'+esc(s.name||s.site_name)+'</option>').join('')+'</select></label>'+field('start','시작일시','datetime-local',start)+field('end','종료일시','datetime-local',end)+field('site','방문 사업장','text',v.site||item.site_name||'')+field('address','현장 주소','text',v.address||'',1000)+field('manager','소장 이름','text',v.manager||'')+field('managerPhone','소장 전화번호','tel',v.managerPhone||'',50)+field('clerk','서무 이름','text',v.clerk||'')+field('clerkPhone','서무 전화번호','tel',v.clerkPhone||'',50)+'<label class="sc-full">이동 및 숙박 메모<textarea name="body" maxlength="10000" rows="3">'+esc(item.body||'')+'</textarea></label></div><p role="status" aria-live="polite"></p><footer>'+(item.id?'<button type="button" data-archive>일정 삭제</button>':'')+'<button type="button" data-cancel>취소</button><button type="submit" class="sc-primary">저장</button></footer></form>';
  const f=body.querySelector('form'),status=f.querySelector('[role=status]');f.elements.siteId.value=item.site_id||'';
  if(item.site_id&&!sites.some(s=>(s.id||s.site_id)===item.site_id)){f.elements.siteId.add(new Option(item.site_name||item.site_id,item.site_id));f.elements.siteId.value=item.site_id;}
- f.elements.siteId.onchange=()=>{if(f.elements.siteId.value)f.elements.site.value=f.elements.siteId.selectedOptions[0].textContent;};
+ const siteField=f.elements.site,addressField=f.elements.address;
+ const alpField=document.createElement('label');alpField.className='sc-full';alpField.innerHTML='알펜시아 방문 현장 구분<select name="alpSelection"><option value="pending">미정 (회원제/700 확인 필요)</option><option value="member">알펜시아 회원제</option><option value="public">알펜시아700</option></select>';
+ f.querySelector('.sc-fields').append(alpField);
+ const alp=f.elements.alpSelection;
+ function updateAlp(){
+  alpField.hidden=!siteField.value.trim().startsWith('알펜시아');
+  if(!alpField.hidden)alp.value=siteField.value.includes('회원제')?'member':siteField.value.includes('700')?'public':'pending';
+ }
+ updateAlp();
+ if(!alpField.hidden&&v.alpSelection)alp.value=v.alpSelection;
+ siteField.addEventListener('input',updateAlp);
+ alp.onchange=()=>{
+  const name=siteField.value.trim(),address='강원특별자치도 평창군 대관령면 ';
+  const choices={pending:['알펜시아','회원제: '+address+'용산리 425 / 700: '+address+'수하리 240-72'],member:['알펜시아 회원제',address+'용산리 425'],public:['알펜시아700',address+'수하리 240-72']};
+  const next=choices[alp.value];siteField.value=next[0];addressField.value=next[1];
+  if(f.elements.title.value===name+' 현장점검')f.elements.title.value=next[0]+' 현장점검';
+ };
+ f.elements.siteId.onchange=()=>{if(f.elements.siteId.value)f.elements.site.value=f.elements.siteId.selectedOptions[0].textContent;updateAlp();};
  f.querySelector('[data-cancel]').onclick=()=>d.close();
  let pending=false;
  d.addEventListener('cancel',e=>{if(pending)e.preventDefault()});
  async function run(payload){if(pending||!ctx.sameUser())return;pending=true;f.inert=true;d.querySelector('[data-close]').disabled=true;status.textContent='저장 중입니다.';try{await ctx.api(payload);if(!ctx.sameUser()){d.close();return;}d.close();await ctx.changed();await onSaved?.();}catch(e){status.textContent=errorText(e);}finally{pending=false;f.inert=false;d.querySelector('[data-close]').disabled=false;}}
  f.onsubmit=e=>{e.preventDefault();if(!f.reportValidity())return;const a=f.elements;if(a.end.value<a.start.value){status.textContent='종료일시는 시작일시 이후로 입력하세요.';return;}
- const eventDetails={...v};for(const k of ['site','address','manager','managerPhone','clerk','clerkPhone'])eventDetails[k]=a[k].value.trim();
+ const eventDetails={...v,alpSelection:alpField.hidden?'':alp.value};for(const k of ['site','address','manager','managerPhone','clerk','clerkPhone'])eventDetails[k]=a[k].value.trim();
  run({action:'platform_hub_save',id:item.id||null,revision:item.revision,kind:'event',title:a.title.value.trim(),body:a.body.value,siteId:a.siteId.value,label:item.label||'info',startsAt:iso(a.start.value),endsAt:iso(a.end.value),eventDetails});};
  f.querySelector('[data-archive]')?.addEventListener('click',()=>{if(confirm('일정표에서 삭제할까요? 원본과 변경 이력은 서버에 보관됩니다.'))run({action:'platform_hub_archive',id:item.id,revision:item.revision});});
  f.elements.title.focus();
 }
-function open(ctx,item,onSaved){if(ctx.admin)return edit(ctx,item,onSaved);const d=modal(ctx,'일정 상세');d.querySelector('[data-body]').innerHTML='<p>'+esc(local(item.starts_at).replace('T',' '))+' ~ '+esc(local(item.ends_at).replace('T',' '))+'</p><article class="sc-event">'+card(item)+'</article><p>공유 대상: '+esc(item.site_name||'전체 사업장')+'</p>';}
+function open(ctx,item,onSaved){if(ctx.admin)return edit(ctx,item,onSaved);const d=modal(ctx,'일정 상세');d.querySelector('[data-body]').innerHTML='<p>'+esc(local(item.starts_at).replace('T',' '))+' ~ '+esc(local(item.ends_at).replace('T',' '))+'</p><article class="sc-event">'+card(item,{detail:true})+'</article><p>공유 대상: '+esc(item.site_name||'전체 사업장')+'</p>';}
 function mount(panel,ctx){
  if(panel._schedule)return panel._schedule.reload();
- let selected=today(),view='weeks',rows=[],seq=0,pending=false,undo=null,drag=null,suppress=0,font=11,disposed=false;
+ let selected=today(),view='weeks',rows=[],seq=0,pending=false,undo=null,drag=null,suppress=0,font=9,disposed=false;
+ try{const stored=Number(localStorage.getItem(fontKey));if(stored>=7&&stored<=16)font=stored;}catch{}
  const abort=new AbortController(),signal=abort.signal;
  panel.classList.add('sc-panel');
- panel.innerHTML='<header class="sc-heading"><div><h2>일정관리</h2><p>현장 방문과 안전보건 업무 일정을 함께 확인합니다.</p></div>'+(ctx.admin?'<button data-new class="sc-primary">일정 등록</button>':'')+'</header><div class="sc-toolbar"><button data-prev aria-label="이전 기간">이전</button><input data-date type="date" aria-label="조회 기준일"><button data-next aria-label="다음 기간">다음</button><button data-today>오늘</button><select data-view aria-label="보기 방식"><option value="weeks">3주 일정</option><option value="month">월간</option><option value="list">목록</option></select><button data-reload>새로고침</button><button data-print>인쇄</button><button data-export>HTML 저장</button><label class="sc-font">글씨 <input data-font type="range" min="9" max="16" step="0.5" value="11" aria-label="글씨 크기"><output>11pt</output></label>'+(ctx.admin?'<button data-undo disabled>이동 되돌리기</button>':'')+'</div><div class="sc-summary"></div><p class="sc-help">'+(ctx.admin?'일정을 빈 날짜로 끌면 이동하고, 다른 일정 위에 놓으면 날짜와 시간을 교환합니다. 휴대전화에서는 이동 손잡이를 사용하세요.':'일정을 누르면 상세 정보를 확인할 수 있습니다.')+'</p><p class="sc-status" role="status" aria-live="polite"></p><div class="sc-calendar"></div>';
+ panel.innerHTML=sheetHeader()+
+  '<div class="sc-toolbar"><div class="sc-actions">'+(ctx.admin?'<button data-new class="sc-primary">+ 방문 추가</button>':'')+
+  '<button data-font-toggle aria-expanded="false">글씨 크기 조절</button><button data-print>A4 가로 인쇄 / PDF</button><button data-export>수정한 내용 HTML로 저장</button>'+
+  (ctx.admin?'<button data-undo disabled>이동 취소</button>':'')+'</div>'+
+  '<div class="sc-period"><button data-prev aria-label="이전 기간">‹</button><input data-date type="date" aria-label="조회 기준일"><button data-next aria-label="다음 기간">›</button><button data-today>오늘</button><select data-view aria-label="보기 방식"><option value="weeks">3주 일정</option><option value="month">월간</option><option value="list">목록</option></select><button data-reload>새로고침</button></div></div>'+
+  '<div class="sc-font" hidden><label>일정표 글씨 크기 <input data-font type="range" min="7" max="16" step="0.5"></label><button data-step="-0.5" aria-label="글씨 축소">−</button><output></output><button data-step="0.5" aria-label="글씨 확대">+</button><button data-default>기본 크기</button></div>'+
+  (ctx.admin?'<p class="sc-help">사업장 카드를 빈 날짜에 끌어 놓으면 이동하고, 다른 카드에 놓으면 날짜와 시간을 교환합니다.</p>':'')+
+  '<p class="sc-status" role="status" aria-live="polite"></p><div class="sc-viewport"><div class="sc-calendar"></div></div>';
  const q=s=>panel.querySelector(s),cal=q('.sc-calendar'),note=q('.sc-status');q('[data-date]').value=selected;
- function range(){if(view==='month'){const from=selected.slice(0,7)+'-01';return [from,new Date(Date.UTC(+from.slice(0,4),+from.slice(5,7),0)).toISOString().slice(0,10)];}const dow=new Date(selected+'T12:00:00Z').getUTCDay();const from=addDays(selected,-((dow+6)%7));return [from,addDays(from,20)];}
+ function range(){
+  if(view==='month'){const from=selected.slice(0,7)+'-01';return [from,new Date(Date.UTC(+from.slice(0,4),+from.slice(5,7),0)).toISOString().slice(0,10)];}
+  const from=addDays(sunday(selected),-7);return [from,addDays(from,20)];
+ }
  function filtered(){const [from,to]=range();return rows.filter(x=>local(x.starts_at).slice(0,10)<=to&&local(x.ends_at).slice(0,10)>=from);}
  function setBusy(value){pending=value;panel.setAttribute('aria-busy',String(value));for(const b of panel.querySelectorAll('.sc-toolbar button,.sc-toolbar input,.sc-toolbar select,[data-new]'))b.disabled=value;q('[data-undo]')&&(q('[data-undo]').disabled=value||!undo);}
  function paint(){
- const [from,to]=range(),items=filtered();
- panel.style.setProperty('--sc-font',font+'pt');q('.sc-summary').textContent=from.replaceAll('-','.')+' ~ '+to.replaceAll('-','.')+' / '+items.length+'건';cal.classList.toggle('sc-list',view==='list');
- const dateList=days(from,to);if(view==='month'){const lead=(new Date(from+'T12:00:00Z').getUTCDay()+6)%7;for(let i=0;i<lead;i++)dateList.unshift('');}
- cal.innerHTML=dateList.map(date=>{if(!date)return '<div class="sc-blank"></div>';const items=rows.filter(x=>local(x.starts_at).slice(0,10)<=date&&local(x.ends_at).slice(0,10)>=date);if(view==='list'&&!items.length)return '';const weekday=['일','월','화','수','목','금','토'][new Date(date+'T12:00:00Z').getUTCDay()];return '<section class="sc-day'+(date===today()?' sc-today':'')+'" data-date="'+date+'"><header><strong>'+date.slice(5).replace('-','/')+' ('+weekday+')</strong>'+(ctx.admin?'<button data-add="'+date+'" aria-label="'+date+' 일정 등록">＋</button>':'')+'</header><div class="sc-events">'+items.map(x=>'<article class="sc-event" data-id="'+esc(x.id)+'" tabindex="0" role="button" aria-label="'+esc(x.title)+' 상세">'+(ctx.admin?'<button class="sc-grip" aria-label="'+esc(x.title)+' 이동 손잡이">이동</button>':'')+card(x)+'</article>').join('')+'</div></section>';}).join('');
- if(view==='list'&&!items.length)cal.innerHTML='<p class="sc-empty">등록된 일정이 없습니다.</p>';
+ const period=range(),items=filtered();
+ q('.sc-summary').textContent=summary(items,period);
+ cal.classList.toggle('sc-list',view==='list');
+ cal.innerHTML=calendarMarkup(items,period,view,ctx.admin?'edit':'read');
  q('[data-undo]')&&(q('[data-undo]').disabled=pending||!undo);
  }
- async function reload(){const token=++seq,[from,to]=range();setBusy(true);note.textContent='일정을 불러오는 중입니다.';try{const r=await ctx.api({action:'platform_schedule_list',from,to});if(disposed||!ctx.sameUser()||token!==seq)return;rows=r.items||[];paint();note.textContent='';}catch(e){if(token===seq&&!disposed){rows=[];cal.replaceChildren();note.textContent=e?.message==='schedule_range_too_large'?'일정이 많습니다. 조회 기간을 줄여 주세요.':'일정을 불러오지 못했습니다. 새로고침을 눌러 주세요.';}}finally{if(token===seq&&!disposed)setBusy(false);}}
+ async function reload(){const token=++seq,[from,to]=range();setBusy(true);note.textContent='일정을 불러오는 중입니다.';try{const r=await ctx.api({action:'platform_schedule_list',from,to});if(disposed||!ctx.sameUser()||token!==seq)return;rows=r.items||[];paint();note.textContent='';}catch(e){if(token===seq&&!disposed){rows=[];q('.sc-summary').textContent='';cal.replaceChildren();note.textContent=e?.message==='schedule_range_too_large'?'일정이 많습니다. 조회 기간을 줄여 주세요.':'일정을 불러오지 못했습니다. 새로고침을 눌러 주세요.';}}finally{if(token===seq&&!disposed)setBusy(false);}}
  async function changed(){undo=null;await ctx.changed();await reload();}
  q('[data-new]')?.addEventListener('click',()=>edit(ctx,{kind:'event',starts_at:iso(selected+'T09:00'),ends_at:iso(selected+'T09:00')},reload));
  cal.addEventListener('click',e=>{if(pending||performance.now()<suppress)return;const a=e.target.closest('[data-add]');if(a)return edit(ctx,{kind:'event',starts_at:iso(a.dataset.add+'T09:00'),ends_at:iso(a.dataset.add+'T09:00')},()=>{undo=null;return reload();});const el=e.target.closest('[data-id]');if(el&&!e.target.closest('.sc-grip'))open(ctx,rows.find(x=>x.id===el.dataset.id),()=>{undo=null;return reload();});});
@@ -59,7 +150,16 @@ function mount(panel,ctx){
  q('[data-date]').onchange=e=>{if(!e.target.value)return;selected=e.target.value;reload();};q('[data-view]').onchange=e=>{view=e.target.value;reload();};
  function shift(n){if(view==='month'){const d=new Date(selected.slice(0,7)+'-01T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+n);selected=d.toISOString().slice(0,10);}else selected=addDays(selected,21*n);q('[data-date]').value=selected;reload();}
  q('[data-prev]').onclick=()=>shift(-1);q('[data-next]').onclick=()=>shift(1);q('[data-today]').onclick=()=>{selected=today();q('[data-date]').value=selected;reload();};q('[data-reload]').onclick=reload;
- q('[data-font]').oninput=e=>{font=+e.target.value;q('output').textContent=font+'pt';panel.style.setProperty('--sc-font',font+'pt');};
+ function applyFont(value,save=true){
+  font=Math.min(16,Math.max(7,value));panel.style.setProperty('--sc-font',font+'pt');
+  q('[data-font]').value=font;q('output').textContent=font.toFixed(1)+'pt';
+  if(save)try{localStorage.setItem(fontKey,String(font));}catch{}
+ }
+ applyFont(font,false);
+ q('[data-font]').oninput=e=>applyFont(+e.target.value);
+ q('[data-font-toggle]').onclick=e=>{const box=q('.sc-font');box.hidden=!box.hidden;e.currentTarget.setAttribute('aria-expanded',String(!box.hidden));};
+ for(const b of panel.querySelectorAll('[data-step]'))b.onclick=()=>applyFont(font+Number(b.dataset.step));
+ q('[data-default]').onclick=()=>applyFont(9);
  async function move(id,date,targetId){if(pending||!ctx.admin)return;const source=rows.find(x=>x.id===id),target=rows.find(x=>x.id===targetId);if(!source||source===target)return;const start=target?new Date(target.starts_at).toISOString():iso(date+'T'+local(source.starts_at).slice(11));if(start===new Date(source.starts_at).toISOString()&&!target)return;
  const previous=[source,...(target?[target]:[])].map(x=>({id:x.id,startsAt:new Date(x.starts_at).toISOString(),revision:x.revision}));
  const changes=[{id:source.id,revision:source.revision,startsAt:start}];if(target)changes.push({id:target.id,revision:target.revision,startsAt:new Date(source.starts_at).toISOString()});
@@ -70,17 +170,28 @@ function mount(panel,ctx){
  function clearTargets(){cal.querySelectorAll('.sc-drop,.sc-swap').forEach(x=>x.classList.remove('sc-drop','sc-swap'));}
  function targetAt(x,y){const hit=document.elementFromPoint(x,y),day=hit?.closest('.sc-day');if(!day||!cal.contains(day))return null;const card=hit.closest('[data-id]');if(card?.dataset.id===drag?.id)return null;return {date:day.dataset.date,id:card?.dataset.id,el:card||day};}
  function position(){if(!drag?.active)return;drag.preview.style.left=drag.x-drag.dx+'px';drag.preview.style.top=drag.y-drag.dy+'px';clearTargets();const t=targetAt(drag.x,drag.y);if(t)t.el.classList.add(t.id?'sc-swap':'sc-drop');}
- function scroll(){if(!drag?.active)return;let delta=drag.y<65?-12:drag.y>innerHeight-65?12:0;if(delta){const scroller=panel.closest('.main')||document.scrollingElement;scroller.scrollTop+=delta;window.scrollBy(0,delta);position();}drag.frame=requestAnimationFrame(scroll);}
+ function scroll(){if(!drag?.active)return;
+  const viewport=cal.parentElement,rect=viewport.getBoundingClientRect();
+  if(viewport.scrollWidth>viewport.clientWidth){
+   const dx=drag.x<rect.left+32?-9:drag.x>rect.right-32?9:0;
+   if(dx){viewport.scrollLeft+=dx;position();}
+  }
+  let delta=drag.y<65?-12:drag.y>innerHeight-65?12:0;if(delta){const scroller=panel.closest('.main')||document.scrollingElement;scroller.scrollTop+=delta;window.scrollBy(0,delta);position();}drag.frame=requestAnimationFrame(scroll);}
  function finish(e,commit){if(!drag||e.pointerId!==drag.pointerId)return;const current=drag,target=commit&&current.active?targetAt(e.clientX,e.clientY):null;drag=null;cancelAnimationFrame(current.frame);current.preview?.remove();current.el.classList.remove('sc-drag-source');clearTargets();try{current.el.releasePointerCapture(current.pointerId)}catch{}if(current.active){suppress=performance.now()+450;if(target)move(current.id,target.date,target.id);}}
  cal.addEventListener('pointerdown',e=>{const el=e.target.closest('[data-id]');if(!ctx.admin||pending||drag||!el||e.button!==0||e.isPrimary===false||e.pointerType!=='mouse'&&!e.target.closest('.sc-grip'))return;drag={el,id:el.dataset.id,pointerId:e.pointerId,sx:e.clientX,sy:e.clientY,x:e.clientX,y:e.clientY,active:false};});
  window.addEventListener('pointermove',e=>{if(!drag||drag.pointerId!==e.pointerId)return;if(!panel.isConnected||panel.hidden)return finish(e,false);drag.x=e.clientX;drag.y=e.clientY;if(!drag.active&&Math.hypot(drag.x-drag.sx,drag.y-drag.sy)>6){drag.active=true;const r=drag.el.getBoundingClientRect();drag.dx=drag.sx-r.left;drag.dy=drag.sy-r.top;drag.preview=drag.el.cloneNode(true);drag.preview.classList.add('sc-drag-preview');drag.preview.removeAttribute('data-id');drag.preview.style.width=r.width+'px';drag.preview.style.setProperty('--sc-font',font+'pt');document.body.append(drag.preview);drag.el.classList.add('sc-drag-source');try{drag.el.setPointerCapture(e.pointerId)}catch{}scroll();}if(drag.active){e.preventDefault();position();}},{signal,passive:false});
  window.addEventListener('pointerup',e=>finish(e,true),{signal});window.addEventListener('pointercancel',e=>finish(e,false),{signal});window.addEventListener('blur',()=>{if(drag)finish({pointerId:drag.pointerId},false);},{signal});window.addEventListener('keydown',e=>{if(e.key==='Escape'&&drag)finish({pointerId:drag.pointerId},false);},{signal});
  cal.addEventListener('lostpointercapture',e=>{if(drag)finish(e,false);});
  q('[data-print]').onclick=()=>{const doc=printDocument(filtered(),range(),font);const frame=document.createElement('iframe');frame.className='sc-print-frame';frame.title='일정표 인쇄';frame.onload=()=>{frame.contentWindow.focus();frame.contentWindow.print();};frame.srcdoc=doc;document.body.append(frame);setTimeout(()=>frame.remove(),120000);};
- q('[data-export]').onclick=async()=>{setBusy(true);try{const response=await fetch('schedule-export.html?v=4813-r200');if(!response.ok)throw Error();const template=await response.text();if(!ctx.sameUser()||disposed)return;const data={events:filtered().map(x=>({...details(x),id:x.id,date:local(x.starts_at).slice(0,10),time:local(x.starts_at).slice(11),site:details(x).site||x.title,note:x.body||'',title:x.title,startsAt:x.starts_at,endsAt:x.ends_at})),settings:{fontPt:font},origin:''};const text=template.replace('"__SCHEDULE_DATA__"',JSON.stringify(data).replace(/</g,'\\u003c'));const url=URL.createObjectURL(new Blob([text],{type:'text/html;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='이앤엘_일정표_'+selected+'.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);note.textContent='현재 조회 기간의 일정을 저장했습니다. 내려받은 파일의 수정은 앱에 반영되지 않습니다.';}catch{note.textContent='파일을 저장하지 못했습니다. 다시 시도하세요.';}finally{setBusy(false);}};
+ q('[data-export]').onclick=async()=>{setBusy(true);try{const response=await fetch('schedule-export.html?v=4813-r202');if(!response.ok)throw Error();const template=await response.text();if(!ctx.sameUser()||disposed)return;const data={events:filtered().map(x=>({...details(x),id:x.id,date:local(x.starts_at).slice(0,10),time:local(x.starts_at).slice(11),site:details(x).site||x.title,note:x.body||'',title:x.title,startsAt:x.starts_at,endsAt:x.ends_at})),settings:{fontPt:font,range:range()},origin:''};const text=template.replace('"__SCHEDULE_DATA__"',()=>JSON.stringify(data).replace(/</g,'\\u003c'));const url=URL.createObjectURL(new Blob([text],{type:'text/html;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='이앤엘_일정표_'+selected+'.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);note.textContent='현재 조회 기간의 일정을 저장했습니다. 내려받은 파일의 수정은 앱에 반영되지 않습니다.';}catch{note.textContent='파일을 저장하지 못했습니다. 다시 시도하세요.';}finally{setBusy(false);}};
  const observer=new MutationObserver(()=>{if(!panel.isConnected||!ctx.sameUser()){disposed=true;if(drag)finish({pointerId:drag.pointerId},false);abort.abort();observer.disconnect();}});observer.observe(document.body,{childList:true,subtree:true});
  panel._schedule={reload,move};reload();return panel._schedule;
 }
-function printDocument(items,range,font){return '<!doctype html><html lang="ko"><meta charset="utf-8"><title>이앤엘 일정표</title><style>@page{size:A4 landscape;margin:8mm}body{font-family:Malgun Gothic,Apple SD Gothic Neo,sans-serif;color:#173b67;font-size:'+font+'pt}h1{font-size:18pt}table{border-collapse:collapse;width:100%;table-layout:fixed}td{border:1px solid #bbcede;vertical-align:top;padding:5px;overflow-wrap:anywhere}tr{break-inside:avoid}td>strong{display:block;background:#edf5fc;padding:4px}.sc-event{border-left:3px solid #286cad;background:#f7fbff;padding:5px;margin:5px 0;break-inside:avoid}.sc-event-head time{display:block;color:#286cad}p{margin:4px 0;white-space:pre-wrap}.sc-contact{margin:3px 0}</style><h1>이앤엘 안전보건 업무 일정표</h1><p>'+range.join(' ~ ')+'</p><table>'+days(...range).reduce((out,d,i)=>out+(i%7===0?'<tr>':'')+'<td><strong>'+d.slice(5).replace('-','/')+' ('+['일','월','화','수','목','금','토'][new Date(d+'T12:00Z').getUTCDay()]+')</strong>'+items.filter(x=>local(x.starts_at).slice(0,10)<=d&&local(x.ends_at).slice(0,10)>=d).map(x=>'<article class="sc-event">'+card(x)+'</article>').join('')+'</td>'+(i%7===6?'</tr>':''),'')+'</table></html>';}
+function printDocument(items,period,font){
+ const url=esc(new URL('schedule.css?v=4813-r202',document.baseURI).href);
+ return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>이앤엘 현장점검 일정표</title><link rel="stylesheet" href="'+url+'"></head>'+
+  '<body class="sc-print"><main class="sc-panel" style="--sc-font:'+Number(font)+'pt">'+sheetHeader(summary(items,period))+
+  '<div class="sc-calendar">'+calendarMarkup(items,period,'weeks','print')+'</div></main></body></html>';
+}
 window.ENLSchedule={mount,edit,open,printDocument};
 })();

@@ -194,10 +194,15 @@ body.dragging-calendar{cursor:grabbing;user-select:none;-webkit-user-select:none
  #calendar .week{break-inside:avoid;page-break-inside:avoid}
 }
 
-.grid{grid-template-columns:repeat(7,minmax(0,1fr))}@media(max-width:700px){.grid{grid-template-columns:1fr}.header-row{flex-wrap:wrap}.edit-grid{grid-template-columns:1fr}}@media print{.grid{grid-template-columns:repeat(7,minmax(0,1fr))}}
+.grid{grid-template-columns:repeat(7,minmax(0,1fr))}
+.day[data-weekday="0"]{border-color:#ebc8ce}.day[data-weekday="0"] .datebar{background:#fcecef;border-color:#efd4da}.day[data-weekday="0"] .datebar :is(strong,span){color:#ad3444}
+.day[data-weekday="6"]{border-color:#bcd4ef}.day[data-weekday="6"] .datebar{background:#e4efff;border-color:#c7daf2}.day[data-weekday="6"] .datebar :is(strong,span){color:#195ba1}
+@media screen{#calendar{max-width:100%;overflow-x:auto}.week{min-width:980px}}
+@media screen and (max-width:700px){.wrap{padding:10px}.header-row{flex-wrap:wrap}.edit-grid{grid-template-columns:1fr}}
+@media print{.grid{grid-template-columns:repeat(7,minmax(0,1fr))}}
 </style></head>
 <body><main class="wrap">
-<header class="header"><div class="header-row"><div><h1>이앤엘 안전보건 업무 일정표</h1><p></p></div><div class="header-mark">이앤엘</div></div></header>
+<header class="header"><div class="header-row"><div><h1>사업장 안전지원 현장점검 일정표</h1><p></p></div><div class="header-mark">이앤엘</div></div></header>
 <p class="no-print">내려받은 파일의 수정 내용은 통합앱에 반영되지 않습니다.</p><div class="toolbar"><button class="btn primary" id="addVisit">+ 방문 추가</button><button class="btn" id="fontToggle" aria-controls="fontPanel" aria-expanded="false">글씨 크기 조절</button><button class="btn" onclick="window.print()">A4 가로 인쇄 / PDF</button><button class="btn" id="downloadEdit">수정한 내용 HTML로 저장</button><button class="btn" id="undoMove" disabled>이동 취소</button><button class="btn danger" id="resetAll">원본으로 초기화</button></div>
 <div class="drag-guide no-print"><span>사업장 카드를 끌어 빈 공간에 놓으면 날짜 이동, 다른 카드 위에 놓으면 날짜와 시간 교환</span><span id="dragStatus" role="status" aria-live="polite"></span></div>
 <div class="font-panel no-print hidden" id="fontPanel"><label for="fontRange">일정표 글씨 크기</label><button class="font-nudge" id="fontMinus" type="button" aria-label="글씨 축소">−</button><input id="fontRange" type="range" min="7" max="16" step="0.5" value="9" aria-label="일정표 글씨 크기"><button class="font-nudge" id="fontPlus" type="button" aria-label="글씨 확대">+</button><output id="fontSizeValue" for="fontRange">9.0pt</output><button class="font-reset" type="button" id="fontReset">기본 크기</button></div>
@@ -247,7 +252,7 @@ function fitCalendarCells(){
   cal.classList.remove('calendar-measuring');
   document.documentElement.style.setProperty('--calendar-cell-screen',Math.ceil(minHeight+4)+'px');
   const pt=clampFont(data.settings.fontPt);
-  document.documentElement.style.setProperty('--calendar-cell-print',PRINT_CELL_MM[pt]+'mm');
+  document.documentElement.style.setProperty('--calendar-cell-print',(PRINT_CELL_MM[pt]||57.7*pt/11)+'mm');
 }
 function updateFont(v,save=true){
   const pt=clampFont(v);data.settings.fontPt=pt;
@@ -268,8 +273,18 @@ document.getElementById('fontPlus').onclick=()=>updateFont(data.settings.fontPt+
 document.getElementById('fontReset').onclick=()=>updateFont(9);
 
 let WEEKS=[];
-function weeks(){const dates=data.events.map(e=>e.date).filter(Boolean).sort(),now=new Date().toISOString().slice(0,10);let first=dates[0]||now,last=dates.at(-1)||now;const d=new Date(first+'T12:00Z');d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));WEEKS=[];while(d.toISOString().slice(0,10)<=last){const w=[];for(let i=0;i<7;i++){w.push(d.toISOString().slice(0,10));d.setUTCDate(d.getUTCDate()+1);}WEEKS.push(w);}}
-const WEEKDAYS=['월','화','수','목','금','토','일'];const alpSites={pending:{site:'알펜시아',address:'회원제: 강원특별자치도 평창군 대관령면 용산리 425 / 700: 강원특별자치도 평창군 대관령면 수하리 240-72'},member:{site:'알펜시아 회원제',address:'강원특별자치도 평창군 대관령면 용산리 425'},public:{site:'알펜시아700',address:'강원특별자치도 평창군 대관령면 수하리 240-72'}};
+function weeks(){
+ const dates=data.events.map(e=>e.date).filter(Boolean).sort();
+ const period=data.settings.range||[];
+ const now=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+ const first=[period[0],dates[0]].filter(Boolean).sort()[0]||now;
+ const last=[period[1],dates.at(-1)].filter(Boolean).sort().at(-1)||now;
+ const d=new Date(first+'T12:00Z');d.setUTCDate(d.getUTCDate()-d.getUTCDay());WEEKS=[];
+ while(d.toISOString().slice(0,10)<=last){
+  const w=[];for(let i=0;i<7;i++){w.push(d.toISOString().slice(0,10));d.setUTCDate(d.getUTCDate()+1);}WEEKS.push(w);
+ }
+}
+const WEEKDAYS=['일','월','화','수','목','금','토'];const alpSites={pending:{site:'알펜시아',address:'회원제: 강원특별자치도 평창군 대관령면 용산리 425 / 700: 강원특별자치도 평창군 대관령면 수하리 240-72'},member:{site:'알펜시아 회원제',address:'강원특별자치도 평창군 대관령면 용산리 425'},public:{site:'알펜시아700',address:'강원특별자치도 평창군 대관령면 수하리 240-72'}};
 function calItem(e){
  const warn=e.alpSelection==='pending'||e.site==='알펜시아';
  const note=e.note||'';const tag=warn?'':(note.includes('1박')?'숙박':(note.includes('동탄 복귀')?'동탄 복귀':''));
@@ -278,7 +293,7 @@ function calItem(e){
 }
 function renderCalendar(){
  weeks();
- document.getElementById('calendar').innerHTML=WEEKS.map((week,wi)=>`<div class="week"><div class="week-top"><strong>${week[0]} ~ ${week[6]}</strong></div><div class="grid">${week.map((d,di)=>{ const ev=data.events.filter(e=>e.date===d).sort((a,b)=>a.time.localeCompare(b.time));return `<div class="day ${ev.length?'active':''}" data-date="${d}"><div class="datebar"><strong>${d.slice(5).replace('-','/')} (${WEEKDAYS[di]})</strong><span>${ev.length?ev.length+'건':''}</span></div><div class="events">${ev.map(calItem).join('')}</div></div>`}).join('')}</div></div>`).join('');
+ document.getElementById('calendar').innerHTML=WEEKS.map((week,wi)=>`<div class="week"><div class="week-top"><strong>${week[0].slice(5).replace('-','.')} ~ ${week[6].slice(5).replace('-','.')}</strong></div><div class="grid">${week.map((d,di)=>{ const ev=data.events.filter(e=>e.date===d).sort((a,b)=>a.time.localeCompare(b.time));return `<div data-weekday="${di}" class="day ${ev.length?'active':''}" data-date="${d}"><div class="datebar"><strong>${d.slice(5).replace('-','/')} (${WEEKDAYS[di]})</strong><span>${ev.length?ev.length+'건':''}</span></div><div class="events">${ev.map(calItem).join('')}</div></div>`}).join('')}</div></div>`).join('');
   updateHeader();
   fitCalendarCells();
 }
