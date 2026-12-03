@@ -238,6 +238,8 @@
         heading.scope='row';row.append(heading,cell);
         if(record){
           heading.append(...child.querySelector('b').childNodes);
+          // Preserve the record value's whitespace after moving it into a table cell.
+          cell.classList.add('report410-record-value');
           cell.append(...child.querySelector('div').childNodes);
           child.remove();continue;
         }

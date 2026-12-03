@@ -71,7 +71,8 @@
   .report410-work-table .report410-picker-placeholder {left:10px;right:10px}
   .report410-work-table td:has(.enl432-required-empty) {background:#fff7f7}
   .report410-work-table tr:has(.enl432-required-empty)>th {color:#a91d30}
-  .report410-work-table td:has(.report410-read-value) {white-space:pre-wrap}
+  .report410-work-table td.report410-record-value,
+  .report410-work-table td:has(.report410-read-value) {white-space:pre-wrap;overflow-wrap:anywhere}
   .report410-cumulative .report410-readonly .report410-section {padding:0;border:0;background:transparent;box-shadow:none}
   .report410-cumulative .report410-readonly .report410-section-head {margin:10px 0 6px}
 }
