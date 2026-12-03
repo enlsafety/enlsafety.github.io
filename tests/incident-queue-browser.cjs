@@ -22,6 +22,43 @@ const rows=[
   sample('historical','closed',null,null,{historicalImport:{enabled:true,erpApproved:true,workflowExempt:true,transferState:'closed'}}),
   sample('void','approved','planned',null,{bulkInvalidation:{active:true}})
 ];
+const actionDates={
+  unplanned:['s01','2026-10-10'],planned:['s02','2026-10-22T23:30:00+09:00'],
+  in_progress:['s01','2026-10-23T01:00:00+09:00'],submitted:['s02','2026-10-23'],
+  rejected:['s01',null],returned:['legacy-site',null]
+};
+for(const row of rows){
+  if(!actionDates[row.id])continue;
+  [row.siteId,row.occurredAt]=actionDates[row.id];
+  if(row.id==='returned')row.occurredDate='2026-10-25';
+}
+async function checkPreventionFilter(p,items,role){
+  const site=p.getByRole('combobox',{name:'사업장',exact:true});
+  const ids=()=>items.evaluateAll(ns=>ns.map(n=>n.dataset.prevCard||n.dataset.incId));
+  const all=['returned','in_progress','submitted','planned','unplanned','rejected'];
+  assert.equal(await site.inputValue(),'');
+  assert.deepEqual(await ids(),all);
+  await site.selectOption('s01');
+  assert.deepEqual(await ids(),['in_progress','unplanned','rejected']);
+  await p.evaluate(()=>renderShell(currentUser()));
+  assert.equal(await site.inputValue(),'s01');
+  if(role==='safety'){
+    const status=p.locator('#prev429Status');
+    await status.selectOption('in_progress');
+    assert.deepEqual(await ids(),['in_progress']);
+    await status.selectOption('');
+  }
+  await site.selectOption('s02');
+  assert.deepEqual(await ids(),['submitted','planned']);
+  const emptySite=await site.locator('option').evaluateAll(options=>options.map(o=>o.value).find(id=>id&&!['s01','s02','legacy-site'].includes(id)));
+  assert.ok(emptySite,'directory includes sites without prevention records');
+  await site.selectOption(emptySite);
+  assert.deepEqual(await ids(),[]);
+  await site.selectOption('legacy-site');
+  assert.deepEqual(await ids(),['returned']);
+  await site.selectOption('');
+  assert.deepEqual(await ids(),all);
+}
 async function check(browser,role,width){
   const {p,c}=await tab(browser,width,role,rows);
   try{
@@ -37,6 +74,7 @@ async function check(browser,role,width){
       const items=p.locator('#view '+sel);
       await items.first().waitFor({state:'attached'});
       assert.deepEqual((await items.evaluateAll(ns=>ns.map(n=>n.dataset.incId||n.dataset.prevCard||n.dataset.lifecycleOpen))).sort(),[...expected].sort(),role+' '+key);
+      if(key==='actions')await checkPreventionFilter(p,items,role);
       await noOverflow(p);
       if(key==='actions'||key==='approval-wait'){
         await (key==='actions'&&role==='safety'?p.locator('[data-prev-open="unplanned"]'):items.first()).click();

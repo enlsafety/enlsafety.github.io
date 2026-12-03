@@ -65,6 +65,31 @@
     return i.corrective?.status==='approved'&&i.executiveApproval?.state==='pending'?'approval-wait':'actions';
   }
   window.enlIncidentQueue=incidentQueue;
+  function occurrenceTime(i){
+    const value=i.occurredAt||i.occurredDate||i.historicalTransfer?.occurredDate||'';
+    const time=Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(value)?value+'T00:00:00+09:00':value);
+    return Number.isFinite(time)?time:-Infinity;
+  }
+  function newestOccurrence(a,b){
+    return occurrenceTime(b)-occurrenceTime(a)||String(a.id).localeCompare(String(b.id));
+  }
+  function preventionSiteSelect(rows,selected){
+    const sites=new Map();
+    const directory=window.ENLContracts?.list?.()||data.sites||[];
+    for(const site of directory){
+      const id=String(site.site_id||site.id||'');
+      if(id&&id!=='site-hq')sites.set(id,site.site_name||site.name||siteName(id));
+    }
+    for(const i of rows){
+      const id=String(i.siteId||'');
+      if(id&&!sites.has(id))sites.set(id,siteName(id));
+    }
+    if(selected&&!sites.has(selected))sites.set(selected,siteName(selected));
+    const options=[...sites].sort((a,b)=>a[1].localeCompare(b[1],'ko'));
+    return `<label>사업장 <select id="prev429Site"><option value="">전체 사업장</option>${options.map(([id,name])=>`<option value="${escx(id)}" ${id===selected?'selected':''}>${escx(name)}</option>`).join('')}</select></label>`;
+  }
+  window.enlPreventionList={newestOccurrence,siteSelect:preventionSiteSelect};
+  let readerPreventionSite='';
   function navItems(u){
     if(isField(u))return [];
     const role=roleNorm(u.role),items=[['home','사고현황']];
@@ -100,7 +125,7 @@
     document.getElementById('logoutBtn').onclick=logout;
     window.enlMountSiteSwitch?.(u,menu);
     document.getElementById('personnelBtn411')?.addEventListener('click',()=>window.enlRenderPersonnelPage?.(u));document.getElementById('settingsBtn411')?.addEventListener('click',()=>window.enlOpenSystemAdmin(u));
-    document.querySelectorAll('[data-shell-view]').forEach(b=>b.onclick=()=>{listReturn=null;const next=b.dataset.shellView;if(next==='history')window.enlRequestHistory?.();if(role==='safety'&&next==='report')return openSafetyReport(u);if(next==='actions')window.enlResetActionFilter?.();currentView=next;if(['safety','manager','executive'].includes(role)&&currentView==='incidents')safetyListFilter={queue:'incidents',title:'승인 전 사고'};try{enlPlatformSection=currentView==='home'?'hub':'incident';localStorage.setItem(ENL_PLATFORM_SECTION_KEY,enlPlatformSection)}catch(e){}renderShell(u)});
+    document.querySelectorAll('[data-shell-view]').forEach(b=>b.onclick=()=>{listReturn=null;const next=b.dataset.shellView;if(next==='history')window.enlRequestHistory?.();if(role==='safety'&&next==='report')return openSafetyReport(u);if(next==='actions'){readerPreventionSite='';window.enlResetActionFilter?.()}currentView=next;if(['safety','manager','executive'].includes(role)&&currentView==='incidents')safetyListFilter={queue:'incidents',title:'승인 전 사고'};try{enlPlatformSection=currentView==='home'?'hub':'incident';localStorage.setItem(ENL_PLATFORM_SECTION_KEY,enlPlatformSection)}catch(e){}renderShell(u)});
     document.querySelector('[data-platform-home]').onclick=()=>window.enlReturnToPlatform(u);
     const brand=document.querySelector('.topbar .brand');if(brand&&isField(u)){brand.style.cursor='pointer';brand.onclick=()=>window.enlFieldHome?.(u)}
   }
@@ -112,10 +137,18 @@
     return dashboardIncidents(u).filter(i=>(!filter.queue||incidentQueue(i)===filter.queue)&&(!filter.siteId||String(i.siteId)===String(filter.siteId))&&
       (!filter.category||filter.category==='all'||categoryOf(i)===filter.category)&&
       (!filter.stage||filter.stage==='all'||stageOf(i)===filter.stage))
-      .sort((a,b)=>new Date(b.occurredAt||0)-new Date(a.occurredAt||0));
+      .sort(filter.queue==='actions'?newestOccurrence:(a,b)=>new Date(b.occurredAt||0)-new Date(a.occurredAt||0));
   }
   async function openSafetyReview(id,u){let i=(data.incidents||[]).find(x=>String(x.id)===String(id));if(!i&&typeof window.enlIncidentPullNow==='function'){try{await window.enlIncidentPullNow()}catch(e){}i=(data.incidents||[]).find(x=>String(x.id)===String(id))}if(!i)return alert('해당 사고자료를 서버에서 찾지 못했습니다.');if(typeof window.enlOpenIncidentReview==='function')return window.enlOpenIncidentReview(i.id,roleNorm(u.role)==='safety',u);if(typeof openIncidentModal==='function')return openIncidentModal(i.id,roleNorm(u.role)==='safety',u);alert('사고 검토 화면을 불러오지 못했습니다.')}
-  function renderSafetyList(root,u,filter=safetyListFilter){const arr=filteredSafetyIncidents(filter,u),title=filter.title||'전체 사고목록',sub=filter.siteId?`${siteName(filter.siteId)}에서 등록된 사고입니다.`:'';const need=u.role==='safety'?arr.filter(i=>window.enlSafetyWork?.(i).report).length:0;root.innerHTML=`<section class="panel"><div class="shell411-filter-head"><div><div class="ey">INCIDENT LIST</div><h2>${escx(title)}</h2><p>${sub?escx(sub)+' · ':''}${arr.length}건</p>${need?`<strong class="task-chip">이 목록에서 검토할 사고 ${need}건</strong>`:''}</div><button type="button" id="backSafetyHome411"${listReturn?' data-list-origin':''}>← 사고현황</button></div>${typeof window.enlIncidentTable==='function'?window.enlIncidentTable(arr,roleNorm(u.role)==='safety',u):'<div class="empty">사고목록을 불러오지 못했습니다.</div>'}</section>`;document.getElementById('backSafetyHome411').onclick=()=>restoreSiteOrigin(u);root.querySelectorAll('[data-inc-id]').forEach(r=>r.onclick=()=>{
+  function renderSafetyList(root,u,filter=safetyListFilter){const arr=filteredSafetyIncidents(filter,u),title=filter.title||'전체 사고목록',sub=filter.siteId?`${siteName(filter.siteId)}에서 등록된 사고입니다.`:'';const prevention=filter.queue==='actions';
+    const controls=prevention?preventionSiteSelect(dashboardIncidents(u).filter(i=>incidentQueue(i)==='actions'),filter.siteId):'';
+    const need=u.role==='safety'?arr.filter(i=>window.enlSafetyWork?.(i).report).length:0;root.innerHTML=`<section class="panel"><div class="shell411-filter-head"><div><div class="ey">INCIDENT LIST</div><h2>${escx(title)}</h2><p>${sub?escx(sub)+' · ':''}${arr.length}건${prevention?' | 발생일 최신순':''}</p>${need?`<strong class="task-chip">이 목록에서 검토할 사고 ${need}건</strong>`:''}</div><button type="button" id="backSafetyHome411"${listReturn?' data-list-origin':''}>← 사고현황</button></div>${controls?`<div class="toolbar">${controls}</div>`:''}${typeof window.enlIncidentTable==='function'?window.enlIncidentTable(arr,roleNorm(u.role)==='safety',u):'<div class="empty">사고목록을 불러오지 못했습니다.</div>'}</section>`;
+    if(prevention)root.querySelector('#prev429Site').onchange=event=>{
+      readerPreventionSite=event.target.value;
+      renderSafetyList(root,u,{...filter,siteId:readerPreventionSite});
+      root.querySelector('#prev429Site').focus({preventScroll:true});
+    };
+    document.getElementById('backSafetyHome411').onclick=()=>restoreSiteOrigin(u);root.querySelectorAll('[data-inc-id]').forEach(r=>r.onclick=()=>{
       if(u.role==='safety'&&['plan_missing','action_progress','action_review'].includes(filter.stage)&&typeof window.openUnifiedCorrectiveModal==='function')return window.openUnifiedCorrectiveModal(r.dataset.incId,u);
       return openSafetyReview(r.dataset.incId,u);
     })}
@@ -216,7 +249,7 @@
       window.enlRenderIncidentStats(root,u);return root;
     }
     if(!isField(u)&&currentView==='approval-wait')return renderSafetyList(root,u,{queue:'approval-wait',title:'결재 대기'});
-    if(['manager','executive'].includes(roleNorm(u.role))&&currentView==='actions')return renderSafetyList(root,u,{queue:'actions',title:'재발방지계획 및 조치'});
+    if(['manager','executive'].includes(roleNorm(u.role))&&currentView==='actions')return renderSafetyList(root,u,{queue:'actions',title:'재발방지계획 및 조치',siteId:readerPreventionSite});
     const role=roleNorm(u.role);if(currentView==='system-admin'||currentView==='more'){if(role==='safety'){currentView='system-admin';window.enlRenderSystemAdmin?.(root,u)}else{currentView='platform';window.enlPlatformHome?.(root,u)}return root}if(currentView==='platform'&&window.enlPlatformHome){window.enlPlatformHome(root,u);return root}if(currentView==='notice-center'&&window.enlNoticeCenter){window.enlNoticeCenter(root);return root}if(['history','common-history'].includes(currentView)&&window.enlHistoryAvailable?.(u)){window.enlRenderHistory(root,currentView==='common-history'?'common':'incident');return}if(currentView==='closed'&&!isField(u)&&window.enlRenderClosedView)return window.enlRenderClosedView(u);if(currentView==='inquiry'&&!isField(u)&&window.enlRenderSafetyInquiry)return window.enlRenderSafetyInquiry('');if(currentView==='followups'&&window.enlFollowupPermitted?.(u))return window.enlRenderHistoricalFollowups(root,u);if(isField(u)){if(currentView==='home'||!currentView)return window.enlRenderFieldHome?.(root,u);if(currentView==='report'){const r=window.renderUnifiedReport?.(root,u);window.enlAddFieldBack?.(root,u);return r}if(currentView==='incidents')return window.enlRenderFieldRecords?window.enlRenderFieldRecords(root,u):window.renderUnifiedIncidents?.(root,u);if(currentView==='actions')return window.enlRenderFieldActions?window.enlRenderFieldActions(root,u):window.renderUnifiedActions?.(root,u);if(currentView==='field-inquiry')return window.enlRenderFieldInquiry?.(root,u);if(currentView==='personnel')return window.enlRenderPersonnelPage?.(u);currentView='home';return window.enlRenderFieldHome?.(root,u)}if(role==='safety'){if(currentView==='home'||currentView==='dashboard'||!currentView)return renderSafetyHome(root,u);if(currentView==='report')return window.renderUnifiedReport?.(root,u);if(currentView==='incidents')return renderSafetyList(root,u,safetyListFilter);if(currentView==='actions')return window.renderUnifiedActions?.(root,u);currentView='home';return renderSafetyHome(root,u)}if(currentView==='incidents')return renderSafetyList(root,u,safetyListFilter);if(currentView==='actions')return window.renderUnifiedActions?.(root,u);return renderReaderHome(root,u)}
 
   window.enlOpenSafetySiteIncidents=openSafetySiteIncidents;
