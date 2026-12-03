@@ -60,7 +60,8 @@ async function checkPreventionFilter(p,items,role){
   assert.deepEqual(await ids(),all);
 }
 async function check(browser,role,width){
-  const {p,c}=await tab(browser,width,role,rows);
+  const dataset=structuredClone(rows);
+  const {p,c}=await tab(browser,width,role,dataset);
   try{
     await p.waitForFunction(()=>data.incidents.some(i=>i.id==='historical'));
     await p.evaluate(()=>{currentView='home';renderShell(currentUser())});
@@ -80,6 +81,20 @@ async function check(browser,role,width){
         await (key==='actions'&&role==='safety'?p.locator('[data-prev-open="unplanned"]'):items.first()).click();
         const modal=p.locator('#modalRoot .modal');await modal.waitFor();
         if(role==='manager')assert.equal(await modal.locator('#prev429PlanForm, #prev429ReviewForm').count(),0);
+        if(key==='approval-wait'&&role==='safety'){
+          await modal.getByText('결재 회수',{exact:true}).click();
+          const form=modal.locator('[data-approval-recall]');
+          await form.getByLabel('회수 사유').fill('결재선 재확인');
+          await p.evaluate(()=>{window.originalRecallApi=window.enlIncidentApi;window.enlIncidentApi=async b=>{
+            if(b.action!=='approval_recall')return window.originalRecallApi(b);
+            window.recallRequest=b;throw new Error('enl_sync_conflict_version');
+          }});
+          p.once('dialog',d=>d.accept());
+          await form.getByRole('button',{name:'결재 회수하기'}).click();
+          await form.getByRole('status').getByText(/결재 단계가 변경/).waitFor();
+          assert.equal(await p.evaluate(()=>window.recallRequest.note),'결재선 재확인');
+          await p.evaluate(()=>{window.enlIncidentApi=window.originalRecallApi});
+        }else assert.equal(await modal.locator('[data-approval-recall]').count(),0);
         await modal.locator('[data-close],button.x').first().click();
       }
     }
@@ -89,12 +104,13 @@ async function check(browser,role,width){
         ['actions','approved','submitted','rejected'],['approval-wait','approved','approved','pending'],
         ['closed','closed','approved','approved']
       ]){
-        await p.evaluate(({status,corrective,state})=>{
-          const record=data.incidents.find(i=>i.id==='reported');
-          Object.assign(record,{status,corrective:corrective?{status:corrective,planDetail:'검수 계획'}:null,
-            executiveApproval:state?{state,roster:[{id:'sample-executive',position:'사장'}],signatures:[]}:null});
+        const transition={status,corrective:corrective?{status:corrective,planDetail:'검수 계획'}:null,
+          executiveApproval:state?{state,roster:[{id:'sample-executive',position:'사장'}],signatures:[]}:null};
+        Object.assign(dataset.find(i=>i.id==='reported'),transition);
+        await p.evaluate(transition=>{
+          Object.assign(data.incidents.find(i=>i.id==='reported'),transition);
           renderShell(currentUser());
-        },{status,corrective,state});
+        },transition);
         for(const stage of Object.keys(queues)){
           await button(stage).click();
           const matches=p.locator('#view [data-inc-id="reported"],#view [data-prev-card="reported"],#view [data-lifecycle-open="reported"]');
@@ -106,6 +122,6 @@ async function check(browser,role,width){
   }finally{await c.close()}
 }
 (async()=>{const browser=await chromium.launch(process.env.CHROME_EXE?{executablePath:process.env.CHROME_EXE}:{});
-  try{for(const [role,width] of [['safety',1365],['manager',390],['executive',820]])await check(browser,role,width)}
+  try{for(const [role,width] of [['safety',1365],['safety',390],['manager',390],['executive',820]])await check(browser,role,width)}
   finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

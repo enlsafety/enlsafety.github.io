@@ -430,7 +430,8 @@ Deno.serve(async(req:Request)=>{
       return json({ok:true,incidents:raw,deletedIds});
     }
 
-    if(action==="executive_decide"||action==="final_document"){
+    if(action==="executive_decide"||action==="final_document"||action==="approval_recall"){
+      if(action==="approval_recall"&&actor.role!=="safety")return json({ok:false,message:"forbidden"},403);
       const fieldPrint=action==="final_document"&&actor.role==="field"&&["현장소장","파트장","서무"].includes(clean(actor.position));
       if(!["safety","manager","executive"].includes(actor.role)&&!fieldPrint)return json({ok:false,message:"forbidden"},403);
       const incidentId=clean(body.incidentId);
@@ -445,6 +446,23 @@ Deno.serve(async(req:Request)=>{
           const record=records[0]?.payload||prev;
           await sql`insert into public.enl_document_views(incident_id,document_type,viewer_id,viewer_name,viewer_role,first_viewed_at) values(${incidentId},'final_pdf',${actor.id},${actor.name},${actor.role},${now}) on conflict do nothing`;
           return json({ok:true,incident:actor.role==='safety'||fieldPrint?record:readerIncident(record),documentNumber:records[0]?.document_number||null,archived:!!records.length});
+        }
+        if(action==="approval_recall"){
+          const ap=prev.executiveApproval,note=clean(body.note);
+          if(!note||note.length>1000)return json({ok:false,message:"recall_reason_required"},400);
+          if(prev.status!=="approved"||prev.corrective?.status!=="approved"||ap?.state!=="pending")
+            return json({ok:false,message:"not_pending_approval"},409);
+          if(!Number.isSafeInteger(body.expectedVersion)||body.expectedVersion!==versionOf(prev._syncVersion)||
+             !Number.isSafeInteger(body.approvalRound)||body.approvalRound!==ap.round)
+            return json({ok:false,message:"enl_sync_conflict_version"},409);
+          await sql`select set_config('enl.recall_reason',${note},true)`;
+          const envelope={_syncBaseVersion:body.expectedVersion,_syncMutationId:"recall:"+crypto.randomUUID()};
+          const [saved]=await sql`update public.enl_incident_shared set payload=payload||${sql.json(envelope)}::jsonb,updated_at=${now}
+            where incident_id=${incidentId} returning payload`;
+          const after=parsePayload(saved.payload);
+          if(after?.executiveApproval?.state!=="recalled")throw new Error("recall_transition_unavailable");
+          await writeAudit(sql,incidentId,clean(row.site_id),"approval_recall",actor,prev,after,now);
+          return json({ok:true,incident:after});
         }
         if(actor.role!=="executive")return json({ok:false,message:"forbidden"},403);
         const ap=prev.executiveApproval;
