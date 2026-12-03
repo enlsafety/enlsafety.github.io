@@ -56,7 +56,7 @@
  }
  function recallControl(i){
   const container=document.createElement('details');
-  container.innerHTML='<summary>결재 회수</summary><form data-approval-recall><p>재발방지조치 확인 단계로 돌아갑니다. 이번 결재 이력은 보관되며, 재상신하면 경영진이 새로 결재합니다.</p><label>회수 사유 <input name="reason" required maxlength="1000" autocomplete="off"></label><button type="submit" class="secondary">결재 회수하기</button><p role="status"></p></form>';
+  container.innerHTML='<summary>결재 회수</summary><form data-approval-recall><p>재발방지조치 확인 단계로 돌아갑니다. 재상신하면 경영진이 새로 결재합니다.</p><label>회수 사유 <input name="reason" required maxlength="1000" autocomplete="off"></label><button type="submit" class="secondary">결재 회수하기</button><p role="status"></p></form>';
   const form=container.querySelector('form'),button=form.querySelector('button'),message=form.querySelector('[role="status"]');
   form.onsubmit=async event=>{
    event.preventDefault();
@@ -73,14 +73,6 @@
    finally{button.disabled=false;}
   };
   return container;
- }
- function recallHistory(a){
-  const entries=(a?.history||[]).filter(h=>h.recall);
-  if(!entries.length)return '';
-  return '<details><summary>결재 회수 이력 ('+entries.length+'건)</summary>'+entries.map(h=>{
-   const signed=(h.signatures||[]).filter(s=>s.decision==='approve').map(s=>e(s.name)+' ('+e(time(s.at))+')').join(', ');
-   return '<p><b>'+e(h.round)+'차 회수</b> '+e(h.recall.name)+' / '+e(time(h.recall.at))+'<br>사유 '+e(h.recall.note)+'<br>당시 결재선 '+(h.roster||[]).map(u=>e(u.name)).join(', ')+'<br>회수 전 승인자 '+(signed||'없음')+'</p>';
-  }).join('')+'</details>';
  }
  async function decide(i,decision,button){
   const note=decision==='reject'?prompt('반려 사유를 입력해 주세요.'):'';if(decision==='reject'&&!note?.trim())return;
@@ -190,8 +182,7 @@
   showTransferNotice(modal,i);
   const sig=i.id+':'+i._syncVersion+':'+u.id;if(modal.dataset.executiveSignature===sig)return;modal.dataset.executiveSignature=sig;
   modal.querySelector('[data-executive-record]')?.remove();const box=document.createElement('section');box.dataset.executiveRecord='';box.className='panel';const a=i.executiveApproval;
-  box.innerHTML=signatures(i)+(a?'<h3>'+(a.state==='pending'?stageLabel(a):a.state==='rejected'?'경영진 반려 / 안전관리자 재검토':a.state==='recalled'?'안전관리자 회수 / 재발방지조치 확인 대기':'경영진 결재 완료')+'</h3>'+(a.state==='pending'&&policy().describe(a).stage==='parallel'?'<p>경영진 '+policy().describe(a).parallel.length+'명 결재 후 사장 최종결재</p>':'')+(a.rejection&&a.state==='rejected'?'<p>반려 사유: '+e(a.rejection.note)+'</p>':''):'')+(i.officialRecord?.documentNumber?'<p>문서번호: <b>'+e(i.officialRecord.documentNumber)+'</b></p>':'');
-  if(a?.history?.length)box.insertAdjacentHTML('beforeend',recallHistory(a));
+  box.innerHTML=signatures(i)+(a?'<h3>'+(a.state==='pending'?stageLabel(a):a.state==='rejected'?'경영진 반려 / 안전관리자 재검토':a.state==='recalled'?'재발방지조치 확인 대기':'경영진 결재 완료')+'</h3>'+(a.state==='pending'&&policy().describe(a).stage==='parallel'?'<p>경영진 '+policy().describe(a).parallel.length+'명 결재 후 사장 최종결재</p>':'')+(a.rejection&&a.state==='rejected'?'<p>반려 사유: '+e(a.rejection.note)+'</p>':''):'')+(i.officialRecord?.documentNumber?'<p>문서번호: <b>'+e(i.officialRecord.documentNumber)+'</b></p>':'');
   if(u.role==='safety'&&u.active!==false&&pendingReview(i))box.appendChild(recallControl(i));
   if(u.role==='executive'&&u.active!==false&&pendingReview(i)&&policy().canDecide(a,u.id)){
    for(const [d,label] of [['approve',policy().describe(a).stage==='president'?'사장 최종결재':'결재 승인'],['reject','반려']]){const b=document.createElement('button');b.textContent=label;b.className=d==='approve'?'primary':'secondary';b.onclick=()=>decide(i,d,b);box.appendChild(b)}

@@ -61,6 +61,7 @@ async function checkPreventionFilter(p,items,role){
 }
 async function check(browser,role,width){
   const dataset=structuredClone(rows);
+  for(const i of dataset.filter(i=>i.executiveApproval?.state==='pending'))i.executiveApproval.history=[{round:1,recall:{name:'검수자',note:'이전 회수 사유'}}];
   const {p,c}=await tab(browser,width,role,dataset);
   try{
     await p.waitForFunction(()=>data.incidents.some(i=>i.id==='historical'));
@@ -81,6 +82,10 @@ async function check(browser,role,width){
         await (key==='actions'&&role==='safety'?p.locator('[data-prev-open="unplanned"]'):items.first()).click();
         const modal=p.locator('#modalRoot .modal');await modal.waitFor();
         if(role==='manager')assert.equal(await modal.locator('#prev429PlanForm, #prev429ReviewForm').count(),0);
+        if(key==='approval-wait'){
+          await modal.locator('[data-executive-record]').waitFor();
+          assert.doesNotMatch(await modal.innerText(),/결재 회수 이력|이전 회수 사유/);
+        }
         if(key==='approval-wait'&&role==='safety'){
           await modal.getByText('결재 회수',{exact:true}).click();
           const form=modal.locator('[data-approval-recall]');
