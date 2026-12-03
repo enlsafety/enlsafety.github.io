@@ -116,15 +116,21 @@ function mailContent(incident:any,siteName:string,urgent:boolean,kind:string){
     if(kind==="action_approved")rows.push(["안전관리자 승인",[clean(c.reviewedBy),dateTime(c.reviewedAt)].filter(Boolean).join(" · ")||"-"]);
   }
 
-  const opening=kind==="executive_approval_requested"
-    ? `[${siteName||"사업장"}] 사고 건이 결재 대기 중입니다. 빠른 결재를 부탁드립니다.`
-    : label;
-  const text=`${opening}\n\n한줄요약: ${summary}\n\n`+
+  const approvalRequest=kind==="executive_approval_requested";
+  const opening=approvalRequest?`[${siteName||"사업장"}] 사고 건이 결재 대기 중입니다.`:label;
+  const prompt="빠른 결재를 부탁드립니다.";
+  const accent="#924750";
+  const textIntro=approvalRequest?`${opening} ${prompt}\n\n사고보고 결재화면 열기\n${link}`:opening;
+  const text=`${textIntro}\n\n한줄요약: ${summary}\n\n`+
     rows.map(([a,b])=>`${a}: ${b}`).join("\n")+
-    `\n\n사고보고앱에서 상세내용과 결재상태를 확인해 주세요.\n${link}`;
+    (approvalRequest?"":`\n\n사고보고앱에서 상세내용과 결재상태를 확인해 주세요.\n${link}`);
 
+  const approvalButton=`<table role="presentation" border="0" cellpadding="0" cellspacing="0"><tr><td style="padding:0 0 16px">
+    <a href="${esc(link)}" style="display:inline-block;background-color:${accent};border:12px solid ${accent};border-left-width:18px;border-right-width:18px;border-radius:8px;color:#ffffff;font-size:16px;line-height:22px;font-weight:700;text-decoration:none">사고보고 결재화면 열기</a>
+  </td></tr></table>`;
   const html=`<div style="font-family:Arial,'Malgun Gothic',sans-serif;color:#173b66;max-width:680px;margin:auto">
-    <h2 style="margin:0 0 14px">${esc(opening)}</h2>
+    <h2 style="margin:0 0 14px${approvalRequest?';font-size:20px;line-height:1.45':''}">${esc(opening)}${approvalRequest?` <strong style="color:${accent}">${prompt}</strong>`:""}</h2>
+    ${approvalRequest?approvalButton:""}
     <div style="margin:0 0 16px;padding:14px 16px;border:1px solid #bfd8ea;border-radius:10px;background:#f3f9fd;line-height:1.6">
       <div style="font-size:11px;font-weight:700;color:#5f7b90;margin-bottom:4px">한눈에 보는 사고</div>
       <div style="font-size:15px;font-weight:800;color:#173b66">${esc(summary)}</div>
@@ -132,8 +138,8 @@ function mailContent(incident:any,siteName:string,urgent:boolean,kind:string){
     <table style="width:100%;border-collapse:collapse">
       ${rows.map(([a,b])=>`<tr><th style="width:145px;text-align:left;padding:10px;border:1px solid #d8e3eb;background:#eef7fd">${esc(a)}</th><td style="padding:10px;border:1px solid #d8e3eb;line-height:1.55">${esc(b)}</td></tr>`).join("")}
     </table>
-    <p style="margin:16px 0 10px;color:#617b8d">사고보고앱에서 상세내용과 결재상태를 확인해 주세요.</p>
-    <a href="${esc(link)}" style="display:inline-block;background:#1e5d91;color:#fff;text-decoration:none;padding:12px 18px;border-radius:8px;font-weight:700">${kind==='executive_approval_requested'?'사고보고 결재화면 열기':'사고보고 확인하기'}</a>
+    ${approvalRequest?"":`<p style="margin:16px 0 10px;color:#617b8d">사고보고앱에서 상세내용과 결재상태를 확인해 주세요.</p>
+    <a href="${esc(link)}" style="display:inline-block;background:#1e5d91;color:#fff;text-decoration:none;padding:12px 18px;border-radius:8px;font-weight:700">사고보고 확인하기</a>`}
     <p style="margin-top:16px;font-size:12px;color:#8192a0">진단서·영수증·사진·PDF 등 민감한 첨부자료는 이메일에 포함하지 않습니다.</p>
   </div>`;
 
