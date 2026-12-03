@@ -116,12 +116,15 @@ function mailContent(incident:any,siteName:string,urgent:boolean,kind:string){
     if(kind==="action_approved")rows.push(["안전관리자 승인",[clean(c.reviewedBy),dateTime(c.reviewedAt)].filter(Boolean).join(" · ")||"-"]);
   }
 
-  const text=`${label}\n\n한줄요약: ${summary}\n\n`+
+  const opening=kind==="executive_approval_requested"
+    ? `[${siteName||"사업장"}] 사고 건이 결재 대기 중입니다. 빠른 결재를 부탁드립니다.`
+    : label;
+  const text=`${opening}\n\n한줄요약: ${summary}\n\n`+
     rows.map(([a,b])=>`${a}: ${b}`).join("\n")+
     `\n\n사고보고앱에서 상세내용과 결재상태를 확인해 주세요.\n${link}`;
 
   const html=`<div style="font-family:Arial,'Malgun Gothic',sans-serif;color:#173b66;max-width:680px;margin:auto">
-    <h2 style="margin:0 0 14px">${esc(label)}</h2>
+    <h2 style="margin:0 0 14px">${esc(opening)}</h2>
     <div style="margin:0 0 16px;padding:14px 16px;border:1px solid #bfd8ea;border-radius:10px;background:#f3f9fd;line-height:1.6">
       <div style="font-size:11px;font-weight:700;color:#5f7b90;margin-bottom:4px">한눈에 보는 사고</div>
       <div style="font-size:15px;font-weight:800;color:#173b66">${esc(summary)}</div>
