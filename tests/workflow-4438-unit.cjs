@@ -11,7 +11,7 @@ const stable=read('stable412.html');
 const index=read('index.html');
 const version=JSON.parse(read('version.json'));
 
-assert.ok(!shell.includes('승인완료 사고 결재가 필요합니다.'));assert.ok(!shell.includes('결재하러 가기'));assert.ok(shell.includes('재발방지계획 수립대기'));
+assert.ok(!shell.includes('승인완료 사고 결재가 필요합니다.'));assert.ok(!shell.includes('결재하러 가기'));assert.ok(shell.includes('재발방지계획 수립 대기'));
 
 for(const x of [
   "preventionPlanMissing",

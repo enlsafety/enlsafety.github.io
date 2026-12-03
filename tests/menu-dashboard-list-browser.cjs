@@ -29,13 +29,13 @@ async function verify(engine,width){
     await menu('incidents').click();
     const cards=p.locator('#view .inc411-card');
     const snapshot=list=>list.evaluateAll(nodes=>Object.fromEntries(nodes.map(el=>[el.dataset.incId,el.innerText])));
-    await cards.locator('.exec-required-badge').first().waitFor();
-    const full=await snapshot(cards);assert.equal(Object.keys(full).length,3);
+    const pending=await snapshot(cards);assert.deepEqual(Object.keys(pending),['sample-2']);
     await menu('stats').click();
     await p.locator('[data-stats-filter="all"]').click();
     const drill=p.locator('#stats426Drill'),rows=drill.locator('.inc411-card');
     await rows.locator('.exec-required-badge').first().waitFor();
-    assert.deepEqual(await snapshot(rows),full);
+    const full=await snapshot(rows);assert.equal(Object.keys(full).length,3);
+    assert.equal(full['sample-2'],pending['sample-2']);
     assert.match(full['sample-1'],/대물사고/);assert.match(full['sample-1'],/최종승인/);
     assert.match(full['sample-1'],/재발방지계획/);assert.match(full['sample-2'],/대인사고/);
     const search=drill.getByRole('searchbox');await search.fill('sample-3');

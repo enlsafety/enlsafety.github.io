@@ -42,27 +42,18 @@
     root.querySelectorAll('[data-reader-open]').forEach(b=>b.onclick=()=>openIncident(b.dataset.readerOpen,u));
   }
 
-  function trimApprovedList(u){
-    if(!isReader(u)||String(currentView)!=='incidents')return;
-    const root=document.getElementById('view');if(!root)return;
-    const h2=root.querySelector('.section-head h2');if(h2)h2.textContent='사고 조회';
-    const p=root.querySelector('.section-head p');if(p)p.textContent='최초 보고와 보완·승인·조치 진행상태를 조회하실 수 있습니다. 열람기록은 전자결재 승인이 아닙니다.';
-  }
-
   function normalizeReaderUi(u){
     if(!isReader(u))return;
-    document.querySelector('[data-shell-view="actions"]')?.remove();
     const brandSub=document.querySelector('.topbar .brand p');if(brandSub)brandSub.textContent='즉시 사고보고 · 보완 · 최종승인 · 종결 열람';
     if(String(currentView)==='home'||String(currentView)==='dashboard'||!currentView)renderReaderHome(u);
-    else if(String(currentView)==='incidents')trimApprovedList(u);
   }
 
   ensureCss();
   const baseShell=window.renderShell;
-  if(typeof baseShell==='function')window.renderShell=function(u){if(isReader(u)&&String(currentView)==='actions')currentView='home';const r=baseShell(u);normalizeReaderUi(u);return r};
+  if(typeof baseShell==='function')window.renderShell=function(u){const r=baseShell(u);normalizeReaderUi(u);return r};
   const baseRender=window.render;
-  if(typeof baseRender==='function')window.render=function(){const u=currentUser?.();if(isReader(u)&&String(currentView)==='actions')currentView='home';const r=baseRender();normalizeReaderUi(u);return r};
+  if(typeof baseRender==='function')window.render=function(){const u=currentUser?.();const r=baseRender();normalizeReaderUi(u);return r};
 
-  const initial=currentUser?.();if(isReader(initial)){if(String(currentView)==='actions')currentView='home';normalizeReaderUi(initial)}
+  const initial=currentUser?.();if(isReader(initial))normalizeReaderUi(initial);
   window.ENL_READER_UI_VERSION=VERSION;
 })();

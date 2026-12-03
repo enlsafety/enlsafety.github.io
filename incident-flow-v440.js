@@ -570,7 +570,6 @@
 
   function patchReaderPending(){
     const u=currentUser?.();if(!(isSafety(u)||isReader(u)))return;
-    const nav=document.querySelector('[data-shell-view="incidents"]');if(nav?.firstChild?.nodeType===Node.TEXT_NODE&&nav.firstChild.nodeValue!=='사고 조회')nav.firstChild.nodeValue='사고 조회';
     const stats=document.querySelector('.stats426');if(!stats)return;
     const arr=[...(data?.incidents||[])].filter(i=>['reported','supplement','supplement_submitted'].includes(String(i.status||''))).sort((a,b)=>new Date(b.occurredAt||0)-new Date(a.occurredAt||0)).slice(0,8);
     const sig=arr.map(i=>`${i.id}:${i.status}:${i.updatedAt||''}`).join('|');

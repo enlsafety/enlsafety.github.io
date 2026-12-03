@@ -66,7 +66,10 @@
       dot(row,unread,'아직 열람하지 않은 사고보고');
     }
     dot(document.querySelector('[data-shell-view="home"]'),pending.size>0,'새 사고보고 또는 보완 진행 건이 있습니다');
-    dot(document.querySelector('[data-shell-view="incidents"]'),pending.size>0,'즉시보고·보완 진행 건이 있습니다');
+    for(const view of ['incidents','actions','approval-wait']){
+      const unread=arr.some(i=>pending.has(i.id)&&window.enlIncidentQueue(i)===view);
+      dot(document.querySelector('[data-shell-view="'+view+'"]'),unread,'아직 열람하지 않은 사고보고');
+    }
     dot(document.querySelector('[data-lifecycle-closed]'),false);
   }
   function safetyHasOwnApproval(i,u){
@@ -77,10 +80,10 @@
     const c=i?.corrective||{};return !!String(c.planDetail||'').trim()||!!c.planAt;
   }
   function safetyWork(i){
-    if(!i||historicalClosed(i))return {};
+    if(!i||i.bulkInvalidation?.active||historicalClosed(i))return {};
     return {report:i.status==='reported'?'최초보고 검토':i.status==='supplement_submitted'?'보완자료 검토':'',
       plan:i.status==='approved'&&!safetyHasPlan(i)&&i.corrective?.status!=='approved',
-      review:i.corrective?.status==='submitted'};
+      review:i.status==='approved'&&i.corrective?.status==='submitted'};
   }
   window.enlSafetyWork=safetyWork;
   function safetyActionCounts(u){

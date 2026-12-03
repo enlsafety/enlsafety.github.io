@@ -89,7 +89,7 @@
   }catch(err){win.document.body.textContent='종결 기록을 불러오지 못했습니다. '+error(err)}
  }
  window.enlPrintFinalDocument=printDocument;
- const labels={required:'결재필요',scheduled:'결재대기',tracking:'결재대기',signed:'결재완료',completed:'결재완료'};
+ const labels={preparing:'승인대기',required:'결재필요',scheduled:'결재대기',tracking:'결재대기',signed:'결재완료',completed:'결재완료'};
  const pendingReview=i=>i?.status==='approved'&&i.corrective?.status==='approved'&&i.executiveApproval?.state==='pending';
  const awaitingSafety=i=>!!i&&!i.bulkInvalidation?.active&&['reported','supplement','supplement_submitted','approved'].includes(i.status)&&!pendingReview(i);
  const canPrintFinal=(i,u)=>i?.status==='closed'&&u?.active!==false&&(['manager','executive','safety','final'].includes(u?.role)||(u?.role==='field'&&['현장소장','파트장','서무'].includes(u.position||u.jobTitle)&&!!u.siteId&&String(i.siteId)===String(u.siteId)));
@@ -116,12 +116,13 @@
  }
  function updateApprovalIndicators(root,u){
   const executive=u?.role==='executive'&&u.active!==false,safety=u?.role==='safety'&&u.active!==false;
-  const list=[],waiting=[],preparing=[],kinds=new Map();
+  const list=[],waiting=[],kinds=new Map();
   const reader=['manager','final'].includes(u?.role)&&u.active!==false;
   if(executive||safety||reader)for(const i of data.incidents||[]){
+   if(i.bulkInvalidation?.active)continue;
    const a=i.executiveApproval,id=String(i.id);
    if(i.status==='closed'&&a?.state==='approved'){kinds.set(id,'completed');continue;}
-   if(executive&&awaitingSafety(i)){kinds.set(id,'tracking');preparing.push(i);continue;}
+   if(executive&&awaitingSafety(i)){kinds.set(id,'preparing');continue;}
    if(!pendingReview(i))continue;
    const plan=policy().describe(a);
    if(!plan.valid)continue;
@@ -134,8 +135,8 @@
    kinds.set(id,kind);
    (kind==='scheduled'?waiting:list).push(i);
   }
-  const outstanding=list.length+waiting.length+preparing.length;
-  const tab=document.querySelector('.shell411-nav [data-shell-view="incidents"]');
+  const outstanding=list.length+waiting.length;
+  const tab=document.querySelector('.shell411-nav [data-shell-view="approval-wait"]');
   if(tab){
    const total=executive?outstanding:0;
    let number=tab.querySelector('.exec-tab-count');
@@ -143,7 +144,7 @@
     if(!number){number=document.createElement('span');number.className='exec-tab-count';number.setAttribute('aria-hidden','true');tab.appendChild(number);}
     if(number.textContent!==String(total))number.textContent=String(total);
     tab.dataset.execCount=String(total);
-    tab.setAttribute('aria-label','사고 조회, 결재필요 '+list.length+'건, 결재대기 '+(waiting.length+preparing.length)+'건');
+    tab.setAttribute('aria-label','결재 대기, 결재필요 '+list.length+'건, 결재대기 '+waiting.length+'건');
    }else if(number||tab.hasAttribute('data-exec-count')){
     number?.remove();delete tab.dataset.execCount;tab.removeAttribute('aria-label');
    }
@@ -165,7 +166,7 @@
   if(u.role==='executive'&&u.active!==false&&pendingReview(i)&&policy().canDecide(a,u.id)){
    for(const [d,label] of [['approve',policy().describe(a).stage==='president'?'사장 최종결재':'결재 승인'],['reject','반려']]){const b=document.createElement('button');b.textContent=label;b.className=d==='approve'?'primary':'secondary';b.onclick=()=>decide(i,d,b);box.appendChild(b)}
   }
-  if(u.role==='executive'&&awaitingSafety(i)){const p=document.createElement('p');p.textContent='결재대기: 사고보고와 재발방지조치에 대한 안전관리자 승인 후 결재할 수 있습니다.';box.appendChild(p)}
+  if(u.role==='executive'&&awaitingSafety(i)){const p=document.createElement('p');p.textContent='사고보고와 재발방지조치에 대한 안전관리자 승인 후 결재할 수 있습니다.';box.appendChild(p)}
   if(canPrintFinal(i,u)){const b=document.createElement('button');b.dataset.finalPdf='';b.textContent=u.role==='field'?'종결사고 결재본 PDF 출력':'종결보고서 PDF 출력';b.onclick=()=>printDocument(i);box.appendChild(b)}
   if((i.acknowledgements||[]).length){const old=document.createElement('details');old.dataset.priorApprovals='';old.innerHTML='<summary>과거 결재기록 (읽기 전용)</summary>'+i.acknowledgements.map(s=>'<p>'+e(s.name)+' / '+e(s.ackAt||s.readAt||'')+'</p>').join('');box.appendChild(old)}
   if(box.childNodes.length){const head=modal.querySelector('.modal-head');if(head)head.insertAdjacentElement('afterend',box);else modal.prepend(box);refreshReads(modal,i.id);}
