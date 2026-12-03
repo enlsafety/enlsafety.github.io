@@ -43,9 +43,15 @@ async function run(engine,width){
   },roster);
   for(const file of ['incident-cause-model.js','incidents-v410.js','form-drafts.js','report-v410.js','workflow-prevention-v429.js','workflow-enhancements-v432.js','incident-flow-v440.js','required-fields-v453.js','executive-approval-v482.js','approval-sheet-v486.js','management-approval-v448.js'])await page.addScriptTag({content:fs.readFileSync(file,'utf8')});
   await page.evaluate(()=>openUnifiedCorrectiveModal('qa-layout',qaUser));await page.locator('#prev429FieldForm').waitFor();
-  const planCell=page.locator('[data-report-stage="C"] td.report410-record-value').first();
+  const planCell=page.locator('[data-prev429-plan-text]');
   assert.equal(await planCell.textContent(),i.corrective.planDetail,'stored plan retains original line breaks');
   assert.equal(await planCell.evaluate(el=>getComputedStyle(el).whiteSpace),'pre-wrap','plan display preserves line breaks');
+  assert.ok(await page.locator('.prev429-field-plan').evaluate(el=>{const modal=el.closest('.modal'),head=modal.querySelector('.modal-head'),form=modal.querySelector('#prev429FieldForm');return modal.scrollTop<=2&&el.getBoundingClientRect().top>=head.getBoundingClientRect().bottom-1&&!!(el.compareDocumentPosition(form)&Node.DOCUMENT_POSITION_FOLLOWING)}),'plan is the first visible step, before the field form');
+  assert.equal(await page.locator('.prev429-field-context').evaluate(el=>el.open),false,'incident background is collapsed by default');
+  await page.locator('.prev429-field-context>summary').click();assert.ok(await page.locator('.prev429-field-context [data-report-stage="A"]').isVisible(),'original accident remains available');await page.locator('.prev429-field-context>summary').click();
+  await page.locator('#prev429GoAction').click();assert.ok(await page.locator('#prev429FieldForm h3').evaluate(el=>{const m=el.closest('.modal'),r=el.getBoundingClientRect();return r.top>=m.querySelector('.modal-head').getBoundingClientRect().bottom-2&&r.top<m.getBoundingClientRect().bottom}),'continue button reveals action heading below sticky header');
+  await page.locator('#prev429BackPlan').click();assert.ok(await page.locator('.prev429-field-plan').evaluate(el=>el.closest('.modal').scrollTop<=2),'return to plan scrolls to top');
+  await page.locator('#prev429GoAction').click();
   const fit=await page.locator('#prev429FieldForm input[type=date]').evaluateAll(els=>els.every(el=>{const a=el.getBoundingClientRect(),b=el.closest('label').getBoundingClientRect(),f=el.closest('form').getBoundingClientRect();return a.left>=b.left-1&&a.right<=b.right+1&&a.right<=f.right-8}));assert.ok(fit,'both date controls remain inside labels/form');
   await page.locator('#prev429ActionDetail').fill('1. QA 조치 완료\n2. QA 확인 완료');await page.locator('#prev429ActionDate').fill('2099-01-01');await page.locator('#prev432CompletedDate').fill('2099-01-02');await page.locator('#prev429FieldForm button[type=submit]').click();assert.match(alerts.at(-1),/실제 시행일.*오늘 이후/);assert.equal(calls.length,0,'future date not sent to server');
   await page.locator('#prev429ActionDate').fill('2026-10-29');await page.locator('#prev429FieldForm button[type=submit]').click();assert.match(alerts.at(-1),/실제 조치 완료일.*오늘 이후/);

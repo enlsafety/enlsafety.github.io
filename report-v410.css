@@ -100,3 +100,24 @@
 #unifiedReportForm .report410-unknown-choice span{margin:0}
 #unifiedReportForm .report410-picker-wrap:has(input:disabled) .report410-picker-placeholder{background:#f4f7fb;pointer-events:none}
 #unifiedReportForm .report410-time-choice :is(.report410-picker-wrap,.report410-picker-placeholder){margin:0}
+
+/* Field corrective action: show the authoritative plan first, then the existing form. */
+#modalRoot .prev429-field-plan{min-width:0;margin:12px 0 10px;padding:16px;border:1.5px solid #8cbada;border-left:4px solid #2876af;border-radius:13px;background:#edf6fd;color:#203f59;overflow-wrap:anywhere}
+#modalRoot .prev429-field-plan h3,#modalRoot .prev429-field-action-head h3{display:flex;align-items:center;gap:8px;min-width:0;margin:0;color:#174d78;font-size:18px;line-height:1.45;font-weight:800}
+#modalRoot .prev429-step-number{display:inline-flex;align-items:center;justify-content:center;flex:0 0 28px;height:28px;background:#1e5d91;color:#fff;border-radius:7px;font-size:15px;font-weight:800}
+#modalRoot .prev429-field-guide{margin:10px 0;color:#45647a;font-size:13px;line-height:1.5}
+#modalRoot .prev429-field-plan-text{padding:14px;border:1px solid #c3d9e9;border-radius:9px;background:#fff;color:#193b55;font-size:16px;font-weight:600;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+#modalRoot .prev429-field-plan-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+#modalRoot .prev429-field-plan-meta>div{min-width:0;padding:9px 11px;border:1px solid #d5e4ef;border-radius:8px;background:#fff}
+#modalRoot .prev429-field-plan-meta b{display:block;font-size:12px;color:#587186;margin-bottom:4px}
+#modalRoot .prev429-field-plan-meta span{display:block;font-size:15px;font-weight:700;color:#203f59;white-space:pre-wrap;overflow-wrap:anywhere}
+#modalRoot .prev429-field-plan-by{margin:9px 0 12px;color:#4a687f;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+#modalRoot .prev429-plan-next{width:100%;min-height:46px;border:1px solid #1e5d91;border-radius:9px;background:#1e5d91;color:#fff;font-size:15px;font-weight:800;cursor:pointer}
+#modalRoot .prev429-field-context{margin:8px 0 12px}
+#modalRoot .prev429-field-context>summary{font-size:14px;color:#365b76}
+#modalRoot .prev429-field-action-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+#modalRoot .prev429-field-action-head .prev429-step-number{background:#a35f1d}
+#modalRoot .prev429-field-action-head h3{color:#93550a}
+#modalRoot #prev429BackPlan{min-height:40px;padding:7px 12px;border:1px solid #bdcfdd;border-radius:8px;background:#fff;color:#215579;font-size:13px;font-weight:700;cursor:pointer}
+#modalRoot #prev429FieldForm .prev429-reject p{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:520px){#modalRoot .prev429-field-plan{padding:12px}#modalRoot .prev429-field-plan h3,#modalRoot .prev429-field-action-head h3{font-size:17px}#modalRoot .prev429-field-plan-text{padding:12px;font-size:16px}#modalRoot .prev429-field-plan-meta>div{padding:8px}#modalRoot #prev429BackPlan{min-height:44px}}

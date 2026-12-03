@@ -296,15 +296,41 @@
     }
     return true;
   }
+  // The field workflow starts with the approved plan; the action form remains on the same page.
+  function fieldPlanFirstHtml(i){
+    const c=i.corrective||{};
+    return `<section class="prev429-field-plan" data-report-stage="C" aria-labelledby="prev429FieldPlanTitle">
+      <h3 id="prev429FieldPlanTitle" tabindex="-1"><span class="prev429-step-number">1</span> 안전관리자 재발방지계획</h3>
+      <p class="prev429-field-guide">아래 계획을 확인한 후 실제 조치내용을 작성해 주세요.</p>
+      <div class="prev429-field-plan-text" data-prev429-plan-text>${ex(c.planDetail||'등록된 계획 내용 없음')}</div>
+      <div class="prev429-field-plan-meta"><div><b>조치 담당자</b><span>${ex(c.ownerName||'미지정')}</span></div><div><b>완료예정일</b><span>${ex(c.dueDate||'미지정')}</span></div></div>
+      <p class="prev429-field-plan-by">계획 수립: ${ex([c.planBy,c.planAt&&fmt(c.planAt)].filter(Boolean).join(' / ')||'미입력')}</p>
+      <button type="button" class="primary prev429-plan-next" id="prev429GoAction">조치내용 작성하기 ↓</button>
+    </section>
+    <details class="report410-history prev429-field-context"><summary>사고 경위 및 원인분석 보기</summary>${cumulative(i,{through:'B'})}</details>`;
+  }
+  function bindFieldPlanNavigation(form){
+    const modal=form.closest('.modal'),plan=modal?.querySelector('.prev429-field-plan');if(!modal||!plan)return;
+    const moveTo=(target,heading,atTop=false)=>{
+      heading?.focus({preventScroll:true});
+      const head=modal.querySelector(':scope > .modal-head');
+      modal.scrollTop=atTop?0:Math.max(0,modal.scrollTop+target.getBoundingClientRect().top-modal.getBoundingClientRect().top-(head?.getBoundingClientRect().height||0)-16);
+    };
+    modal.scrollTop=0;
+    plan.querySelector('#prev429GoAction').onclick=()=>moveTo(form,form.querySelector('h3'));
+    form.querySelector('#prev429BackPlan').onclick=()=>moveTo(plan,plan.querySelector('h3'),true);
+  }
+
   function openFieldActionModal(i,u){
     i=structuredClone(i);const c=i.corrective||{},previousCost=i.reportDetails||{};
     if(!hasPlan(c))return alert('안전관리자가 재발방지계획을 등록한 뒤 조치할 수 있습니다.');
     if(!isSiteManager(u)||['submitted','approved'].includes(c.status)||isFinalized(i))return openReadOnly(i,u);
     actionPhotos=[...(c.afterPhotos||[])];
-    openModal(modalHead(i,'재발방지조치 작성')+cumulative(i,{through:'C'})+
-      `<form id="prev429FieldForm" novalidate data-enl432-action="1" class="report410-stage report410-active-orange" data-report-stage="D"><h3>D. 현장 재발방지조치</h3><p class="report410-current-note">위 계획에 따라 실제 실시한 조치와 증빙을 등록해 주세요.</p>${c.status==='rejected'?`<div class="prev429-reject"><b>보완요청 사항</b><p>${ex(c.reviewNote||'')}</p></div>`:''}<label class="lbl"><span>실제 실시한 재발방지조치 *</span><textarea id="prev429ActionDetail" rows="5" required>${ex(c.actionDetail||'')}</textarea></label><div class="formgrid"><label class="lbl"><span>실제 시행일 *</span><input id="prev429ActionDate" type="date" max="${targetDate(0)}" value="${ex(c.actionDate||'')}" required></label><label class="lbl"><span>실제 조치 완료일 *</span><input id="prev432CompletedDate" type="date" max="${targetDate(0)}" value="${ex(c.actionCompletedDate||c.completedDate||'')}" required></label><label class="lbl"><span>조치 담당자 *</span><input id="prev429ActionOwner" value="${ex(c.actionOwner||u.name||'')}" required></label></div><label class="lbl"><span>추가 확인사항</span><textarea id="prev429AdditionalNotes" rows="2">${ex(c.additionalNotes||'')}</textarea></label>${photoPickerHtml('action')}<div id="prev432EvidenceRequired" class="prev432-evidence-required"><b>조치 증빙 *</b><span>사진 또는 PDF 1개 이상 · <em data-prev432-count></em></span></div><details class="report410-history"><summary>사후 확인된 추가 비용</summary><div class="formgrid">${[['medicalCost','치료비'],['repairCost','수리비']].map(([k,label])=>`<label class="lbl"><span>${label} (원)</span><span class="won-entry"><input id="prev429Extra-${k}" data-won type="text" inputmode="numeric" ${previousCost[k]!=null&&previousCost[k]!==''&&!(Number(previousCost[k])===0&&previousCost[k+'Pending']===true)?'disabled':''} value="${ex(previousCost[k]??'')}"><small>원</small></span></label>`).join('')}</div></details><div class="modal-actions"><button type="button" class="btn-gray" id="prev429Draft">임시저장</button><button type="submit" class="btn-blue">안전관리자 확인요청</button></div></form>`+historyHtml(c));
-    renderPhotoThumbs('action');bindPhotoButtons();mountDocument(i,'[data-report-stage="D"]');
-    const form=document.getElementById('prev429FieldForm'),draftStore=window.ENLFormDrafts?.bind(form,u,'action',i);
+    openModal(modalHead(i,'재발방지조치 작성')+fieldPlanFirstHtml(i)+
+      `<form id="prev429FieldForm" novalidate data-enl432-action="1" class="report410-stage report410-active-orange" data-report-stage="D"><div class="prev429-field-action-head"><h3 tabindex="-1"><span class="prev429-step-number">2</span> 현장 재발방지조치 작성</h3><button type="button" id="prev429BackPlan">↑ 계획 다시 보기</button></div><p class="report410-current-note">실제 실시한 조치와 증빙을 등록해 주세요.</p>${c.status==='rejected'?`<div class="prev429-reject"><b>보완요청 사항</b><p>${ex(c.reviewNote||'')}</p></div>`:''}<label class="lbl"><span>실제 실시한 재발방지조치 *</span><textarea id="prev429ActionDetail" rows="5" required>${ex(c.actionDetail||'')}</textarea></label><div class="formgrid"><label class="lbl"><span>실제 시행일 *</span><input id="prev429ActionDate" type="date" max="${targetDate(0)}" value="${ex(c.actionDate||'')}" required></label><label class="lbl"><span>실제 조치 완료일 *</span><input id="prev432CompletedDate" type="date" max="${targetDate(0)}" value="${ex(c.actionCompletedDate||c.completedDate||'')}" required></label><label class="lbl"><span>조치 담당자 *</span><input id="prev429ActionOwner" value="${ex(c.actionOwner||u.name||'')}" required></label></div><label class="lbl"><span>추가 확인사항</span><textarea id="prev429AdditionalNotes" rows="2">${ex(c.additionalNotes||'')}</textarea></label>${photoPickerHtml('action')}<div id="prev432EvidenceRequired" class="prev432-evidence-required"><b>조치 증빙 *</b><span>사진 또는 PDF 1개 이상 · <em data-prev432-count></em></span></div><details class="report410-history"><summary>사후 확인된 추가 비용</summary><div class="formgrid">${[['medicalCost','치료비'],['repairCost','수리비']].map(([k,label])=>`<label class="lbl"><span>${label} (원)</span><span class="won-entry"><input id="prev429Extra-${k}" data-won type="text" inputmode="numeric" ${previousCost[k]!=null&&previousCost[k]!==''&&!(Number(previousCost[k])===0&&previousCost[k+'Pending']===true)?'disabled':''} value="${ex(previousCost[k]??'')}"><small>원</small></span></label>`).join('')}</div></details><div class="modal-actions"><button type="button" class="btn-gray" id="prev429Draft">임시저장</button><button type="submit" class="btn-blue">안전관리자 확인요청</button></div></form>`+historyHtml(c));
+    renderPhotoThumbs('action');bindPhotoButtons();mountDocument(i);
+    const form=document.getElementById('prev429FieldForm');bindFieldPlanNavigation(form);
+    const draftStore=window.ENLFormDrafts?.bind(form,u,'action',i);
     const save=async status=>{const formDraft=await draftStore?.prepare();if(draftStore&&!formDraft)return;if(!validateFieldAction(form,status==='submitted'))return;
       const detail=text(form.querySelector('#prev429ActionDetail').value);if(!detail)return alert('실제 조치내용을 입력해 주세요.');
       if(status==='submitted'&&!actionPhotos.length)return alert('사진 또는 PDF 증빙을 1개 이상 첨부해 주세요.');
