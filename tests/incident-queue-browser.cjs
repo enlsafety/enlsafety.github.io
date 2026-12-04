@@ -80,7 +80,12 @@ async function checkPreventionFilter(p,items,role){
 }
 async function check(browser,role,width){
   const dataset=structuredClone(rows);
-  for(const i of dataset.filter(i=>i.executiveApproval?.state==='pending'))i.executiveApproval.history=[{round:1,recall:{name:'검수자',note:'이전 회수 사유'}}];
+  for(const i of dataset.filter(i=>i.executiveApproval?.state==='pending')){
+    i.executiveApproval.history=[{round:1,recall:{name:'검수자',note:'이전 회수 사유'}}];
+    Object.assign(i.corrective,{planDetail:'1. 통행로를 분리한다.\n2. 안내 표지를 설치한다.',
+      actionDetail:'1. 보행 통로를 구획했다.\n2. 입구에 안내 표지를 설치했다.',actionCompletedDate:'2026-10-30',
+      afterPhotos:[{name:'조치 사진.png',mime:'image/png',dataUrl:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jWZkAAAAASUVORK5CYII='}]});
+  }
   const {p,c}=await tab(browser,width,role,dataset);
   try{
     await p.waitForFunction(()=>data.incidents.some(i=>i.id==='historical'));
@@ -103,6 +108,24 @@ async function check(browser,role,width){
         if(role==='manager')assert.equal(await modal.locator('#prev429PlanForm, #prev429ReviewForm').count(),0);
         if(key==='approval-wait'){
           await modal.locator('[data-executive-record]').waitFor();
+          const summary=modal.locator('[data-incident-summary]').first();
+          const plan=summary.locator('[data-approval-followup="plan"]'),result=summary.locator('[data-approval-followup="result"]');
+          const recordId=await modal.getAttribute('data-incident-view');
+          const saved=dataset.find(i=>i.id===recordId);
+          assert.equal(await plan.locator('.approval-followup-text').innerText(),saved.corrective.planDetail);
+          assert.equal(await result.locator('.approval-followup-text').innerText(),saved.corrective.actionDetail);
+          assert.equal(await result.locator('[data-report-files="action"]').count(),1);
+          assert.equal(await summary.locator('[data-report-files="action"]').count(),1);
+          assert.doesNotMatch(await summary.locator(':scope > table').innerText(),/통행로를 분리|보행 통로를 구획/);
+          assert.ok(await result.evaluate(el=>el.previousElementSibling.dataset.approvalFollowup==='plan'));
+          const footer=modal.locator('[data-approval-decisions]');
+          if(role==='executive'){
+            assert.equal(await footer.getByRole('button',{name:'사장 최종결재'}).count(),1);
+            await p.waitForFunction(()=>{
+              const footer=document.querySelector('#modalRoot [data-approval-decisions]');
+              return footer&&footer===footer.parentElement.lastElementChild&&footer.getBoundingClientRect().top>=footer.parentElement.querySelector('[data-approval-followup="result"]').getBoundingClientRect().bottom-1;
+            });
+          }else assert.equal(await footer.count(),0);
           assert.doesNotMatch(await modal.innerText(),/결재 회수 이력|이전 회수 사유/);
         }
         if(key==='approval-wait'&&role==='safety'){
@@ -146,6 +169,6 @@ async function check(browser,role,width){
   }finally{await c.close()}
 }
 (async()=>{const browser=await chromium.launch(process.env.CHROME_EXE?{executablePath:process.env.CHROME_EXE}:{});
-  try{for(const [role,width] of [['safety',1365],['safety',390],['manager',390],['executive',820]])await check(browser,role,width)}
+  try{for(const [role,width] of [['safety',1365],['safety',390],['manager',390],['executive',1365],['executive',820],['executive',390]])await check(browser,role,width)}
   finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

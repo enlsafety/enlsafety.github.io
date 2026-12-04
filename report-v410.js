@@ -132,6 +132,8 @@
   function executiveSummaryHtml(i,{initialOnly=false,includeOriginal=false}={}){
     const d=i.reportDetails||{},c=includeOriginal||i.corrective?.status==='approved'?(i.corrective||{}):{};
     const person=i.category==='person',rows=[];
+    const separatePrevention=!initialOnly&&['pending','approved'].includes(i.executiveApproval?.state);
+    let preventionHtml='';
     const clean=v=>{const text=String(v??'').trim();return ['-','미입력','미기재'].includes(text)?'':text};
     const join=(values,separator=' / ')=>[...new Set(values.map(clean).filter(Boolean))].join(separator);
     function row(label,value,emphasis=false,original=''){
@@ -163,22 +165,35 @@
       const cause=window.ENLIncidentCause.text(i);
       row(d.causeAnalysisStatus==='investigating'&&cause?'원인 (조사 중)':'사고 원인',briefReportText(cause,true)||(d.causeAnalysisStatus==='investigating'?'조사 중':''),false,cause);
       const plan=c.planDetail||(d.preventionPlan!=='후속 단계에서 안전관리자가 별도 수립'?d.preventionPlan:'');
-      row('재발방지 계획',briefReportText(plan,false),false,plan);
-      row('현장 조치 결과',c.actionDetail,true);
-      row('조치 담당 / 완료일',join([c.actionOwner,c.actionCompletedDate||c.completedDate]));
+      const review=join([c.reviewNote,join([c.reviewedBy,occurredParts({occurredAt:c.reviewedAt}).date])],'\n');
+      if(separatePrevention){
+        const fact=(label,value)=>clean(value)?'<p class="approval-followup-fact"><b>'+esc(label)+'</b> '+esc(clean(value))+'</p>':'';
+        const block=(kind,title,body,extra)=>'<section class="approval-followup" data-approval-followup="'+kind+'"><h3>'+title+'</h3><div class="approval-followup-body"><p class="approval-followup-text">'+esc(clean(body)||'등록된 내용이 없습니다.')+'</p>'+extra+'</div></section>';
+        preventionHtml=block('plan','재발방지계획',plan,
+          (!clean(c.planDetail)&&clean(plan)?fact('출처','최초 사고보고에 기재된 예방대책'):'')+
+          fact('담당자',c.ownerName)+fact('완료 목표일',c.dueDate))+
+          block('result','현장 조치 결과',c.actionDetail,
+            fact('조치 담당자',c.actionOwner)+fact('실제 완료일',c.actionCompletedDate||c.completedDate)+
+            fact('안전관리자 확인',review)+
+            (c.afterPhotos?.length?'<h4>조치 증빙</h4>'+reportFiles('action',c.afterPhotos):''));
+      }else{
+        row('재발방지 계획',briefReportText(plan,false),false,plan);
+        row('현장 조치 결과',c.actionDetail,true);
+        row('조치 담당 / 완료일',join([c.actionOwner,c.actionCompletedDate||c.completedDate]));
+        row('조치 확인',review);
+      }
       if(clean(i.safetyNote)!==clean(c.reviewNote))row('보고 검토의견',i.safetyNote);
-      row('조치 확인',join([c.reviewNote,join([c.reviewedBy,occurredParts({occurredAt:c.reviewedAt}).date])],'\n'));
     }
     const erp=i.externalInitialApproval;
     if(erp?.state==='verified')row('기존 ERP 결재',join(['기결재 확인',erp.documentNo,erp.approvalDate]));
     if(erp?.state==='unverifiable')row('기존 ERP 결재',join(['확인 불가',erp.reason]));
     if(i.officialRecord?.actionRecheckRequired)row('추가 확인','정정에 따른 조치 재검토 필요');
     // Reader views of personal injuries must never expose supplemental medical documents.
-    const groups=[['photos','현장 자료',i.photos],['supplement','보완 자료',person&&!includeOriginal?[]:i.supplement?.attachments],['action','조치 증빙',initialOnly?[]:c.afterPhotos]].filter(([, ,files])=>Array.isArray(files)&&files.length);
+    const groups=[['photos','현장 자료',i.photos],['supplement','보완 자료',person&&!includeOriginal?[]:i.supplement?.attachments],['action','조치 증빙',initialOnly||separatePrevention?[]:c.afterPhotos]].filter(([, ,files])=>Array.isArray(files)&&files.length);
     const count=groups.reduce((n,[, ,files])=>n+files.length,0);
     return '<section data-incident-summary'+(initialOnly?'':' data-executive-summary')+'><table class="inc411-summary-table"><caption>사고 경위서</caption><tbody>'+rows.join('')+'</tbody></table>'+
       (count?'<details class="inc411-summary-files"><summary>첨부자료 '+count+'건 보기</summary>'+groups.map(([scope,label,files])=>'<h4>'+label+'</h4>'+reportFiles(scope,files)).join('')+'</details>':'')+
-      (includeOriginal?'<details class="inc411-summary-original"><summary>입력 원문 상세 보기</summary>'+reportReadOnlyHtml(i,{includeFiles:false})+'</details>':'')+'</section>';
+      (includeOriginal?'<details class="inc411-summary-original"><summary>입력 원문 상세 보기</summary>'+reportReadOnlyHtml(i,{includeFiles:false})+'</details>':'')+preventionHtml+'</section>';
   }
   function reportReadOnlyHtml(i,{includeFiles=true}={}){
     const root=document.createElement('div');root.className='incident410-form report410-readonly';

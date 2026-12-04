@@ -121,3 +121,14 @@
 #modalRoot #prev429BackPlan{min-height:40px;padding:7px 12px;border:1px solid #bdcfdd;border-radius:8px;background:#fff;color:#215579;font-size:13px;font-weight:700;cursor:pointer}
 #modalRoot #prev429FieldForm .prev429-reject p{white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:520px){#modalRoot .prev429-field-plan{padding:12px}#modalRoot .prev429-field-plan h3,#modalRoot .prev429-field-action-head h3{font-size:17px}#modalRoot .prev429-field-plan-text{padding:12px;font-size:16px}#modalRoot .prev429-field-plan-meta>div{padding:8px}#modalRoot #prev429BackPlan{min-height:44px}}
+
+.approval-followup{margin:16px 0 0;border:1px solid #c7d9e6;border-radius:12px;overflow:hidden;background:#fff}
+.approval-followup h3{margin:0;padding:10px 14px;font-size:16px;color:#214e73;background:#edf5fb}
+.approval-followup[data-approval-followup="result"] h3{color:#265a46;background:#eef7f1}
+.approval-followup-body{padding:12px 14px;min-width:0;overflow-wrap:anywhere}
+.approval-followup-text,.approval-followup-fact{margin:0;white-space:pre-wrap;line-height:1.6}
+.approval-followup-fact{margin-top:6px;font-size:13px}.approval-followup-fact b{margin-right:6px}
+.approval-followup-body h4{margin:12px 0 4px}
+[data-approval-decisions]{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:18px;padding:14px 0 0;border-top:1px solid #c7d9e6}
+[data-approval-decisions] button{min-height:44px;min-width:90px}
+@media(max-width:520px){[data-approval-decisions] button{flex:1}}
