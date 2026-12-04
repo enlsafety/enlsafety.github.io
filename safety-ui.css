@@ -482,3 +482,10 @@ dialog.draft-resume-dialog{position:fixed;inset:0;box-sizing:border-box;width:mi
 .joint-site-dialog button[type=submit]{background:#1e5d91;color:#fff;border-color:#1e5d91}
 .joint-site-dialog button:disabled{opacity:.5;cursor:default}
 .joint-site-dialog [role=status]{font-size:14px;line-height:1.6;margin:0}
+
+.prevention-stage-filters{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.prevention-stage-filters button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:8px 14px;border:1px solid #bbcfdf;border-radius:9px;background:#fff;color:#234c6b;font:inherit;font-weight:700;cursor:pointer}
+.prevention-stage-filters button[aria-pressed="true"]{background:#174d78;border-color:#174d78;color:#fff}
+.prevention-stage-filters button:hover,.prevention-stage-filters button:focus-visible{outline:2px solid #5293bd;outline-offset:1px}
+.prevention-stage-filters b{white-space:nowrap}
+@media(max-width:600px){.prevention-stage-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.prevention-stage-filters button{padding:6px;font-size:13px;word-break:keep-all}}

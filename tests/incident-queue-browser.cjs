@@ -38,6 +38,25 @@ async function checkPreventionFilter(p,items,role){
   const all=['returned','in_progress','submitted','planned','unplanned','rejected'];
   assert.equal(await site.inputValue(),'');
   assert.deepEqual(await ids(),all);
+  const button=key=>p.locator('[data-prevention-stage="'+key+'"]');
+  for(const [key,expected] of [
+    ['plan_missing',['unplanned']],['action_progress',['in_progress','planned','rejected']],
+    ['action_review',['returned','submitted']],['',all]
+  ]){
+    assert.equal(await button(key).locator('b').innerText(),expected.length+'건');
+    await button(key).click();
+    assert.deepEqual(await ids(),expected);
+    assert.equal(await button(key).getAttribute('aria-pressed'),'true');
+  }
+  await button('action_progress').click();
+  await site.selectOption('s02');
+  assert.deepEqual(await ids(),['planned']);
+  await p.evaluate(()=>renderShell(currentUser()));
+  assert.equal(await button('action_progress').getAttribute('aria-pressed'),'true');
+  assert.equal(await button('plan_missing').locator('b').innerText(),'0건');
+  await button('plan_missing').click();
+  assert.deepEqual(await ids(),[]);
+  await button('').click();
   await site.selectOption('s01');
   assert.deepEqual(await ids(),['in_progress','unplanned','rejected']);
   await p.evaluate(()=>renderShell(currentUser()));

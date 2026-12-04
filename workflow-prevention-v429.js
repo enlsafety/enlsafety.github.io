@@ -137,10 +137,10 @@
     if(historicalClosed(i))return '과거사고 이관종결';
     const c=i?.corrective||{},s=String(c.status||'');
     if(isFinalized(i)||s==='approved')return '재발방지조치 확인완료';
+    if(s==='submitted')return '안전관리자 확인대기';
     if(!hasPlan(c))return '재발방지계획 수립대기';
     if(s==='planned')return '현장 재발방지조치 대기';
     if(s==='in_progress')return '재발방지조치 작성중';
-    if(s==='submitted')return '안전관리자 확인대기';
     if(s==='rejected')return '재발방지조치 보완요청';
     return '현장 재발방지조치 대기';
   }
@@ -205,7 +205,7 @@
 
   function cardHtml(i,u){
     const c=i?.corrective||{},q=quick(i),rejected=String(c.status||'')==='rejected',plan=hasPlan(c),action=text(c.actionDetail),safety=isSafety(u),field=isField(u),reader=isReader(u);let button='상세 확인',disabled=false;
-    if(safety){if(isFinalized(i))button='종결 내용 확인';else if(!plan)button='재발방지계획 등록';else if(c.status==='submitted')button='재발방지조치 확인';else if(c.status==='rejected')button='보완조치 대기';else button='재발방지계획 확인·수정'}
+    if(safety){if(isFinalized(i))button='종결 내용 확인';else if(c.status==='submitted')button='재발방지조치 확인';else if(!plan)button='재발방지계획 등록';else if(c.status==='rejected')button='보완조치 대기';else button='재발방지계획 확인·수정'}
     else if(field){if(!plan){button='안전관리자 계획 수립대기';disabled=true}else if(c.status==='submitted'){button='안전관리자 확인 중';disabled=true}else if(c.status==='approved')button='확인완료 내용 보기';else if(c.status==='rejected')button='보완 후 다시 제출';else if(action)button='재발방지조치 수정·제출';else button='재발방지조치 등록'}else if(reader)button='재발방지조치 확인';
     const work=safety?window.enlSafetyWork?.(i):null,needed=work?.plan||work?.review;
     return `<article class="prev429-card ${needed?'task-required':''} ${rejected?'rejected':''}" data-prev-card="${ex(i.id)}"><div class="prev429-top"><div class="prev429-meta">${typeof categoryBadge==='function'?categoryBadge(i.category):''}${typeof statusBadge==='function'?statusBadge(i.status):''}${preventionBadge(i)}</div><span>${ex(q.when||'')}</span></div><h3>${ex(q.site||siteName(i.siteId))} · ${ex(q.headline||i.eventType||'사고')}</h3>${overview(i)}${flowHtml(i)}${rejected&&c.reviewNote?`<div class="prev429-reject"><b>안전관리자 보완요청</b><br>${ex(c.reviewNote)}</div>`:''}${!plan&&field?'<div class="prev429-wait">안전관리자가 사고 접수 후 재발방지계획을 수립하면 현장에서 조치내용을 등록할 수 있습니다.</div>':''}<div class="prev429-grid"><div><b>원인 분석</b><span>${ex(window.ENLIncidentCause.text(i))}</span></div><div><b>담당 / 완료목표</b><span>${ex(c.ownerName||'미지정')} · ${ex(c.dueDate||'미지정')}</span></div><div class="prev429-plan"><b>안전관리자 재발방지계획</b><span>${ex(c.planDetail||'미등록')}</span></div><div class="prev429-action"><b>현장 재발방지조치</b><span>${ex(c.actionDetail||'미등록')}</span></div></div><div class="prev429-actions">${needed?'<span class="task-chip">처리 필요</span>':''}<button type="button" class="primary" data-prev-open="${ex(i.id)}" ${disabled?'disabled':''}>${ex(button)}</button></div></article>`;
@@ -215,12 +215,43 @@
 
   function renderUnifiedActions429(root,u){
     ensureCss();const reader=isReader(u),safety=isSafety(u),eligible=eligibleForAction(u),base=safety?eligible.filter(i=>window.enlIncidentQueue(i)==='actions'):eligible,preset={...actionFilter};const heading=preset.title||(reader?'확인완료 재발방지조치':safety?'재발방지계획 및 조치':'재발방지조치'),description=reader?'안전관리자가 최종 확인한 재발방지조치만 조회합니다.':safety?'사고보고가 승인된 건의 계획을 수립하고 현장 조치를 검토합니다.':'안전관리자가 수립한 재발방지계획에 따라 조치하고 결과를 등록합니다.';
-    root.innerHTML=`<section class="panel"><div class="section-head"><div><div class="ey">RECURRENCE PREVENTION</div><h2>${ex(heading)}</h2>${safety&&window.enlSafetyActionCounts?.(u).actions?`<strong class="task-chip">계획 수립 ${window.enlSafetyActionCounts(u).plan}건 / 조치 확인 ${window.enlSafetyActionCounts(u).prevention}건</strong>`: ''}<p>${ex(description)}</p></div></div>${reader?'':`<div class="toolbar"><div class="left">${isField(u)?'':window.enlPreventionList.siteSelect(base,preset.siteId)}<select id="prev429Status"><option value="" ${!preset.status?'selected':''}>전체 진행상태</option><option value="plan_missing" ${preset.status==='plan_missing'?'selected':''}>계획 수립대기</option><option value="planned" ${preset.status==='planned'?'selected':''}>재발방지조치 대기</option><option value="in_progress" ${preset.status==='in_progress'?'selected':''}>현장 작성중</option><option value="submitted" ${preset.status==='submitted'?'selected':''}>안전관리자 확인대기</option><option value="rejected" ${preset.status==='rejected'?'selected':''}>보완요청</option>${safety?'':`<option value="approved" ${preset.status==='approved'?'selected':''}>확인완료</option>`}</select></div></div>`}${safety?'<p role="status" data-prevention-count></p>':''}<div id="prev429List" class="prev429-list"></div></section>`;
-    const refresh=()=>{let arr=[...base];const site=isField(u)?'':(root.querySelector('#prev429Site')?.value??preset.siteId),st=reader?'approved':(root.querySelector('#prev429Status')?.value??preset.status);if(site)arr=arr.filter(i=>String(i.siteId)===String(site));if(st)arr=arr.filter(i=>filterMatches(i,st));const list=document.getElementById('prev429List');if(!list)return;
+    root.innerHTML=`<section class="panel"><div class="section-head"><div><div class="ey">RECURRENCE PREVENTION</div><h2>${ex(heading)}</h2><p>${ex(description)}</p></div></div>${reader?'':`<div class="toolbar"><div class="left">${isField(u)?'':window.enlPreventionList.siteSelect(base,preset.siteId)}<select id="prev429Status" aria-label="세부 진행상태"><option value="" ${!preset.status?'selected':''}>전체 세부 상태</option><option value="plan_missing" ${preset.status==='plan_missing'?'selected':''}>계획 수립대기</option><option value="planned" ${preset.status==='planned'?'selected':''}>재발방지조치 대기</option><option value="in_progress" ${preset.status==='in_progress'?'selected':''}>현장 작성중</option><option value="submitted" ${preset.status==='submitted'?'selected':''}>안전관리자 확인대기</option><option value="rejected" ${preset.status==='rejected'?'selected':''}>보완요청</option>${safety?'':`<option value="approved" ${preset.status==='approved'?'selected':''}>확인완료</option>`}</select></div></div>`}${safety?'<div data-prevention-stages></div><p role="status" data-prevention-count></p>':''}<div id="prev429List" class="prev429-list"></div></section>`;
+    const siteSelect=root.querySelector('#prev429Site'),statusSelect=root.querySelector('#prev429Status');
+    const stageGroup=root.querySelector('[data-prevention-stages]');
+    let stage=preset.stage||'';
+    const refresh=()=>{
+      const site=siteSelect?.value||'',status=reader?'approved':statusSelect?.value;
+      const siteRows=site?base.filter(i=>String(i.siteId)===site):base;
+      let rows=siteRows;
+      if(stageGroup){
+        stageGroup.innerHTML=window.enlPreventionList.stageButtons(siteRows,stage);
+        if(stage)rows=rows.filter(i=>window.enlPreventionList.stageOf(i)===stage);
+      }
+      if(status)rows=rows.filter(i=>filterMatches(i,status));
       const count=root.querySelector('[data-prevention-count]');
-      if(count)count.textContent=arr.length+'건 | 발생일 최신순';
-      list.innerHTML=arr.map(i=>cardHtml(i,u)).join('')||'<div class="empty">표시할 재발방지 관리 건이 없습니다.</div>';list.querySelectorAll('[data-prev-open]').forEach(b=>{if(!b.disabled)b.onclick=()=>openCorrectiveModal429(b.dataset.prevOpen,u)})};
-    ['prev429Site','prev429Status'].forEach(id=>document.getElementById(id)?.addEventListener('change',()=>{actionFilter={status:document.getElementById('prev429Status')?.value||'',siteId:document.getElementById('prev429Site')?.value||'',title:''};refresh()}));refresh();reportUiRewrite(root);
+      if(count)count.textContent=rows.length+'건 | 발생일 최신순';
+      const list=root.querySelector('#prev429List');
+      list.innerHTML=rows.map(i=>cardHtml(i,u)).join('')||'<div class="empty">표시할 재발방지 관리 건이 없습니다.</div>';
+      list.querySelectorAll('[data-prev-open]').forEach(b=>{if(!b.disabled)b.onclick=()=>openCorrectiveModal429(b.dataset.prevOpen,u)});
+    };
+    const apply=()=>{
+      actionFilter={status:statusSelect?.value||'',siteId:siteSelect?.value||'',stage,title:''};
+      refresh();
+    };
+    if(stageGroup)stageGroup.onclick=event=>{
+      const button=event.target.closest('[data-prevention-stage]');
+      if(!button)return;
+      stage=button.dataset.preventionStage;
+      statusSelect.value='';
+      apply();
+      stageGroup.querySelector('[aria-pressed="true"]').focus({preventScroll:true});
+    };
+    siteSelect?.addEventListener('change',apply);
+    statusSelect?.addEventListener('change',()=>{
+      stage=({plan_missing:'plan_missing',planned:'action_progress',in_progress:'action_progress',rejected:'action_progress',submitted:'action_review'})[statusSelect.value]||'';
+      apply();
+    });
+    refresh();reportUiRewrite(root);
   }
 
   function renderFieldActions429(root,u){
