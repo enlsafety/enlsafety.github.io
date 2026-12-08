@@ -360,6 +360,7 @@
       const latest=history[0],historic=!!doc&&doc.revision!==latest?.revision;
       shownRevision=latest?.revision||0;
       const writer=admin||u.role==='field'&&(site.active!==false||!!doc);
+      const maySubmit=site.active!==false&&(admin||u.role==='field');
       const locked=state==='approved';
       const editable=writer&&!locked;
       const mayDelete=!!doc&&(admin||u.role==='field'&&!confirmedPeriods.includes(period)&&!confirmedPeriods.includes(doc.period));
@@ -402,7 +403,7 @@
       if(history.length){
         const label=el('label','저장 이력　','org-versions'),pick=el('select');label.append(pick);
         for(const v of history){
-          const text=periodName(v.period)+' / '+when(v.saved_at)+' / '+v.actor_name+' / '+(v.review_event==='approve'?'최신화 승인':v.review_event==='reopen'?'최신화 수정':v.confirmed?'최신화 확인':'저장')+' (v'+v.revision+')';
+          const text=periodName(v.period)+' / '+when(v.saved_at)+' / '+v.actor_name+' / '+(v.review_event==='approve'?'최신화 승인':v.review_event==='reopen'?'최신화 수정':v.confirmed?'출력물 사진 제출':'저장')+' (v'+v.revision+')';
           pick.add(new Option(text,v.revision,false,v.revision===doc.revision));
         }
         pick.onchange=()=>{const rev=Number(pick.value);pick.value=doc.revision;folder(site.site_id,rev)};
@@ -449,7 +450,7 @@
         completedRows.forEach((row,index)=>{row.hidden=index>=completed;});
         progress.hidden=completed===0;
         if(save)save.disabled=busy||!editable||(!dirty&&!!doc);
-        if(check)check.disabled=busy||dirty||historic||!doc||u.role!=='field'||site.active===false||locked||state==='pending';
+        if(check)check.disabled=busy||dirty||historic||!doc||!maySubmit||locked||state==='pending';
         if(check){upload.disabled=check.disabled;evidence.mark(check,!historic&&state==='approved','pending'===state?'제출 완료 / 승인 대기':state==='approved'?'제출 완료':'출력물 사진 제출');}
         if(approve)evidence.mark(approve,state==='approved','확인완료');
         if(approve)approve.disabled=busy||dirty||historic||!admin||state!=='pending'||!photoLoaded||!review?.checked;
@@ -459,7 +460,7 @@
         for(const {item,control,step:actionStep,heading} of actions){
           if(!actionStep){item.hidden=control.disabled;continue;}
           item.hidden=actionStep!==step;
-          const canAct=actionStep===1?editable:actionStep===2?!!doc:actionStep===3?u.role==='field'&&site.active!==false:admin;
+          const canAct=actionStep===1?editable:actionStep===2?!!doc:actionStep===3?maySubmit:admin;
           item.dataset.actionState=canAct?'required':'general';
           item.setAttribute('aria-label',heading+' / '+(canAct?'현재 단계':'담당자 처리 대기'));
           control.closest('.enl-document-drop')?.toggleAttribute('hidden',!canAct);
@@ -468,8 +469,8 @@
         if(copyPrint)copyPrint.hidden=!doc||dirty||step===2;
         guidance.textContent=dirty?'변경한 내용을 저장하세요.':historic?'이전 저장본입니다.':
           locked?'이번 반기 확인완료':step===4?(admin?'제출된 사진과 조직도를 대조하고 확인해 주세요.':'안전관리자가 제출된 사진을 확인할 차례입니다.'):
-          step===3?(u.role==='field'&&site.active!==false?'현장에 게시한 출력물을 촬영해 제출하세요.':'현장 담당자의 출력물 사진 제출을 기다리고 있습니다.'):
-          step===2?(u.role==='field'?'출력물이 준비되면 사진 제출로 넘어가세요.':'현장 담당자가 출력물을 게시하고 사진을 제출할 차례입니다.'):
+          step===3?(maySubmit?'현장에 게시한 출력물을 촬영해 제출하세요.':'현장 담당자 또는 안전관리자의 출력물 사진 제출을 기다리고 있습니다.'):
+          step===2?(maySubmit?'출력물이 준비되면 사진 제출로 넘어가세요.':'현장 담당자 또는 안전관리자가 출력물을 게시하고 사진을 제출할 차례입니다.'):
           editable?'조직도에 담당자와 인원을 입력한 후 저장하세요.':'현장 담당자 또는 안전관리자가 조직도를 작성할 차례입니다.';
       }
       async function write(op,photo){
@@ -489,7 +490,7 @@
           if(!onScreen())return;
           await folder(site.site_id);refresh();
           const message=panel.querySelector('.org-main .org-status');
-          if(message)message.textContent={save:'조직도를 사업장 폴더에 저장했습니다.',confirm:'최신화를 확인했습니다. 안전관리자 승인 대기 중입니다.',
+          if(message)message.textContent={save:'조직도를 사업장 폴더에 저장했습니다.',confirm:admin?'출력물 사진을 제출했습니다. 사진과 조직도를 대조한 후 승인하세요.':'출력물 사진을 제출했습니다. 안전관리자 승인 대기 중입니다.',
             approve:'최신화를 승인했습니다. 조직도가 확정되었습니다.',reopen:'최신화 수정을 시작했습니다.'}[op];
         }catch(err){
           if(!onScreen())return;
@@ -502,7 +503,7 @@
       check=button('게시 사진 제출',()=>upload.click());
       approve=button('확인완료',()=>write('approve'),'org-primary');
       actionCard(flow,save,'1. 저장','현장 / 안전관리자',1,'save');
-      const submitStep=actionCard(flow,check,'3. 서류 제출','현장 담당자',3,'submit');
+      const submitStep=actionCard(flow,check,'3. 서류 제출','현장 담당자 / 안전관리자',3,'submit');
       submitStep.tabIndex=-1;
       evidence.drop(upload,check);
       actionCard(flow,approve,'4. 확인','안전관리자',4,'approve');
@@ -562,7 +563,7 @@
         copyPrint=button('저장본 출력',printSaved,'org-copy-print');header.append(copyPrint);
         const printStep=actionCard(flow,print,'2. 출력','전체 사용자',2,'print');
         printStep.append(el('small','인쇄창에서 실제 프린터를 선택해 종이로 출력하세요.','org-flow-role'));
-        if(u.role==='field'&&site.active!==false){
+        if(maySubmit){
           const next=button('이미 출력한 서류 사진 제출',()=>showSubmission('ready'),'org-next-submit');
           printStep.append(next);
         }

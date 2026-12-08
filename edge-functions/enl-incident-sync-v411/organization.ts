@@ -122,7 +122,7 @@ export async function organizationRequest(sql:any, actor:any, body:any, reply:an
   }
   const op=body.action.slice('platform_org_'.length);
   if(!['save','confirm','approve','reopen','delete'].includes(op))return reply({ok:false,message:'unknown_action'},400);
-  if(!field && actor.role!=='safety' || op==='approve' && actor.role!=='safety' || op==='confirm' && !field)
+  if(!field && actor.role!=='safety' || op==='approve' && actor.role!=='safety')
     return reply({ok:false,message:'forbidden'},403);
   const suppliesChart=op==='save';
   const chart=suppliesChart?chartData(body.chart):null;
@@ -139,7 +139,7 @@ export async function organizationRequest(sql:any, actor:any, body:any, reply:an
     const [last] = await tx`select revision, chart, period, confirmed, photo_revision, review_event from private.enl_org_charts where site_id=${siteId} and deleted_at is null order by revision desc limit 1`;
     if ((last?.revision ?? 0) !== body.revision || body.period !== halfYear() || body.period !== period)
       return reply({ok:false,message:'chart_changed'},409);
-    if(field && currentSite.active===false && (!last || op==='confirm'))return reply({ok:false,message:'forbidden'},403);
+    if(currentSite.active===false && (op==='confirm' || field && !last))return reply({ok:false,message:'forbidden'},403);
     if(op==='delete'){
       const [target]=await tx`select period from private.enl_org_charts where site_id=${siteId} and revision=${body.targetRevision} and deleted_at is null`;
       if(!target)return reply({ok:false,message:'chart_changed'},409);

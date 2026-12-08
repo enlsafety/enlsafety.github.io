@@ -42,7 +42,7 @@ if(require.main===module)(async()=>{
     assert.equal((await call('field','confirm',{...save,revision:1,period:'1999-1'})).status,409);
     assert.equal((await list('field')).sites[0].checked,false);
     assert.equal((await call('field','confirm',{siteId,period,revision:1})).status,400);
-    assert.equal((await call('safety','confirm',{siteId,period,revision:1,photo})).status,403);
+    assert.equal((await call('safety','confirm',{siteId,period,revision:1})).status,400);
     assert.equal((await call('field','confirm',{siteId,period,revision:1,photo})).status,200);
     assert.equal((await list('field')).sites[0].state,'pending');
     assert.equal((await list('field')).sites[0].checked,false);
@@ -98,12 +98,12 @@ if(require.main===module)(async()=>{
     assert.equal(await status(),'approved');assert.equal((await list('other')).sites[0].checked,true);
     for(const who of ['safety','other']){
       assert.equal((await flow(who,'save',4,{chart})).status,409);
-      assert.equal((await flow(who,'confirm',4)).status,who==='safety'?403:409);
+      assert.equal((await flow(who,'confirm',4)).status,409);
     }
     assert.equal((await flow('other','reopen',4)).status,200);
     assert.equal(await status(),'draft');assert.equal((await list('other')).sites[0].checked,false);
     assert.equal((await flow('safety','approve',5)).status,409);
-    assert.equal((await flow('other','confirm',5,{photo})).status,200);
+    assert.equal((await flow('safety','confirm',5,{photo})).status,200);
     assert.equal((await flow('safety','approve',6,{reviewedPhotoRevision:6})).status,200);
     assert.equal((await flow('safety','reopen',7)).status,200);
     assert.equal((await erase('safety','other-site',8,8,2)).status,200);
