@@ -192,9 +192,9 @@
 .org-chart-view .org-workflow h3{margin:0 0 12px;font-size:16px}
 .org-chart-view .org-flow-steps{grid-template-columns:minmax(0,1fr)}
 .org-chart-view [hidden]{display:none!important}
-.org-chart-progress{list-style:none;margin:0;padding:0}
-.org-chart-progress li{display:flex;align-items:center;gap:8px;padding:6px 2px;color:#345d48;font-size:14px}
-.org-chart-progress li::before{content:"✓";color:#198348;font-weight:bold}
+.org-chart-progress{display:grid;gap:5px;list-style:none;margin:0;padding:0}
+.org-chart-progress li{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid #b2d8bf;border-radius:7px;background:#eaf6ed;color:#205b38;font-size:14px;line-height:1.4}
+.org-chart-check{display:inline-grid;place-items:center;flex:none;width:19px;height:19px;border-radius:50%;background:#237044;color:white;font-size:13px;font-weight:700}
 .org-chart-progress:not([hidden])+.org-flow-steps{margin-top:10px}
 .org-chart-view .org-flow-extra{grid-template-columns:repeat(auto-fit,minmax(100px,max-content))}
 .org-chart-view .org-chart-header>.org-copy-print{margin-bottom:12px;min-height:44px}
