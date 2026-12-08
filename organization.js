@@ -371,7 +371,13 @@
       const progress=el('ol',null,'org-chart-progress');
       progress.setAttribute('aria-label','마친 단계');
       tools.append(el('h3','조직도 진행 단계'),progress,flow,guidance);
+      // Preparing a paper copy is acknowledged in this tab, before the photo is submitted.
+      const printKey='enl-org-print-ready:'+JSON.stringify([u.id||u.personnelId,u.role,site.site_id]);
+      const printVersion=JSON.stringify([period,doc?.revision,doc?.saved_at]);
       let readyToSubmit=false;
+      if(doc&&!historic&&state==='draft'&&u.role==='field'){
+        try{readyToSubmit=sessionStorage.getItem(printKey)===printVersion;}catch{}
+      }
       const actions=[];
       function actionCard(parent,control,heading,role,step,kind){
         const item=el('div',null,step?'org-flow-step':'org-flow-option');
@@ -417,17 +423,26 @@
         }catch(error){note.textContent=evidence.error(error);}
         finally{busy=false;if(form)form.inert=false;update();}
       };
-      let renderedStep;
+      const stepNames=['저장','출력물 준비','서류 제출','안전관리자 확인'];
+      const completedRows=stepNames.map((name,index)=>{
+        const row=el('li'),checkmark=el('span','✓','org-chart-check');
+        checkmark.setAttribute('aria-hidden','true');
+        row.append(checkmark,el('strong',(index+1)+'단계 '+name+' 완료'));
+        progress.append(row);
+        return row;
+      });
       function update(){
         const step=dirty?1:historic?0:locked?5:state==='pending'?4:!doc?1:readyToSubmit?3:2;
-        if(step!==renderedStep){
-          renderedStep=step;
-          progress.replaceChildren();
-          ['저장','출력','서류 제출','안전관리자 확인'].slice(0,Math.max(0,step-1)).forEach(title=>{
-            progress.append(el('li',title+' 완료'));
-          });
-          progress.hidden=!progress.childElementCount;
-        }
+        // Completion belongs to the saved version even while the user edits the form.
+        let completed=doc?1:0;
+        if(historic){
+          if(doc.review_event==='approve')completed=4;
+          else if(doc.confirmed&&doc.photo_revision)completed=3;
+        }else if(locked)completed=4;
+        else if(state==='pending')completed=3;
+        else if(readyToSubmit)completed=2;
+        completedRows.forEach((row,index)=>{row.hidden=index>=completed;});
+        progress.hidden=completed===0;
         if(save)save.disabled=busy||!editable||(!dirty&&!!doc);
         if(check)check.disabled=busy||dirty||historic||!doc||u.role!=='field'||site.active===false||locked||state==='pending';
         if(check){upload.disabled=check.disabled;evidence.mark(check,!historic&&state==='approved','pending'===state?'제출 완료 / 승인 대기':state==='approved'?'제출 완료':'출력물 사진 제출');}
@@ -436,10 +451,10 @@
         if(reopen)reopen.disabled=busy||!writer||historic||!locked;
         if(print)print.disabled=busy||dirty||!doc;
         if(remove)remove.disabled=busy||dirty||!mayDelete;
-        for(const {item,control,step,heading} of actions){
-          if(!step){item.hidden=control.disabled;continue;}
-          item.hidden=step!==renderedStep;
-          const canAct=step===1?editable:step===2?!!doc:step===3?u.role==='field'&&site.active!==false:admin;
+        for(const {item,control,step:actionStep,heading} of actions){
+          if(!actionStep){item.hidden=control.disabled;continue;}
+          item.hidden=actionStep!==step;
+          const canAct=actionStep===1?editable:actionStep===2?!!doc:actionStep===3?u.role==='field'&&site.active!==false:admin;
           item.dataset.actionState=canAct?'required':'general';
           item.setAttribute('aria-label',heading+' / '+(canAct?'현재 단계':'담당자 처리 대기'));
           control.closest('.enl-document-drop')?.toggleAttribute('hidden',!canAct);
@@ -531,7 +546,9 @@
         if(u.role==='field'&&site.active!==false){
           const next=button('출력물 준비 완료 → 사진 제출',()=>{
             if(busy||dirty||historic||state==='pending'||locked||!doc)return;
-            readyToSubmit=true;update();check.focus();
+            readyToSubmit=true;
+            try{sessionStorage.setItem(printKey,printVersion);}catch{}
+            update();check.focus();
           },'org-next-submit');
           printStep.append(next);
         }
