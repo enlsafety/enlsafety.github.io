@@ -31,6 +31,17 @@ const {orgFixture}=require('./organization.cjs');
     const visibleSteps=()=>page.locator('.org-flow-step:visible').evaluateAll(items=>items.map(item=>item.dataset.step));
     const upcoming=()=>page.locator('.org-chart-upcoming li:visible').allTextContents();
     const remaining=['2단계 출력물 준비','3단계 출력물 사진 제출','4단계 안전관리자 승인'];
+    async function checkStepBoxes(){
+      const boxes=page.locator('.org-chart-progress li:visible,.org-flow-step:visible,.org-chart-upcoming li:visible');
+      assert.equal(await boxes.count(),4);
+      const bounded=await boxes.evaluateAll(rows=>rows.every((row,i)=>{
+        const css=getComputedStyle(row),rect=row.getBoundingClientRect();
+        return ['Top','Right','Bottom','Left'].every(side=>parseFloat(css['border'+side+'Width'])>=3&&css['border'+side+'Style']==='solid')
+          &&(!i||rows[i-1].getBoundingClientRect().bottom<rect.top)&&row.scrollWidth<=row.clientWidth;
+      }));
+      assert.ok(bounded,'four separate bordered stages fit the workflow');
+    }
+
     const goal=page.locator('.org-chart-field-goal');
     const completed=()=>page.locator('.org-chart-progress li:visible strong').allTextContents();
     const labels=['1단계 저장 완료','2단계 출력물 준비 완료','3단계 서류 제출 완료','4단계 안전관리자 확인 완료'];
@@ -39,6 +50,7 @@ const {orgFixture}=require('./organization.cjs');
     assert.ok(await page.getByRole('heading',{name:'조직도 진행 순서 (총 4단계)'}).isVisible());
     assert.deepEqual(await visibleSteps(),['1']);
     assert.deepEqual(await upcoming(),remaining);
+    await checkStepBoxes();
     assert.equal(await page.locator('.org-rail').isVisible(),false);
     assert.ok(await page.locator('.org-chart-header').evaluate(el=>el.getBoundingClientRect().bottom<=document.querySelector('.org-workflow').getBoundingClientRect().top));
     await page.setViewportSize({width:1440,height:900});
@@ -48,6 +60,7 @@ const {orgFixture}=require('./organization.cjs');
     await btn('출력하기').waitFor();
     assert.deepEqual(await visibleSteps(),['2']);
     assert.deepEqual(await upcoming(),remaining.slice(1));
+    await checkStepBoxes();
     assert.deepEqual(await completed(),labels.slice(0,1));
     await page.setViewportSize({width:390,height:844});
     await open('field');
@@ -93,6 +106,7 @@ const {orgFixture}=require('./organization.cjs');
     await page.getByText('이번 반기 확인완료',{exact:true}).waitFor();
     assert.deepEqual(await visibleSteps(),[]);
     assert.deepEqual(await completed(),labels);
+    await checkStepBoxes();
     assert.deepEqual(await upcoming(),[]);
     assert.equal(await goal.innerText(),'전체 4단계 완료');
     assert.ok(await btn('저장본 출력').isEnabled());
