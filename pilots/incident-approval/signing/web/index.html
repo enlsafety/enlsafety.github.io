@@ -1,7 +1,35 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>이앤엘 테스트 사고보고 | 이앤엘</title><link rel="stylesheet" href="./style.css"><script src="./sign.js" defer></script></head>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>이앤엘 테스트 사고보고 | 이앤엘</title><link rel="stylesheet" href="./style.css"><script src="./sign.js?v=practice2" defer></script></head>
 <body><header><div>이앤엘 안전보건관리 <span>검수용</span></div><button id="logout" hidden>로그아웃</button></header>
 <main><h1>테스트 사고보고</h1><div id="message" role="status" aria-live="polite"></div>
 <section id="login"><h2>기존 계정으로 로그인</h2><p>스테이징 계정의 성명과 비밀번호를 입력하세요.</p><form id="account"><label>성명<input name="name" required autocomplete="username"></label><label id="affiliation" hidden>소속<select name="aff"></select></label><label id="password" hidden>비밀번호<input name="pw" type="password" autocomplete="current-password"></label><button>소속 확인</button></form></section>
-<section id="desk" hidden><h2>시범 사고 목록</h2><form id="setup" hidden><h3>시범 참여 계정 지정</h3><p>검수에 참여할 계정을 지정하세요. 경영진에는 사장 한 명을 포함하세요.</p><label>기안자 성명<input name="author" required></label><label>기안자 사업장명<input name="site" required></label><label>경영진 성명 (쉼표로 구분)<input name="executives" required></label><button>시범 참여자 지정</button></form><ul id="cases"></ul><form id="draft" hidden><h3>테스트 사고 만들기</h3><label>발생일<input type="date" name="date" required></label><label>사고 구분<select name="category"><option value="property">대물</option><option value="person">대인</option></select></label><label>사고경위<textarea name="incident" required maxlength="8000"></textarea></label><label>테스트 이메일 (선택)<input name="email" type="email" autocomplete="off"></label><label>테스트 알림톡 번호 (선택)<input name="phone" type="tel" autocomplete="off" placeholder="010-0000-0000"></label><p>입력한 주소로만 테스트 알림을 준비합니다. 비워 두면 해당 채널을 사용하지 않습니다.</p><button>테스트 사고 만들기</button></form></section>
+<section id="rehearsal" hidden aria-labelledby="rehearsal-title">
+  <h2 id="rehearsal-title">임의 이름으로 모의 진행</h2>
+  <p class="hint">한 화면에서 역할을 바꿔 연습합니다. 입력 내용과 서명은 이 탭에서만 사용하며, 새로고침하면 지워집니다.</p>
+  <form id="practice-roster">
+    <h3>시범 참여자 지정</h3>
+    <label>기안자 성명<input name="author" maxlength="50" placeholder="예: 홍길동1" required></label>
+    <label>기안자 사업장명<input name="site" maxlength="100" placeholder="예: 양산" required></label>
+    <label>경영진 성명 (쉼표로 구분)<input name="executives" maxlength="1000" placeholder="예: 홍길동2" required aria-describedby="practice-president"></label>
+    <p class="hint" id="practice-president">경영진이 한 명이면 그 사람이 사장 역할입니다. 여러 명이면 사장 역할을 마지막에 입력하세요.</p>
+    <button>시범 참여자 지정</button>
+  </form>
+  <div id="practice-run" hidden>
+    <h3 id="practice-stage" tabindex="-1"></h3>
+    <p id="practice-names"></p>
+    <dl id="practice-document"></dl>
+    <form id="practice-action">
+      <label id="practice-day">사고 발생일<input name="day" type="date"></label>
+      <label id="practice-text"><span></span><textarea name="detail" maxlength="8000"></textarea></label>
+      <label id="practice-choice">처리 선택<select name="choice"><option value="approve">승인</option><option value="reject">반려</option></select></label>
+      <label id="practice-reason">반려 사유<textarea name="reason" maxlength="1000"></textarea></label>
+      <div id="practice-ink"><p class="hint">아래 칸에 연습용 서명을 그리세요.</p><div id="practice-pad"></div><button type="button" class="back" id="practice-clear">다시 쓰기</button></div>
+      <button id="practice-next"></button>
+    </form>
+    <h3 id="practice-log-title" hidden>모의 처리 이력</h3><ol id="practice-log"></ol>
+    <button type="button" class="back" id="practice-reset">모의 기록 지우고 다시 시작</button>
+  </div>
+  <hr><button type="button" class="back" id="registered-workspace">등록 계정 시범 사고 목록</button>
+</section>
+<section id="desk" hidden><h2>시범 사고 목록</h2><button type="button" class="back" id="open-practice" hidden>임의 이름으로 모의 진행</button><form id="setup" hidden><h3>시범 참여 계정 지정</h3><p>등록된 계정의 성명을 입력하세요. 홍길동 같은 예시 이름을 쓰려면 위의 ‘임의 이름으로 모의 진행’을 선택하세요.</p><label>기안자 성명<input name="author" required></label><label>기안자 사업장명<input name="site" required></label><label>경영진 성명 (쉼표로 구분)<input name="executives" required></label><button>시범 참여자 지정</button></form><ul id="cases"></ul><form id="draft" hidden><h3>테스트 사고 만들기</h3><label>발생일<input type="date" name="date" required></label><label>사고 구분<select name="category"><option value="property">대물</option><option value="person">대인</option></select></label><label>사고경위<textarea name="incident" required maxlength="8000"></textarea></label><label>테스트 이메일 (선택)<input name="email" type="email" autocomplete="off"></label><label>테스트 알림톡 번호 (선택)<input name="phone" type="tel" autocomplete="off" placeholder="010-0000-0000"></label><p>입력한 주소로만 테스트 알림을 준비합니다. 비워 두면 해당 채널을 사용하지 않습니다.</p><button>테스트 사고 만들기</button></form></section>
 <section id="detail" hidden><button class="back" data-home>사고 목록</button><h2>사고 처리 현황</h2><p id="state"></p><div id="links"></div><div id="actionForms"></div><div id="testControls"></div><h3>서명 이력</h3><ul id="history"></ul></section>
 <section id="sign" hidden><button class="back" data-home>사고 목록</button><h2 id="task"></h2><div id="document"></div><form id="decision"><label>처리 선택<select name="choice"></select></label><label id="cause" hidden>사고 원인 분석 상태<select name="causeStatus"><option value="">선택하세요</option><option value="investigating">원인 조사 중</option><option value="analyzed">원인 분석 완료</option></select></label><label id="causeNote" hidden>확인한 원인<textarea name="causeNote" maxlength="2000"></textarea></label><label id="reason" hidden>반려 사유<textarea name="reason" maxlength="1000"></textarea></label><label>자필서명</label><p class="hint">아래 칸에 손가락이나 마우스로 직접 서명하세요.</p><canvas id="pad" aria-label="자필서명 입력란"></canvas><button class="back" type="button" id="clear">다시 쓰기</button><label class="consent"><input type="checkbox" name="agree" required><span id="consent"></span></label><button id="confirm">서명 제출</button></form></section></main></body></html>

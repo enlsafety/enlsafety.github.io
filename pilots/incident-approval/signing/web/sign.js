@@ -4,7 +4,7 @@ const base='https://zgwxzfvvpqgdedyobwmg.supabase.co/functions/v1/';
 const embedded=new URLSearchParams(location.search).has('embedded');
 const host=embedded?window.frameElement?.enlTestHost:null;
 let clientId=crypto.randomUUID();
-const panels=['login','desk','detail','sign'];
+const panels=['login','desk','detail','sign','rehearsal'];
 const labels={submit:'기안 제출',approve:'승인',reject:'반려'};
 const phases={author:'기안자 서명',review:'안전관리자 사고 검토',corrective:'안전관리자 조치 확인',executive:'경영진 결재'};
 let session='',user,options=[],selectedCase='',version=0,review=null,token=location.hash.slice(1),lines=[],pointer=null;
@@ -45,7 +45,11 @@ account.onsubmit=e=>{e.preventDefault();run(async()=>{
  if(token)await openSign(token);else await home();
 });};
 $('#logout').onclick=()=>run(async()=>{try{await api('login',{action:'logout'});}finally{location.replace(location.pathname);}});
-async function home(){history.replaceState(null,'',location.pathname+location.search);token='';review=null;selectedCase='';const data=await call('list');panel('desk');
+async function home(){history.replaceState(null,'',location.pathname+location.search);token='';review=null;selectedCase='';
+ const canPractice=user?.role==='safety';
+ $('#open-practice').hidden=!canPractice;
+ if(canPractice && rehearsal.preferred()){rehearsal.show();return;}
+ const data=await call('list');panel('desk');
  $('#setup').hidden=!data.setup;const list=$('#cases');list.replaceChildren();for(const row of data.cases){const li=el('li',''),btn=el('button',row.day+' / '+(row.status==='closed'?'종결':'사고 문서')+' / '+row.id.slice(-6));btn.className='back';btn.onclick=()=>run(()=>detail(row.id));li.append(btn);list.append(li);}
  if(!list.children.length)list.append(el('li','등록된 시범 사고가 없습니다.'));
  $('#draft').hidden=user.role!=='safety'||!!data.setup;
@@ -132,6 +136,153 @@ $('#decision').onsubmit=e=>{e.preventDefault();const form=e.target,button=$('#co
  const result=await call('sign',{token,decision:d,reason:form.elements.reason.value,causeStatus:form.elements.causeStatus.value,causeNote:form.elements.causeNote.value,strokes:lines,docHash:review.docHash,consent:review.consent[d]});
  if(!result.completed)throw Error('서명 상태를 확인하세요.');resetInk();await detail(selectedCase);message(labels[result.decision]+' 서명이 저장됐습니다.');
  }finally{button.disabled=false;}});};
+
+'use strict';
+const rehearsal = (() => {
+  const roster = $('#practice-roster');
+  const form = $('#practice-action');
+  const canvasHome = canvas.parentNode;
+  const canvasNext = canvas.nextSibling;
+  let rehearsalCase;
+  let useRegistered = embedded;
+
+  function show() {
+    panel('rehearsal');
+    useRegistered = false;
+    message('');
+    drawStep();
+  }
+
+  function leave() {
+    canvasHome.insertBefore(canvas, canvasNext);
+    resetInk();
+    useRegistered = true;
+    run(home);
+  }
+
+  function field(id, control, visible) {
+    $(id).hidden = !visible;
+    control.disabled = !visible;
+    control.required = visible;
+  }
+
+  function drawStep() {
+    const c = rehearsalCase;
+    roster.hidden = !!c;
+    $('#practice-run').hidden = !c;
+    if (!c) return;
+    const step = c.steps[c.index];
+    const active = !!step && !c.rejected;
+    form.hidden = !active;
+    const title = $('#practice-stage');
+    title.textContent = active ? step.title + ' / ' + step.actor : c.rejected ? '모의 결재 반려' : '사장 최종결재 완료 (모의)';
+    $('#practice-names').textContent = c.site + ' / 기안자 ' + c.author + ' / ' + c.executives.map((name, i) => (i === c.executives.length - 1 ? '사장 ' : '경영진 ') + name).join(', ');
+    const doc = $('#practice-document');
+    doc.replaceChildren();
+    for (const [label, value] of c.document) doc.append(el('dt', label), el('dd', value));
+    const log = $('#practice-log');
+    log.replaceChildren();
+    for (const item of c.history) {
+      const li = el('li', item.text);
+      if (item.signature) {
+        const details = el('details', '');
+        const image = document.createElement('img');
+        image.alt = '연습용 서명';
+        image.src = item.signature;
+        image.style.cssText = 'width:min(100%,320px);height:auto';
+        details.append(el('summary', '모의 서명 보기'), image);
+        li.append(details);
+      }
+      log.append(li);
+    }
+    $('#practice-log-title').hidden = !c.history.length;
+    if (active) {
+      form.reset();
+      field('#practice-day', form.elements.day, c.index === 0);
+      field('#practice-text', form.elements.detail, !!step.input);
+      $('#practice-text span').textContent = step.input || '';
+      field('#practice-choice', form.elements.choice, !!step.decision);
+      field('#practice-reason', form.elements.reason, false);
+      $('#practice-ink').hidden = !step.sign;
+      $('#practice-pad').append(canvas);
+      resetInk();
+      $('#practice-next').textContent = step.sign ? '모의 서명 제출' : '입력 완료';
+    }
+    title.focus();
+  }
+
+  roster.onsubmit = event => {
+    event.preventDefault();
+    run(() => {
+      const author = roster.elements.author.value.trim();
+      const site = roster.elements.site.value.trim();
+      const executives = roster.elements.executives.value.split(/[,，]/).map(s => s.trim());
+      if (!author || !site) throw Error('기안자 성명과 사업장명을 입력하세요.');
+      if (executives.length > 20 || executives.some(s => !s || s.length > 50) || new Set(executives).size !== executives.length)
+        throw Error('경영진 성명은 중복 없이 한 명당 50자 이내로 입력하세요. 최대 20명까지 지정할 수 있습니다.');
+      const safety = user.name || '안전관리자';
+      const steps = [
+        {title:'사고 기안', actor:author, input:'사고경위', sign:true},
+        {title:'안전관리자 사고 검토', actor:safety, decision:true, sign:true},
+        {title:'재발방지계획 등록', actor:safety, input:'재발방지계획'},
+        {title:'현장조치 등록', actor:author, input:'현장조치 결과'},
+        {title:'안전관리자 조치 확인', actor:safety, decision:true, sign:true},
+        ...executives.map((actor, i) => ({title:i === executives.length - 1 ? '사장 최종결재' : '경영진 결재', actor, decision:true, sign:true}))
+      ];
+      rehearsalCase = {author, site, executives, steps, index:0, history:[], document:[], rejected:false};
+      drawStep();
+    });
+  };
+
+  form.elements.choice.onchange = () => field('#practice-reason', form.elements.reason, form.elements.choice.value === 'reject');
+  form.onsubmit = event => {
+    event.preventDefault();
+    run(() => {
+      const c = rehearsalCase;
+      const step = c.steps[c.index];
+      if (!step || c.rejected) return;
+      const rejecting = step.decision && form.elements.choice.value === 'reject';
+      const detail = form.elements.detail.value.trim();
+      const reason = form.elements.reason.value.trim();
+      if (step.input && !detail) throw Error(step.input + ' 내용을 입력하세요.');
+      if (rejecting && !reason) throw Error('반려 사유를 입력하세요.');
+      if (step.sign && !lines.some(line => line.some(([x,y]) => x !== line[0][0] || y !== line[0][1])))
+        throw Error('서명란에 연습용 서명을 그리세요.');
+      const signature = step.sign ? canvas.toDataURL('image/png') : null;
+      if (c.index === 0) c.document.push(['사고 발생일', form.elements.day.value]);
+      if (step.input) c.document.push([step.input, detail]);
+      const result = rejecting ? '반려 / ' + reason : step.decision ? '승인' : '완료';
+      c.history.push({text:step.title + ' / ' + step.actor + ' / ' + result, signature});
+      c.rejected = rejecting;
+      c.index++;
+      drawStep();
+    });
+  };
+  $('#practice-clear').onclick = resetInk;
+  $('#practice-reset').onclick = () => {
+    if (!confirm('이 탭의 모의 진행 내용과 연습용 서명을 지울까요?')) return;
+    rehearsalCase = null;
+    form.reset();
+    roster.reset();
+    resetInk();
+    $('#practice-document').replaceChildren();
+    $('#practice-log').replaceChildren();
+    $('#practice-names').textContent = '';
+    show();
+    roster.elements.author.focus();
+  };
+  $('#registered-workspace').onclick = leave;
+  $('#open-practice').onclick = () => {
+    if (!rehearsalCase && !$('#setup').hidden) {
+      for (const name of ['author', 'site', 'executives']) {
+        const value = $('#setup').elements[name].value.trim();
+        if (value) roster.elements[name].value = value;
+      }
+    }
+    show();
+  };
+  return {show, preferred:() => !useRegistered};
+})();
 
 if(embedded)run(async()=>{
  panel('');
