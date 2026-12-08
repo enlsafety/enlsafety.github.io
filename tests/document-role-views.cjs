@@ -4,13 +4,14 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {chromium}=require('playwright');
 const {orgFixture}=require('./organization.cjs');
+const {photo}=require('./policy-management.cjs');
 const origin='https://docs.test';
 const roles=['field','manager','executive','safety'];
 const mime={'.js':'text/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml','.json':'application/json'};
 const chart={lead:'검수 책임자',supervisor:'검수 감독자',teams:['코스관리','스프링쿨러','서무','기타'].map(name=>({name,regular:2,daily:1}))};
 
 async function verify(f,role,saved){
-  const browser=await chromium.launch();
+  const browser=await chromium.launch({executablePath:process.env.PW_EXECUTABLE||undefined});
   try{
     const page=await browser.newPage({viewport:{width:saved?1365:393,height:850}});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -50,30 +51,29 @@ async function verify(f,role,saved){
       assert.equal(await link.locator('.hub-document-dot').count(),0);
     }
     await showSidebar();await sidebar.locator('[data-hub="feature:organization"]').click();
-    const site=page.locator('.org-folder[data-site-id="qa-site"]');
-    await site.click();
     const main=page.locator('.org-main');
-    assert.ok(await page.locator('[data-owner="qa-site"][data-doc="evaluation"]').isDisabled());
-    for(const key of ['appointment','chart']){
-      const rail=page.locator('.org-rail');if(!await rail.evaluate(e=>e.open))await rail.locator('summary').click();
-      await page.locator('[data-owner="qa-site"][data-doc="'+key+'"]').click();
-      if(key==='appointment')await main.locator('.appt-content select').waitFor();
-    }
+    await main.getByRole('button',{name:'QA 가상 사업장 서류 메뉴 열기'}).click();
+    assert.ok(await main.locator('[data-doc="evaluation"]').isDisabled());
+    await main.locator('[data-doc="appointment"]').click();
+    await main.locator('.appt-content select').waitFor();
+    await main.locator('.org-back').click();
+    await main.locator('[data-doc="chart"]').click();
     await main.locator('.org-paper img').waitFor();
     assert.ok(await main.locator('.org-paper img').evaluate(async e=>{await e.decode();return e.naturalWidth>0}));
     const reader=['manager','executive'].includes(role);
     assert.equal(await main.locator('form').count(),reader||saved?0:1);
-    assert.equal(await page.locator('[data-folder-action]').count(),role==='safety'?3:0);
+    assert.ok(await page.locator('.org-rail').isHidden());
+    assert.equal(await page.locator('[data-folder-action=create]').isEnabled(),role==='safety');
     if(reader)assert.equal(await main.getByRole('button',{name:/조직도 저장|최신화 (수정|확인|승인)|저장본 삭제/}).count(),0);
     if(saved){
       assert.equal(await main.locator('.org-versions option').count(),3);
-      assert.match(await main.innerText(),/승인 완료/);
-      assert.ok(await main.getByRole('button',{name:'출력하기'}).isVisible());
+      assert.match(await main.innerText(),/이번 반기 확인완료/);
+      assert.ok(await main.getByRole('button',{name:'저장본 출력'}).isVisible());
       await main.locator('.org-versions select').selectOption('1');
       await page.waitForFunction(()=>document.querySelector('.org-versions select')?.value==='1');
-      assert.match(await main.locator('svg').textContent(),/검수 책임자/);
+      assert.match(await main.locator('.org-paper svg').textContent(),/검수 책임자/);
     }else{
-      assert.match(await main.innerText(),/미작성 기본 양식/);
+      assert.match(await main.innerText(),/미작성/);
       await main.getByRole('button',{name:'양식 확대'}).click();
       assert.ok(await main.locator('.org-preview').evaluate(e=>e.classList.contains('org-zoomed')));
     }
@@ -85,11 +85,11 @@ async function verify(f,role,saved){
   const f=await orgFixture();
   try{
     // Only a fixture image is needed to verify decoding and rendering.
-    await f.db.query("insert into private.enl_org_templates values('v1',$1)",[fs.readFileSync('assets/banners/golf-r86.webp')]);
+    await f.db.query("insert into private.enl_org_templates values('v1',$1),('supervisor-appointment-v1',$1)",[fs.readFileSync('assets/banners/golf-r86.webp')]);
     for(const role of roles)await verify(f,role,false);
     const {period}= (await f.call('field',{action:'platform_org_list'})).body;
     for(const [i,op] of ['save','confirm','approve'].entries()){
-      const r=await f.call(op==='approve'?'safety':'field',{action:'platform_org_'+op,siteId:'qa-site',revision:i,folderRevision:1,period,...(i===0?{chart}:{})});
+      const r=await f.call(op==='approve'?'safety':'field',{action:'platform_org_'+op,siteId:'qa-site',revision:i,folderRevision:1,period,...(i===0?{chart}:i===1?{photo}:{reviewedPhotoRevision:2})});
       assert.equal(r.status,200,JSON.stringify(r.body));
       const open={action:'platform_org_open',siteId:'qa-site'};
       const reference=(await f.call('safety',open)).body;
