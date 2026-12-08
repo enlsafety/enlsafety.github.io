@@ -2,6 +2,7 @@
 (function(){
   'use strict';
   const API='https://wjelumpbjklfrdjxbesj.supabase.co/functions/v1/enl-incident-sync-v411';
+  window.enlIncidentTestEndpoint=API.replace('/enl-incident-sync-v411','/enl-incident-sign-stage');
   const CLIENT='incident-report-v2';
   const roleNorm=v=>String(v||'')==='final'?'manager':String(v||'');
 

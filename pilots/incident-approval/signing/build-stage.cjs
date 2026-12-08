@@ -35,4 +35,6 @@ export async function pushOne(sql:any,actor:any,input:any,now:string){
 for(const [name,content] of Object.entries({'bridge.ts':bridge,'lifecycle-policy.ts':read(edge,'lifecycle-policy.ts'),'form-drafts.ts':read(edge,'form-drafts.ts'),'site-contract-v451.js':read(edge,'site-contract-v451.js'),'executive-approval-v482.js':read(edge,'executive-approval-v482.js')})){
  fs.writeFileSync(path.join(dest,name),content.replaceAll('public.','enl_signature_pilot.').replaceAll('private.','enl_signature_pilot.'));
 }
-for(const file of ['index.ts','session.mjs'])fs.copyFileSync(path.join(folder,file),path.join(dest,file));
+for(const file of ['index.ts','session.mjs','test-delivery.mjs'])fs.copyFileSync(path.join(folder,file),path.join(dest,file));
+
+fs.copyFileSync(path.join(root,'edge-functions/_shared/device-runtime.ts'),path.join(dest,'device-runtime.ts'));

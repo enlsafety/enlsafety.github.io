@@ -1,7 +1,3 @@
--- Isolated incident records on enl-incident-staging. No delivery triggers.
-do $$ begin
-  if to_regnamespace('enl_final_qa_20261013') is null then raise exception 'staging fixture required'; end if;
-end $$;
 create schema enl_signature_pilot;
 revoke all on schema enl_signature_pilot from public, anon, authenticated;
 create table enl_signature_pilot.members (
@@ -28,8 +24,11 @@ create table enl_signature_pilot.enl_incident_shared (
   created_at timestamptz not null, updated_at timestamptz not null
 );
 create view enl_signature_pilot.enl_incident_active as select * from enl_signature_pilot.enl_incident_shared;
-create table enl_signature_pilot.enl_incident_audit
-  (like enl_final_qa_20261013.enl_incident_audit including defaults);
+create table enl_signature_pilot.enl_incident_audit (
+ id uuid primary key default gen_random_uuid(), incident_id text not null, site_id text,
+ action text not null, editor_id text, editor_name text, editor_role text, editor_position text,
+ changed_at timestamptz not null, before_payload jsonb, after_payload jsonb
+);
 create table enl_signature_pilot.enl_document_counters(year integer primary key,last_number integer not null);
 create table enl_signature_pilot.enl_final_documents(incident_id text primary key,document_number text unique,payload jsonb not null,created_at timestamptz not null);
 create view enl_signature_pilot.enl_hq_users as

@@ -1,53 +1,61 @@
 'use strict';
-// Only the supplied staging test accounts are used. Do not print account data or links.
-const fs=require('node:fs'),assert=require('node:assert/strict');
+// The normal shell uses synthetic fixtures for unrelated modules. Only the test-incident
+// endpoint goes to real staging. No request is allowed to reach the production host.
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),{createHash}=require('node:crypto');
 const {chromium,request}=require('playwright');
+const origin='http://127.0.0.1:8729',stage='https://zgwxzfvvpqgdedyobwmg.supabase.co',endpoint=stage+'/functions/v1/enl-incident-sign-stage';
 const users=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
-const origin='http://127.0.0.1:8729';
-(async()=>{
- const http=require('node:http'),path=require('node:path');
- const root=path.resolve('pilots/incident-approval/signing/web');
- const server=http.createServer((req,res)=>{const file=({'/':'index.html','/sign.js':'sign.js','/style.css':'style.css'})[req.url];if(!file){res.writeHead(404).end();return;}
- res.setHeader('Content-Type',file.endsWith('html')?'text/html; charset=utf-8':file.endsWith('css')?'text/css':'application/javascript');res.end(fs.readFileSync(path.join(root,file)));});
- await new Promise((resolve,reject)=>server.once('error',reject).listen(8729,'127.0.0.1',resolve));
- const args=process.env.QA_CHROMIUM_ARGS ? JSON.parse(process.env.QA_CHROMIUM_ARGS):[];
- const browser=await chromium.launch({executablePath:process.env.QA_CHROMIUM_EXEC||undefined,args});
- const remote=await request.newContext({proxy:process.env.HTTPS_PROXY?{server:process.env.HTTPS_PROXY}:undefined,timeout:60000});
+async function main(){
+ const browser=await chromium.launch({executablePath:process.env.QA_CHROMIUM_EXEC,args:JSON.parse(process.env.QA_CHROMIUM_ARGS||'[]')});
+ const remote=await request.newContext({proxy:process.env.HTTPS_PROXY?{server:process.env.HTTPS_PROXY}:undefined,timeout:55000});
+ async function open(k,width,href){
+  const u=users[k],page=await browser.newPage({viewport:{width,height:820}});page.setDefaultTimeout(90000);
+  await page.route('**/*',async route=>{
+   const url=new URL(route.request().url());
+   if(url.href===endpoint){const r=await remote.fetch(route.request());await route.fulfill({response:r});await r.dispose();return;}
+   if(url.origin!==origin)return route.abort();
+   const file=path.resolve('.'+url.pathname+(url.pathname.endsWith('/')?'index.html':''));
+   if(!file.startsWith(process.cwd()+'/')||!fs.existsSync(file)||!fs.statSync(file).isFile())return route.fulfill({status:404});
+   const ext=path.extname(file);if(!['.js','.css','.html'].includes(ext))return route.fulfill({path:file});
+   let body=fs.readFileSync(file,'utf8');
+   if(url.pathname==='/stable412.html')body=body.replace('<head>','<head><script src="tests/integrated-home-fixture.js"></script>');
+   if(url.pathname.endsWith('/incident-sync-v411.js'))body=body.replace('https://wjelumpbjklfrdjxbesj.supabase.co',stage);
+   if(url.pathname.endsWith('/integrated-home-fixture.js')){
+    const hash=createHash('sha256').update(u.password).digest('hex');
+    body=body.replace(' const directory=', ' Object.assign(actor,'+JSON.stringify({id:u.id,role:u.role,siteId:u.siteId,name:u.name,passwordHash:hash,pinHash:hash})+');\n const directory=')
+     .replace('if(url.origin===location.origin)',"if(url.href==="+JSON.stringify(endpoint)+"||url.origin===location.origin)");
+   }
+   return route.fulfill({body,contentType:{'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css'}[ext]});
+  });
+  const navigation=new URL(href||origin+'/stable412.html');navigation.searchParams.set('role',u.role);
+  await page.goto(navigation.href);
+  await page.waitForFunction(()=>window.enlCurrentActor?.());
+  return page;
+ }
  try{
-  const login=async(actor,width,href)=>{
-   const page=await browser.newPage({viewport:{width,height:850},deviceScaleFactor:1,hasTouch:width<500});
-   page.setDefaultTimeout(90000);
-   // Forward the actual HTTP responses through the executor's network proxy.
-   // No fixture responses are substituted for login, document reads or writes.
-   await page.route('https://zgwxzfvvpqgdedyobwmg.supabase.co/functions/v1/**',async route=>{
-    const res=await remote.fetch(route.request(),{maxRetries:1});await route.fulfill({response:res});await res.dispose();
-   });
-   await page.goto(href||origin);await page.getByLabel('성명',{exact:true}).first().fill(users[actor].name);
-   await page.getByRole('button',{name:'소속 확인'}).click();await page.getByLabel('비밀번호',{exact:true}).fill(users[actor].password);
-   await page.getByRole('button',{name:'로그인',exact:true}).click();return page;
-  };
-  const draw=async(page,offset)=>{
-   await page.locator('#pad').scrollIntoViewIfNeeded();const box=await page.locator('#pad').boundingBox();assert.ok(box);
-   const x=box.x+24+offset,y=box.y+65;
-   await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+20,y-21,{steps:6});
-   await page.mouse.move(x+46,y+18,{steps:7});await page.mouse.move(x+79,y-12,{steps:6});await page.mouse.up();
-  };
-  const sign=async(page,n)=>{
-   await draw(page,n);await page.locator('[name=agree]').check();await page.getByRole('button',{name:'서명 제출',exact:true}).click();
-   await page.waitForFunction(()=>!document.querySelector('#detail').hidden || document.querySelector('#message').textContent.length>0);
-   assert.ok(await page.locator('#detail').isVisible(),await page.locator('#message').innerText());
-   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-  };
-  const author=await login('author',390);await author.locator('#draft:visible').waitFor();
-  await author.locator('#draft [name=date]').fill('2026-12-07');await author.locator('#draft textarea').fill('모바일 서명 화면 검증용 가상 사고');
-  await author.getByRole('button',{name:'기안 내용 확인 및 서명'}).click();
-  await author.locator('#decision:visible').waitFor();
-  const link=author.url();assert.ok(link.startsWith(origin+'/#'));
-  const fresh=await login('author',390,link);await fresh.locator('#decision:visible').waitFor();
-  assert.match(await fresh.locator('#document').innerText(),/모바일 서명 화면 검증용/);
-  await sign(fresh,Math.random()*15);
-  await fresh.locator('#history summary').first().click();await fresh.locator('.evidence canvas').waitFor();
-  const wrong=await login('safety',1100,link);await wrong.getByRole('status').filter({hasText:'지정된 본인 계정'}).waitFor();
-  console.log('PASS mobile personal URL, real staging account login, document review, drawn signature, saved signature receipt, wrong account and mobile width');
- }finally{await remote.dispose();await browser.close();server.close();}
-})().catch(e=>{console.error(e.message.replace(/#[a-z0-9.-]{35,}/gi,'#[redacted]'));process.exitCode=1});
+  const admin=await open('safety',1200);
+  await admin.evaluate(()=>window.enlReturnToPlatform(currentUser()));
+  await admin.locator('[data-module=incident]').click();
+  await admin.locator('.shell411-nav [data-test-incident]').click();
+  const work=admin.frameLocator('iframe[title="테스트 사고보고 및 전자서명"]');
+  await work.locator('#draft:visible').waitFor();await work.locator('[name=date]').fill('2026-12-08');
+  await work.locator('#draft textarea').fill('모바일 화면용 합성 사고');
+  await work.getByRole('button',{name:'테스트 사고 만들기'}).click();
+  const a=work.locator('#links a').first();await a.waitFor();const suffix=await work.locator('body').evaluate(()=>selectedCase.slice(-6));
+  console.log('PASS test entry and personal link in integrated shell');const link=await a.getAttribute('href');assert.ok(link.startsWith(origin+'/stable412.html#test-sign='));
+  const field=await open('author',390,link);const sign=field.frameLocator('dialog iframe');
+  await sign.locator('#decision:visible').waitFor();assert.match(await sign.locator('#document').innerText(),/모바일 화면용/);
+  const pad=sign.locator('#pad');await pad.scrollIntoViewIfNeeded();const box=await pad.boundingBox(),x=box.x+24+Math.random()*10,y=box.y+65;
+  await field.mouse.move(x,y);await field.mouse.down();await field.mouse.move(x+36,y-24,{steps:9});await field.mouse.move(x+59,y+12,{steps:9});await field.mouse.up();
+  await sign.locator('[name=agree]').check();await sign.getByRole('button',{name:'서명 제출'}).click();
+  await sign.locator('#detail:visible').waitFor();await sign.locator('#history summary').first().click();await sign.locator('.evidence canvas').waitFor();
+  assert.ok(await sign.locator('html').evaluate(e=>e.scrollWidth<=innerWidth));
+  const wrong=await open('safety',1100,link);await wrong.frameLocator('dialog iframe').getByRole('status').filter({hasText:'지정된 본인 계정'}).waitFor();
+  // Refresh the evidence version before destructive confirmation.
+  await work.locator('[data-home]').first().click();await work.locator('#cases button').filter({hasText:suffix}).click();
+  admin.on('dialog',d=>d.accept());await work.getByRole('button',{name:'이 테스트 사고 전체 삭제'}).click();
+  await work.getByRole('status').filter({hasText:'관련 자료를 삭제'}).waitFor();
+  console.log('PASS integrated safety menu, mobile personal link, staging identity, signature evidence and owner-scoped deletion');
+ }finally{await remote.dispose();await browser.close();}
+}
+main().catch(e=>{console.error((e.stack||e.message).replace(/test-sign=[\w.-]+/g,'test-sign=[redacted]'));process.exitCode=1;});

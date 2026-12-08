@@ -42,7 +42,7 @@ self.addEventListener('fetch',event=>{
   const url=new URL(req.url);
   if(url.origin!==self.location.origin)return;
   // The isolated vendor demo is fetched directly, never stored in the production PWA cache.
-  if(url.pathname.startsWith('/zerowiz-'))return;
+  if(url.pathname.startsWith('/zerowiz-')||url.pathname.startsWith('/pilots/incident-approval/signing/web/'))return;
   if(req.mode==='navigate'){
     event.respondWith((async()=>{
       const cache=await caches.open(CACHE_NAME);

@@ -3,6 +3,7 @@ import concurrent.futures
 import datetime
 import hashlib
 import secrets
+import uuid
 import json
 import sys
 from pathlib import Path
@@ -42,10 +43,10 @@ def login(k):
 def links(k):
     return {x['name']:x['token'] for x in call(k,'links',id=case)['links']}
 
-def sign(k,link,decision,reason='',expected=200):
+def sign(k,link,decision,reason='',expected=200,incident='가상 장비 접촉'):
     global points
     doc=call(k,'open',token=link)
-    assert doc['document']['incident']=='가상 장비 접촉' and doc['name']==users[k]['name']
+    assert doc['document']['incident']==incident and doc['name']==users[k]['name']
     points+=1
     payload=dict(token=link,decision=decision,reason=reason,causeStatus='investigating',docHash=doc['docHash'],
                  strokes=[[[ink_x,ink_y],[80,points+32],[170,5],[200,110]]],consent=doc['consent'][decision])
@@ -56,8 +57,29 @@ call(None,'list',401)
 with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:
     list(ex.map(login,users))
 print('PASS existing staging account login for five actors',flush=True)
-case_result=call('author','draft',date=today,incident='가상 장비 접촉',category='property')
-case=case_result['id']; author=case_result['link']['token']
+draft=dict(clientId=str(uuid.uuid4()),date=today,incident='가상 장비 접촉',category='property',email='uat@example.invalid',phone='01000000000')
+call('author','draft',403,**draft)
+call('safety','draft',400,**{**draft,'email':'a@example.invalid,b@example.invalid'})
+# The integrated shell uses the same authenticated actor proof as ordinary incident calls.
+def app_call(k,action,expected=200,**fields):
+    u=users[k];proof='actorPinHash' if k=='author' else 'actorPasswordHash'
+    status,result=post(BASE+'enl-incident-sign-stage',dict(action=action,actor={'id':u['id'],'role':u['role']},**{proof:hashlib.sha256(u['password'].encode()).hexdigest()},**fields),{})
+    assert status==expected,(action,status,result.get('error'));return result
+case=app_call('safety','draft',**draft)['id']
+assert app_call('safety','draft',**draft)['id']==case
+control=call('safety','draft',**{**draft,'clientId':str(uuid.uuid4()),'email':'','phone':''})['id']
+assert not call('safety','status',id=control)['deliveries']
+author=next(iter(links('safety').values()))
+assert app_call('author','open',token=author)['document']['id']==case
+status=call('safety','status',id=case)
+assert {j['channel'] for j in status['deliveries']}=={'email','kakao'}
+for j in status['deliveries']:
+    call('safety','dispatch',400,id=case,deliveryId=j['id'],to='unselected@example.invalid')
+    assert call('safety','dispatch',id=case,deliveryId=j['id'])['preview']
+call('author','purge',403,id=case,confirmId=case,version=0)
+call('safety','purge',409,id=case,confirmId=control,version=0)
+print('PASS safety-only creation, app authentication, designated-only routes, dry run, guarded purge',flush=True)
+
 call('safety','open',403,token=author)
 author_page=call('author','open',token=author)
 call('author','sign',400,token=author,decision='submit',docHash=author_page['docHash'],consent=author_page['consent']['submit'],strokes=[])
@@ -102,3 +124,29 @@ last_receipt=summary['receipts'][-1]
 ev=call('safety','receipt',id=case,receiptId=last_receipt['id'])['evidence']
 assert ev['snapshot']['incident']=='가상 장비 접촉' and ev['strokes'] and ev['document_hash']==last_receipt['document_hash']
 print('PASS executive rejection, recall, stale rounds, parallel approvals, final closure, nine atomic receipts',flush=True)
+
+assert summary['destinations']=={'email':draft['email'],'phone':draft['phone']}
+assert all(j['state'] in ['superseded','ready'] for j in summary['deliveries'])
+assert any(j['kind']=='result' and j['state']=='ready' for j in summary['deliveries'])
+assert all(j['state']!='sent' for j in summary['deliveries'])
+print('CLOSED_TEST_CASE '+case,flush=True)
+assert app_call('safety','purge',id=case,version=summary['version'],confirmId=case)['deleted']
+call('safety','status',404,id=case);call('author','open',403,token=author)
+assert call('safety','status',id=control)['state']=='draft'
+case=control
+sign('author',next(iter(links('author').values())),'submit')
+review=call('safety','status',id=case)
+call('safety','request_supplement',id=case,reason='위치 보완',version=review['version'])
+review=call('author','status',id=case)
+assert review['state']=='supplement'
+call('author','revise',id=case,version=review['version'],incident='수정 경위')
+sign('author',next(iter(links('author').values())),'submit',incident='수정 경위')
+assert call('safety','status',id=case)['state']=='supplement_submitted'
+sign('safety',next(iter(links('safety').values())),'reject','재검토',incident='수정 경위')
+review=call('author','status',id=case)
+assert review['state']=='rejected'
+call('author','revise',id=case,version=review['version'],incident='최종 경위')
+sign('author',next(iter(links('author').values())),'submit',incident='최종 경위')
+assert call('safety','status',id=case)['state']=='reported'
+assert call('safety','purge',id=case,version=call('safety','status',id=case)['version'],confirmId=case)['deleted']
+print('PASS scoped atomic purge, sibling preservation and signed link invalidation',flush=True)
