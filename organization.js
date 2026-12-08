@@ -368,11 +368,10 @@
       tools.setAttribute('aria-label','조직도 진행 순서와 담당자');
       const flow=el('div',null,'org-flow-steps'),extra=el('div',null,'org-flow-extra'),guidance=el('p',null,'org-flow-guidance');
       guidance.setAttribute('role','status');
-      const legend=el('div',null,'org-flow-legend');
-      for(const [key,label] of [['required','해야 할 일'],['not-needed','안 해도 됨'],['general','일반']]){
-        const tag=el('span',label);tag.dataset.actionState=key;legend.append(tag);
-      }
-      tools.append(legend,flow,guidance);
+      const progress=el('ol',null,'org-chart-progress');
+      progress.setAttribute('aria-label','마친 단계');
+      tools.append(el('h3','조직도 진행 단계'),progress,flow,guidance);
+      let readyToSubmit=false;
       const actions=[];
       function actionCard(parent,control,heading,role,step,kind){
         const item=el('div',null,step?'org-flow-step':'org-flow-option');
@@ -387,7 +386,9 @@
 
       head.append(title,extra);
       const back=button('← '+(site.folder_name||site.site_name)+' 서류 목록',()=>selectFolder(site.site_id,true),'org-back');
-      main.replaceChildren(back,head,tools);
+      const view=el('div',null,'org-chart-view'),header=el('div',null,'org-chart-header'),details=el('div',null,'org-chart-detail');
+      header.append(back,head);
+      view.append(header,tools,details);main.replaceChildren(view);
       if(history.length){
         const label=el('label','저장 이력　','org-versions'),pick=el('select');label.append(pick);
         for(const v of history){
@@ -395,14 +396,14 @@
           pick.add(new Option(text,v.revision,false,v.revision===doc.revision));
         }
         pick.onchange=()=>{const rev=Number(pick.value);pick.value=doc.revision;folder(site.site_id,rev)};
-        main.append(label);
+        details.append(label);
       }
 
       const form=editable?el('form',null,'org-form'):null, preview=el('div',null,'org-preview');
       const change=()=>{dirty=true;update();note.textContent=''};
       const printedSite=doc?.site_name||site.site_name;
       const reload=()=>folder(site.site_id);
-      let save,check,approve,reopen,print,remove,review,photoLoaded=false;
+      let save,check,approve,reopen,print,copyPrint,remove,review,photoLoaded=false;
       const upload=el('input');upload.type='file';upload.accept='image/*';upload.hidden=true;
       tools.append(upload);
       upload.onchange=async()=>{
@@ -416,7 +417,17 @@
         }catch(error){note.textContent=evidence.error(error);}
         finally{busy=false;if(form)form.inert=false;update();}
       };
+      let renderedStep;
       function update(){
+        const step=dirty?1:historic?0:locked?5:state==='pending'?4:!doc?1:readyToSubmit?3:2;
+        if(step!==renderedStep){
+          renderedStep=step;
+          progress.replaceChildren();
+          ['저장','출력','서류 제출','안전관리자 확인'].slice(0,Math.max(0,step-1)).forEach(title=>{
+            progress.append(el('li',title+' 완료'));
+          });
+          progress.hidden=!progress.childElementCount;
+        }
         if(save)save.disabled=busy||!editable||(!dirty&&!!doc);
         if(check)check.disabled=busy||dirty||historic||!doc||u.role!=='field'||site.active===false||locked||state==='pending';
         if(check){upload.disabled=check.disabled;evidence.mark(check,!historic&&state==='approved','pending'===state?'제출 완료 / 승인 대기':state==='approved'?'제출 완료':'출력물 사진 제출');}
@@ -426,19 +437,20 @@
         if(print)print.disabled=busy||dirty||!doc;
         if(remove)remove.disabled=busy||dirty||!mayDelete;
         for(const {item,control,step,heading} of actions){
-          const fieldSubmission=u.role==='field'&&site.active!==false&&!!doc&&!dirty&&state==='draft';
-          const required=!historic&&!locked&&(step===1&&writer&&(!doc||dirty)||
-            (step===2||step===3)&&fieldSubmission||step===4&&admin&&!dirty&&state==='pending');
-          const actionState=required?'required':control.disabled?'not-needed':'general';
-          item.dataset.actionState=actionState;
-          item.setAttribute('aria-label',(heading||control.textContent)+' / '+({required:'해야 할 일','not-needed':'안 해도 됨',general:'일반'}[actionState]));
+          if(!step){item.hidden=control.disabled;continue;}
+          item.hidden=step!==renderedStep;
+          const canAct=step===1?editable:step===2?!!doc:step===3?u.role==='field'&&site.active!==false:admin;
+          item.dataset.actionState=canAct?'required':'general';
+          item.setAttribute('aria-label',heading+' / '+(canAct?'현재 단계':'담당자 처리 대기'));
+          control.closest('.enl-document-drop')?.toggleAttribute('hidden',!canAct);
+          control.hidden=!canAct;
         }
-        guidance.textContent=historic?'이전 저장본입니다.':
-          dirty?'변경사항을 먼저 저장하세요.':
-          !doc?'조직도 작성 후 저장하세요.':
-          state==='approved'?'이번 반기 확인완료':
-          state==='pending'?'제출 완료 / 안전관리자 확인 대기':
-          '출력 후 현장 게시 출력물 사진을 제출하세요.';
+        if(copyPrint)copyPrint.hidden=!doc||dirty||step===2;
+        guidance.textContent=dirty?'변경한 내용을 저장하세요.':historic?'이전 저장본입니다.':
+          locked?'이번 반기 확인완료':step===4?(admin?'제출된 사진과 조직도를 대조하고 확인해 주세요.':'안전관리자가 제출된 사진을 확인할 차례입니다.'):
+          step===3?'현장에 게시한 출력물을 촬영해 제출하세요.':
+          step===2?(u.role==='field'?'출력물이 준비되면 사진 제출로 넘어가세요.':'현장 담당자가 출력물을 게시하고 사진을 제출할 차례입니다.'):
+          editable?'조직도에 담당자와 인원을 입력한 후 저장하세요.':'현장 담당자 또는 안전관리자가 조직도를 작성할 차례입니다.';
       }
       async function write(op,photo){
         if(busy)return;
@@ -480,7 +492,7 @@
         review.checked=doc.review_event==='approve';review.disabled=!admin||historic||state!=='pending';review.onchange=update;
         label.append(review,' 조직도와 제출된 출력물 사진 내용을 대조했습니다.');
         const preview=evidence.preview(doc.photo,'제출된 조직도 출력물 사진',()=>{photoLoaded=true;update();});
-        section.append(el('h3','제출된 출력물 사진'),preview,label);main.append(section);
+        section.append(el('h3','제출된 출력물 사진'),preview,label);details.append(section);
       }
       const zoom=button('양식 확대',()=>{
         const large=preview.classList.toggle('org-zoomed');
@@ -489,8 +501,8 @@
       zoom.setAttribute('aria-pressed','false');
       if(form){
         form.onsubmit=e=>{e.preventDefault();if(!save.disabled)write('save')};
-        form.append(note,preview);main.append(form);
-      }else main.append(note,preview);
+        form.append(note,preview);details.append(form);
+      }else details.append(note,preview);
       {
         remove=button('저장본 삭제',async()=>{
           if(busy||dirty||!confirm(site.site_name+'의 '+periodName(doc.period)+' 저장본 v'+doc.revision+'을 삭제할까요?'))return;
@@ -506,17 +518,26 @@
         });actionCard(extra,remove,'',confirmedPeriods.includes(period)||confirmedPeriods.includes(doc?.period)?'안전관리자':'현장 / 안전관리자',null,'delete');
       }
       {
-        print=button('출력하기',async()=>{
+        const printSaved=async()=>{
           if(dirty||busy)return;
           const sheet=preview.firstElementChild;
           try{await sheet.querySelector('img').decode();if(onScreen()&&sheet.isConnected&&!dirty)printChart(paper(doc.chart,printedSite,null,template),site.site_name+'_안전보건조직도_v'+doc.revision)}
           catch{note.textContent='출력 양식을 불러오지 못했습니다. 다시 시도해 주세요.'}
-        });
+        };
+        print=button('출력하기',printSaved);
+        copyPrint=button('저장본 출력',printSaved,'org-copy-print');header.append(copyPrint);
         const printStep=actionCard(flow,print,'2. 출력','전체 사용자',2,'print');
         printStep.append(el('small','인쇄창에서 실제 프린터를 선택해 종이로 출력하세요.','org-flow-role'));
+        if(u.role==='field'&&site.active!==false){
+          const next=button('출력물 준비 완료 → 사진 제출',()=>{
+            if(busy||dirty||historic||state==='pending'||locked||!doc)return;
+            readyToSubmit=true;update();check.focus();
+          },'org-next-submit');
+          printStep.append(next);
+        }
         flow.insertBefore(printStep,flow.querySelector('[data-step="3"]'));
       }
-      tools.append(zoom);
+      details.prepend(zoom);
       preview.append(paper(chart,printedSite,form?change:null,template,!doc));update();
     }
     const focus=()=>{if(sameUser()){refresh();schedule()}else{clearTimeout(refreshTimer);window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',focus)}};

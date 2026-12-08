@@ -180,3 +180,26 @@
 
 /* Completed field submissions and approved records use the same check shape. */
 .org-state.approved::before{content:"✓";width:14px;height:16px;line-height:16px;background:none;border-radius:0;box-shadow:none;color:#198348;font-size:17px;font-weight:800}
+
+/* On the chart detail page the workflow takes the place of the folder tree. */
+.org-panel .org-workspace:has(.org-chart-view){display:block}
+.org-panel .org-workspace:has(.org-chart-view)>.org-rail,
+.org-panel:has(.org-chart-view)>.org-mobile-management{display:none}
+.org-panel .org-chart-view{display:grid;grid-template-columns:clamp(195px,19vw,278px) minmax(0,1fr);grid-template-rows:auto 1fr;gap:0 20px;grid-template-areas:"steps header" "steps detail"}
+.org-chart-header{grid-area:header;min-width:0}
+.org-chart-detail{grid-area:detail;min-width:0}
+.org-panel .org-chart-view>.org-workflow{grid-area:steps;align-self:start;margin:0;padding:12px}
+.org-chart-view .org-workflow h3{margin:0 0 12px;font-size:16px}
+.org-chart-view .org-flow-steps{grid-template-columns:minmax(0,1fr)}
+.org-chart-view [hidden]{display:none!important}
+.org-chart-progress{list-style:none;margin:0;padding:0}
+.org-chart-progress li{display:flex;align-items:center;gap:8px;padding:6px 2px;color:#345d48;font-size:14px}
+.org-chart-progress li::before{content:"✓";color:#198348;font-weight:bold}
+.org-chart-progress:not([hidden])+.org-flow-steps{margin-top:10px}
+.org-chart-view .org-flow-extra{grid-template-columns:repeat(auto-fit,minmax(100px,max-content))}
+.org-chart-view .org-chart-header>.org-copy-print{margin-bottom:12px;min-height:44px}
+#app .org-chart-view .org-next-submit{background:white;color:#215c87;border-color:#86abc4}
+@media(max-width:750px),(hover:none) and (pointer:coarse) and (max-height:600px){
+ .org-panel .org-chart-view{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;grid-template-areas:"header" "steps" "detail";gap:12px}
+ .org-chart-view .org-flow-extra{margin-left:0}
+}
