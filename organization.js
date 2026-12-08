@@ -371,7 +371,10 @@
       guidance.setAttribute('role','status');
       const progress=el('ol',null,'org-chart-progress');
       progress.setAttribute('aria-label','마친 단계');
-      tools.append(el('h3','조직도 진행 단계'),progress,flow,guidance);
+      const fieldGoal=el('p',null,'org-chart-field-goal');
+      const upcoming=el('ol',null,'org-chart-upcoming');
+      upcoming.setAttribute('aria-label','남은 단계');
+      tools.append(el('h3','조직도 진행 순서 (총 4단계)'),fieldGoal,progress,flow,guidance,upcoming);
       // Keep a print request distinct from an explicit paper-ready confirmation.
       const printKey='enl-org-print-ready:'+JSON.stringify([u.id||u.personnelId,u.role,site.site_id]);
       const printVersion=JSON.stringify([period,doc?.revision,doc?.saved_at]);
@@ -436,6 +439,11 @@
         progress.append(row);
         return row;
       });
+      const upcomingRows=['출력물 준비','출력물 사진 제출','안전관리자 승인'].map((name,index)=>{
+        const row=el('li',(index+2)+'단계 '+name);
+        upcoming.append(row);
+        return row;
+      });
       function update(){
         const step=dirty?1:historic?0:locked?5:state==='pending'?4:!doc?1:printStage?3:2;
         // Completion belongs to the saved version even while the user edits the form.
@@ -449,6 +457,12 @@
         completedRows[1].querySelector('strong').textContent=printStage==='requested'&&completed===2?'2단계 출력 요청 완료':'2단계 출력물 준비 완료';
         completedRows.forEach((row,index)=>{row.hidden=index>=completed;});
         progress.hidden=completed===0;
+        const lastShown=Math.max(step,completed);
+        upcomingRows.forEach((row,index)=>{row.hidden=historic||index+2<=lastShown;});
+        upcoming.hidden=historic||lastShown>=4;
+        fieldGoal.hidden=historic;
+        fieldGoal.textContent=locked?'전체 4단계 완료':state==='pending'&&!dirty?'현장 업무 완료. 안전관리자 승인 대기 중입니다.':'현장 업무는 3단계 사진 제출까지입니다.';
+
         if(save)save.disabled=busy||!editable||(!dirty&&!!doc);
         if(check)check.disabled=busy||dirty||historic||!doc||!maySubmit||locked||state==='pending';
         if(check){upload.disabled=check.disabled;evidence.mark(check,!historic&&state==='approved','pending'===state?'제출 완료 / 승인 대기':state==='approved'?'제출 완료':'출력물 사진 제출');}
@@ -503,10 +517,10 @@
       check=button('게시 사진 제출',()=>upload.click());
       approve=button('확인완료',()=>write('approve'),'org-primary');
       actionCard(flow,save,'1. 저장','현장 / 안전관리자',1,'save');
-      const submitStep=actionCard(flow,check,'3. 서류 제출','현장 담당자 / 안전관리자',3,'submit');
+      const submitStep=actionCard(flow,check,'3. 출력물 사진 제출','현장 담당자 / 안전관리자',3,'submit');
       submitStep.tabIndex=-1;
       evidence.drop(upload,check);
-      actionCard(flow,approve,'4. 확인','안전관리자',4,'approve');
+      actionCard(flow,approve,'4. 안전관리자 승인','안전관리자',4,'approve');
       actionCard(extra,reopen,'','현장 / 안전관리자',null,'reopen');
       if(doc?.photo){
         const section=el('section',null,'org-evidence');

@@ -189,9 +189,13 @@
 .org-chart-header{grid-area:header;min-width:0}
 .org-chart-detail{grid-area:detail;min-width:0}
 .org-panel .org-chart-view>.org-workflow{grid-area:steps;align-self:start;margin:0;padding:12px}
-.org-chart-view .org-workflow h3{margin:0 0 12px;font-size:16px}
+.org-chart-view .org-workflow h3{margin:0 0 4px;font-size:16px}
 .org-chart-view .org-flow-steps{grid-template-columns:minmax(0,1fr)}
 .org-chart-view [hidden]{display:none!important}
+.org-chart-field-goal{margin:0 0 12px;color:#305575;font-size:14px;font-weight:700;line-height:1.5}
+.org-chart-upcoming{display:grid;gap:5px;margin:10px 0 0;padding:0;list-style:none}
+.org-chart-upcoming li{display:flex;align-items:baseline;justify-content:space-between;gap:6px;padding:5px 8px;color:#4b6072;border-left:2px solid #b7c7d4;font-size:14px;line-height:1.4}
+.org-chart-upcoming li::after{content:"예정";flex:none;color:#526674;font-size:12px}
 .org-chart-progress{display:grid;gap:5px;list-style:none;margin:0;padding:0}
 .org-chart-progress li{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid #b2d8bf;border-radius:7px;background:#eaf6ed;color:#205b38;font-size:14px;line-height:1.4}
 .org-chart-check{display:inline-grid;place-items:center;flex:none;width:19px;height:19px;border-radius:50%;background:#237044;color:white;font-size:13px;font-weight:700}
