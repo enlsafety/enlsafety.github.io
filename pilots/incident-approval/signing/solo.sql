@@ -1,7 +1,7 @@
 create table enl_solo_test.campaign(
  singleton boolean primary key default true check(singleton),
  owner_id text not null,case_id text unique references enl_solo_test.cases(id) on delete set null,
- recipient text not null check(recipient ~ '^010[0-9]{8}$'), max_attempts integer not null check(max_attempts between 0 and 7),
+ recipient text not null check(recipient ~ '^010[0-9]{8}$'), max_attempts integer not null check(max_attempts between 0 and 9),
  config jsonb not null default '{}', live boolean not null default false
 );
 create table enl_solo_test.invitations(

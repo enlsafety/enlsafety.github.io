@@ -97,7 +97,8 @@ const roles=$('#roles');
 function showDelivery(data){
  const statuses={waiting:'차례 대기',ready:'발송 대기',claimed:'접수 확인 중',accepted:'솔라피 접수',unconfirmed:'발송 결과 확인 필요'};
  const kinds={SIGN:'서명요청',NOTICE:'업무알림'};
- $('#delivery').textContent=Object.entries(kinds).map(([k,v])=>v+' '+({APPROVED:'승인',PENDING:'검수 전',INSPECTING:'검수 중',REJECTED:'반려',MISSING_CONFIG:'연결 설정 확인 필요'}[data.templates[k]?.state]||'상태 확인 필요')).join(' / ')+' — '+data.accounts.map(a=>a.name+' '+statuses[a.state]).join(', ');
+ const budget=Number.isInteger(data.maxAttempts)?'알림톡 발송 시도 '+data.attempts+'건 / 승인 한도 '+data.maxAttempts+'건. ':'';
+ $('#delivery').textContent=budget+Object.entries(kinds).map(([k,v])=>v+' '+({APPROVED:'승인',PENDING:'검수 전',INSPECTING:'검수 중',REJECTED:'반려',MISSING_CONFIG:'연결 설정 확인 필요'}[data.templates[k]?.state]||'상태 확인 필요')).join(' / ')+' — '+data.accounts.map(a=>a.name+' '+statuses[a.state]).join(', ');
 }
 function clearRole(){
  roleEpoch++;roleSession='';user=null;token='';review=null;resetInk();panel('');message('');$('#acting').textContent='';

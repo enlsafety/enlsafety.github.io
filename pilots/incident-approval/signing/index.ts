@@ -261,14 +261,15 @@ const allowedActions=new Set(['links','status','receipt','open','sign','revise',
 const validDigest=(v:any)=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 async function info(invite=''){
  const accounts=await pool`select a.id,a.name,a.position,a.site_id as site,i.state from enl_solo_test.accounts a join enl_solo_test.invitations i on i.account_id=a.id
- order by array_position(array['solo-clerk','solo-chief','solo-safety','solo-manager','solo-exec1','solo-exec2','solo-president'],a.id)`;
- const [c]=await pool`select case_id as id,config,live from enl_solo_test.campaign`;
+ order by array_position(array['solo-clerk','solo-chief','solo-safety','solo-manager','solo-exec1','solo-exec2','solo-hq1','solo-hq2','solo-president'],a.id)`;
+ const [c]=await pool`select case_id as id,config,live,max_attempts,
+  (select count(*)::int from enl_solo_test.invitations where attempted_at is not null) as attempts from enl_solo_test.campaign`;
  let selected='';
  if(invite){
   const [a]=await pool`select a.id from enl_solo_test.accounts a join enl_solo_test.invitations i on i.account_id=a.id where i.attempted_at>now()-interval '48 hours' and i.opened_at is null and 'solo_'||a.invite::text=${text(invite,50)}`;
   if(!a)fail(404,'link_invalid');selected=a.id;
  }
- return {accounts,selected,caseId:c?.id||null,templates:c?.config?.templates||{},live:!!c?.live};
+ return {accounts,selected,maxAttempts:c?.max_attempts||0,attempts:c?.attempts||0,caseId:c?.id||null,templates:c?.config?.templates||{},live:!!c?.live};
 }
 Deno.serve(async req=>{
  const origin=req.headers.get('origin'),site='https://enlsafety.github.io';

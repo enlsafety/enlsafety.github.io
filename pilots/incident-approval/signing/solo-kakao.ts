@@ -32,7 +32,7 @@ export async function health(){
  const items=await Promise.all(['SIGN','NOTICE','RESULT'].map(async k=>[k,await template(k)]));
  return {registered:Object.fromEntries(registeredNames.map(k=>[k,!!env('SOLAPI_'+k)])),templates:Object.fromEntries(items)};
 }
-const descriptions:Record<string,string>={'solo-clerk':'사고 기안 제출','solo-chief':'현장조치 결과 등록','solo-safety':'사고 검토 및 재발방지조치 확인','solo-manager':'사고보고 열람','solo-exec1':'경영진 결재','solo-exec2':'경영진 결재','solo-president':'최종 결재'};
+const descriptions:Record<string,string>={'solo-clerk':'사고 기안 제출','solo-chief':'현장조치 결과 등록','solo-safety':'사고 검토 및 재발방지조치 확인','solo-manager':'사고보고 열람','solo-exec1':'경영진 결재','solo-exec2':'경영진 결재','solo-hq1':'테스트 사고 임시 결재','solo-hq2':'테스트 사고 임시 결재','solo-president':'최종 결재'};
 export async function flush(sql:any){
  const jobs=await sql`select i.account_id from enl_solo_test.invitations i,enl_solo_test.campaign c where c.live and c.case_id is not null and i.state='ready' order by i.account_id`;
  const lookups=new Map();
@@ -43,7 +43,7 @@ export async function flush(sql:any){
   const row=await sql.begin(async(tx:any)=>{
    const [c]=await tx`select * from enl_solo_test.campaign where live and case_id is not null for update`;if(!c)return;
    const [counts]=await tx`select count(*)::int n from enl_solo_test.invitations where attempted_at is not null`;
-   if(counts.n>=Math.min(c.max_attempts,7))return;
+   if(counts.n>=Math.min(c.max_attempts,9))return;
    const [claim]=await tx`update enl_solo_test.invitations set state='claimed',attempted_at=now() where account_id=${j.account_id} and state='ready' and attempted_at is null returning account_id`;
    if(!claim)return;
    const [a]=await tx`select name,invite from enl_solo_test.accounts where id=${j.account_id}`;return {...a,to:c.recipient};
