@@ -138,6 +138,7 @@ async function handle(b:any,actor:any){
   const [req]=tokenId?await tx`select *,expires_at>now() live from enl_solo_test.requests where id=${tokenId} and recipient=${actor.id}`:[];
   if(tokenId&&!req)fail(403,'not_recipient');
   const id=req?.incident_id||text(b.id,100);
+  if(actor.caseId&&actor.caseId!==id)fail(403,'forbidden');
   const [c]=await tx`select * from enl_solo_test.cases where id=${id} and cohort=${member.cohort} for update`;
   if(!c)fail(404,'missing_case');
   const [stored]=await tx`select payload from enl_solo_test.enl_incident_shared where incident_id=${id}`,i=stored?.payload;
@@ -251,7 +252,7 @@ async function handle(b:any,actor:any){
   const [latest]=await tx`select payload->>'_syncVersion' ver from enl_solo_test.enl_incident_shared where incident_id=${id}`;
   const fields=phase==='review'&&b.decision==='approve'?{causeStatus:b.causeStatus,causeNote:b.causeStatus==='analyzed'?text(b.causeNote,2000):''}:{};
   const [receipt]=await tx`insert into enl_solo_test.receipts(request_id,actor_id,actor_name,actor_role,decision,reason,strokes,stroke_hash,consent,document_hash,resulting_version,decision_fields)
-   values(${req.id},${actor.id},${actor.name},${actor.role},${b.decision},${reason},${tx.json(strokes)},${strokeHash},${b.consent},${req.digest},${latest.ver},${tx.json({...fields,test:true,operator:actor.operator})}) returning signed_at,decision`;
+   values(${req.id},${actor.id},${actor.name},${actor.role},${b.decision},${reason},${tx.json(strokes)},${strokeHash},${b.consent},${req.digest},${latest.ver},${tx.json({...fields,test:true,operator:actor.operator,authentication:actor.proof,accountRole:actor.accountRole})}) returning signed_at,decision`;
   await refreshTasks(tx,c,run);return {completed:true,...receipt,changedCase:id};
  });
 }
@@ -260,7 +261,7 @@ async function handle(b:any,actor:any){
 const allowedActions=new Set(['links','status','receipt','open','sign','revise','edit_draft','recall','action','plan','request_supplement','purge']);
 const validDigest=(v:any)=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 async function info(invite=''){
- const accounts=await pool`select a.id,a.name,a.position,a.site_id as site,i.state from enl_solo_test.accounts a join enl_solo_test.invitations i on i.account_id=a.id
+ const accounts=await pool`select a.id,a.name,a.position,a.site_id as site,i.state,exists(select 1 from enl_solo_test.assigned_reviewers r where r.account_id=a.id) as personal from enl_solo_test.accounts a join enl_solo_test.invitations i on i.account_id=a.id
  order by array_position(array['solo-clerk','solo-chief','solo-safety','solo-manager','solo-exec1','solo-exec2','solo-hq1','solo-hq2','solo-president'],a.id)`;
  const [c]=await pool`select case_id as id,config,live,max_attempts,
   (select count(*)::int from enl_solo_test.invitations where attempted_at is not null) as attempts from enl_solo_test.campaign`;
@@ -292,15 +293,36 @@ Deno.serve(async req=>{
    if(b.action==='initial')await flush(pool);
    return json(await info());
   }
-  if(b?.actor?.role!=='safety'||!text(b.actor.id,150)||!validDigest(b.deviceSession))fail(401,'login_required');
+  if(!['manager','safety'].includes(b?.actor?.role)||!text(b.actor.id,150)||!validDigest(b.deviceSession))fail(401,'login_required');
   const device=await hash(b.deviceSession);
-  const [campaign]=await pool`select c.case_id,c.owner_id from enl_solo_test.campaign c join public.enl_hq_users h on h.user_id=c.owner_id
-   join private.enl_device_sessions d on d.account_key='hq:'||h.user_id where h.active and h.role='safety' and h.user_id=${b.actor.id} and d.token_hash=${device} and d.expires_at>now()`;
-  if(!campaign)fail(403,'test_owner_required');
+  const [campaign]=await pool`select c.case_id,c.owner_id,h.name,h.position,h.role,r.account_id
+    from enl_solo_test.campaign c join public.enl_hq_users h on h.user_id=${b.actor.id} and h.active and h.role=${b.actor.role}
+    join private.enl_device_sessions d on d.account_key='hq:'||h.user_id and d.token_hash=${device} and d.expires_at>now()
+    left join enl_solo_test.assigned_reviewers r on r.case_id=c.case_id and r.hq_user_id=h.user_id
+    where (h.user_id=c.owner_id and h.role='safety') or (h.role='manager' and r.account_id is not null)`;
+  if(!campaign)fail(403,'not_assigned');
+  if(campaign.account_id){
+   const id=campaign.account_id;
+   if(b.action==='solo_info'){
+    if(b.invite){
+     const [invite]=await pool`update enl_solo_test.invitations i set opened_at=now() from enl_solo_test.accounts a
+       where i.account_id=a.id and a.id=${id} and 'solo_'||a.invite::text=${text(b.invite,50)} and i.opened_at is null and i.attempted_at>now()-interval '48 hours' returning i.account_id`;
+     if(!invite)fail(403,'not_recipient');
+    }
+    const [row]=await pool`select exists(select 1 from jsonb_array_elements(payload#>'{executiveApproval,roster}') actor where actor->>'id'=${id}) as available
+      from enl_solo_test.enl_incident_shared where incident_id=${campaign.case_id}`;
+    return json({direct:true,available:!!row?.available,caseId:campaign.case_id,user:{id,name:campaign.name,role:'executive'}});
+   }
+   if(!['status','links','open','sign','receipt'].includes(b.action)||(!['open','sign'].includes(b.action)&&b.id!==campaign.case_id))fail(403,'forbidden');
+   const direct={id,caseId:campaign.case_id,role:'executive',accountRole:'manager',siteId:'',position:campaign.position,name:campaign.name,operator:b.actor.id,proof:'authenticated_test_approver',hasCredential:true};
+   const result=await handle(b,direct);
+   if(result.changedCase){delete result.changedCase;EdgeRuntime.waitUntil(flush(pool).catch(()=>{}));}
+   return json(result);
+  }
   if(b.action==='solo_info')return json(await info(text(b.invite,50)));
   if(b.action==='solo_login'){
    if(!validDigest(b.pinProof))fail(401,'invalid_login');
-   const [a]=await pool`select id,name,role from enl_solo_test.accounts where id=${text(b.roleId,60)}
+   const [a]=await pool`select id,name,role from enl_solo_test.accounts where id=${text(b.roleId,60)} and not exists(select 1 from enl_solo_test.assigned_reviewers r where r.case_id=${campaign.case_id} and r.account_id=accounts.id)
     and pin_digest=encode(sha256(convert_to(salt::text||${b.pinProof},'UTF8')),'hex')`;
    if(!a)fail(401,'invalid_login');
    const token=crypto.randomUUID()+crypto.randomUUID();
@@ -317,13 +339,13 @@ Deno.serve(async req=>{
    });return json({user:a,roleSession:token,caseId:campaign.case_id});
   }
   const [actor]=await pool`select a.id,a.name,a.position,a.site_id as "siteId",a.role from enl_solo_test.accounts a join enl_solo_test.role_sessions s on s.account_id=a.id
-    where s.digest=${await hash(text(b.roleSession,80))} and s.device_hash=${device} and expires_at>now()`;
+    where s.digest=${await hash(text(b.roleSession,80))} and s.device_hash=${device} and expires_at>now() and not exists(select 1 from enl_solo_test.assigned_reviewers r where r.case_id=${campaign.case_id} and r.account_id=a.id)`;
   if(!actor)fail(401,'invalid_login');
   if(b.action==='solo_send'&&actor.role==='safety'){
    const status=await health();await pool`update enl_solo_test.campaign set config=${pool.json(status)}`;await flush(pool);return json(await info());
   }
   if(!allowedActions.has(b.action)||(!['open','sign'].includes(b.action)&&b.id!==campaign.case_id))fail(403,'forbidden');
-  const result=await handle(b,{...actor,operator:campaign.owner_id,proof:'solo_rehearsal',hasCredential:true});
+  const result=await handle(b,{...actor,operator:campaign.owner_id,accountRole:'safety',proof:'solo_rehearsal',hasCredential:true});
   if(result.changedCase){delete result.changedCase;EdgeRuntime.waitUntil(flush(pool).catch(()=>{}));}
   return json(result);
  }catch(e){const status=e.status||e.httpStatus||(e.code==='23505'?409:500);

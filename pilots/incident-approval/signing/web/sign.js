@@ -10,7 +10,7 @@ let user,selectedCase='',version=0,review=null,token=location.hash.slice(1),line
 
 function panel(id){panels.forEach(k=>$('#'+k).hidden=k!==id);}
 function message(v){$('#message').textContent=v;}
-const errors={forbidden:'이 역할은 아직 처리 차례가 아닙니다. 다른 검수 역할을 선택하세요.',server_error:'서버에서 처리하지 못했습니다. 다시 현황을 확인하세요.',daily_limit:'오늘의 검수 발송 한도에 도달했습니다.',invalid_plan:'계획, 담당자, 기한을 확인하세요.',invalid_result:'현장조치 결과와 날짜를 확인하세요.',safety_required:'안전관리자만 테스트 사고를 만들 수 있습니다.',test_owner_required:'테스트를 만든 안전관리자만 처리할 수 있습니다.',confirm_delete:'사고 상태가 바뀌었습니다. 다시 확인하세요.',invalid_destination:'테스트 이메일 또는 휴대전화번호를 확인하세요.',delivery_unavailable:'이미 처리했거나 효력이 끝난 알림입니다.',delivery_in_progress:'발송 처리 중입니다. 잠시 후 다시 시도하세요.',participants_invalid:'기안자 성명, 사업장명, 경영진 명단과 사장 1명 포함 여부를 확인하세요.',already_enrolled:'이미 시범 그룹에 등록된 계정이 있습니다.',cause_required:'원인 분석 상태와 확인한 원인을 입력하세요.',login_required:'로그인이 필요합니다.',invalid_login:'계정 정보를 확인하세요.',pilot_members_only:'시범 참여 계정으로 로그인하세요.',not_recipient:'이 링크에 지정된 본인 계정으로 로그인하세요.',link_stale:'결재가 회수되었거나 문서 또는 결재 차례가 변경됐습니다. 최신 요청을 확인하세요.',link_invalid:'유효하지 않은 서명 링크입니다.',signature_required:'서명란에 직접 서명하세요.',signature_already_used:'이전에 사용한 서명입니다. 다시 작성하세요.',consent_required:'내용 확인 후 서명 의사를 표시하세요.',turn_changed:'처리 단계가 바뀌었습니다. 현황을 다시 확인하세요.',reason_required:'반려 또는 회수 사유를 입력하세요.'};
+const errors={not_assigned:'이 테스트 사고에 지정된 계정으로 로그인하세요.',forbidden:'이 역할은 아직 처리 차례가 아닙니다. 다른 검수 역할을 선택하세요.',server_error:'서버에서 처리하지 못했습니다. 다시 현황을 확인하세요.',daily_limit:'오늘의 검수 발송 한도에 도달했습니다.',invalid_plan:'계획, 담당자, 기한을 확인하세요.',invalid_result:'현장조치 결과와 날짜를 확인하세요.',safety_required:'안전관리자만 테스트 사고를 만들 수 있습니다.',test_owner_required:'테스트를 만든 안전관리자만 처리할 수 있습니다.',confirm_delete:'사고 상태가 바뀌었습니다. 다시 확인하세요.',invalid_destination:'테스트 이메일 또는 휴대전화번호를 확인하세요.',delivery_unavailable:'이미 처리했거나 효력이 끝난 알림입니다.',delivery_in_progress:'발송 처리 중입니다. 잠시 후 다시 시도하세요.',participants_invalid:'기안자 성명, 사업장명, 경영진 명단과 사장 1명 포함 여부를 확인하세요.',already_enrolled:'이미 시범 그룹에 등록된 계정이 있습니다.',cause_required:'원인 분석 상태와 확인한 원인을 입력하세요.',login_required:'로그인이 필요합니다.',invalid_login:'계정 정보를 확인하세요.',pilot_members_only:'시범 참여 계정으로 로그인하세요.',not_recipient:'이 링크에 지정된 본인 계정으로 로그인하세요.',link_stale:'결재가 회수되었거나 문서 또는 결재 차례가 변경됐습니다. 최신 요청을 확인하세요.',link_invalid:'유효하지 않은 서명 링크입니다.',signature_required:'서명란에 직접 서명하세요.',signature_already_used:'이전에 사용한 서명입니다. 다시 작성하세요.',consent_required:'내용 확인 후 서명 의사를 표시하세요.',turn_changed:'처리 단계가 바뀌었습니다. 현황을 다시 확인하세요.',reason_required:'반려 또는 회수 사유를 입력하세요.'};
 async function run(fn){try{message('');await fn();}catch(e){message(errors[e.message]||e.message||'처리 중 오류가 발생했습니다.');}}
 async function call(action,fields={}){
  if(!host)throw Error('운영 통합앱의 테스트 사고보고를 여세요.');
@@ -114,8 +114,18 @@ roles.onsubmit=e=>{e.preventDefault();const btn=roles.querySelector('button');bt
  if(host.route?.token){const t=host.route.token;await openSign(t);host.route.token='';}else await detail(caseId);
  }finally{btn.disabled=false;}});};
 run(async()=>{
- panel('');if(!host){roles.hidden=true;throw Error('운영 통합앱에서 박태영 계정으로 로그인한 뒤 테스트 사고보고를 여세요.');}
+ panel('');if(!host){roles.hidden=true;throw Error('운영 통합앱에서 지정된 본인 계정으로 로그인한 뒤 테스트 사고보고를 여세요.');}
  const data=await call('solo_info',{invite:host.route?.invite||''});if(!data.caseId){roles.hidden=true;throw Error('종료된 테스트입니다.');}
- roles.elements.roleId.replaceChildren(...data.accounts.map(a=>new Option(a.name+' / '+(a.site?'테스트사업장':'본사'),a.id)));
+ if(data.direct){
+  $('#entryHeading').textContent='본사 결재자 본인 확인';user=data.user;caseId=data.caseId;
+  $('#acting').textContent=user.name+' 차장';roles.hidden=true;
+  if(!data.available){message('안전관리자가 현장조치를 승인하면 결재가 열립니다. 그때 이 링크를 다시 여세요.');return;}
+  if(host.route?.token)await openSign(host.route.token);else await detail(caseId);return;
+ }
+ if(data.selected&&data.accounts.some(a=>a.id===data.selected&&a.personal)){
+  roles.hidden=true;message('지정된 차장의 본사 계정에서 열어야 하는 결재 링크입니다. 당사자에게 이 링크를 전달하세요.');return;
+ }
+ roles.hidden=false;
+ roles.elements.roleId.replaceChildren(...data.accounts.filter(a=>!a.personal).map(a=>new Option(a.name+' / '+(a.site?'테스트사업장':'본사'),a.id)));
  roles.elements.roleId.value=data.selected||'solo-clerk';roles.elements.roleId.disabled=!!data.selected;caseId=data.caseId;showDelivery(data);
 });

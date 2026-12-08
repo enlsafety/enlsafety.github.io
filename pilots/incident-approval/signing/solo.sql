@@ -18,3 +18,12 @@ alter table enl_solo_test.invitations enable row level security;
 alter table enl_solo_test.role_sessions enable row level security;
 revoke all on all tables in schema enl_solo_test from public,anon,authenticated;
 alter table enl_solo_test.invitations add column opened_at timestamptz;
+
+create table enl_solo_test.assigned_reviewers (
+ case_id text not null references enl_solo_test.cases(id) on delete cascade,
+ account_id text not null references enl_solo_test.accounts(id),
+ hq_user_id text not null,
+ primary key(case_id,account_id), unique(case_id,hq_user_id)
+);
+alter table enl_solo_test.assigned_reviewers enable row level security;
+revoke all on enl_solo_test.assigned_reviewers from public, anon, authenticated;

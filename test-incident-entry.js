@@ -16,7 +16,9 @@
   }
   function open(route){
     const u=actor();
-    if(!u || u.role!=='safety' || u.name!=='박태영' || opened)return;
+    if(!u || opened)return;
+    const owner=u.role==='safety'&&u.name==='박태영';
+    if(!owner && !(route && u.role==='manager'))return;
     const dialog=document.createElement('dialog'),close=document.createElement('button'),frame=document.createElement('iframe');
     dialog.setAttribute('aria-label','테스트 사고보고');dialog.style.cssText='width:min(840px,98vw);max-width:98vw;padding:8px;border:1px solid #a8bece;border-radius:12px;';
     close.textContent='통합앱으로 돌아가기';close.type='button';close.style.cssText='min-height:44px;padding:8px 16px';
@@ -38,7 +40,7 @@
         const data=await response.json();if(!response.ok)throw Error(data.error||'staging_error');return data;
       }
     };
-    frame.enlTestHost=host;frame.src='pilots/incident-approval/signing/web/?embedded=1&solo=2';
+    frame.enlTestHost=host;frame.src='pilots/incident-approval/signing/web/?embedded=1&solo=4';
     dialog.append(close,frame);document.body.append(dialog);opened=dialog;
     close.onclick=()=>dialog.close();
     dialog.onclose=()=>{opened=null;dialog.remove();if(route)history.replaceState(null,'',location.pathname+location.search);};
