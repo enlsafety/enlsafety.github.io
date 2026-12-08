@@ -23,3 +23,7 @@ exclude:
   - ops
   - maintenance
   - scripts
+  - "pilots/incident-approval/signing/*.sql"
+  - "pilots/incident-approval/signing/*.ts"
+  - pilots/incident-approval/signing/build-stage.cjs
+  - pilots/incident-approval/signing/README.md

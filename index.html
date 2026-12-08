@@ -39,11 +39,14 @@
 (function(){
   'use strict';
   const BUILD='4813-r216';
-  const stable=()=>`stable412.html?entry=root&_latest=${BUILD}&_ts=${Date.now()}`;
+  const personal=new URLSearchParams(location.search).get('sign');
+  const solo=/^solo_[a-f0-9-]{36}$/.test(personal||'')?'#solo='+personal:'';
+  const stable=()=>`stable412.html?entry=root&_latest=${BUILD}&_ts=${Date.now()}${solo}`;
   const ua=navigator.userAgent||'';
   const isAndroid=/Android/i.test(ua);
   const isKakao=/KAKAOTALK/i.test(ua);
   const isStandalone=()=>window.matchMedia?.('(display-mode: standalone)').matches===true||window.navigator.standalone===true;
+  if(solo){location.replace(stable());return;}
   const goStable=()=>{try{location.replace(stable())}catch(e){location.href=stable()}};
   const INTRO='enl_setup_intro_seen_v1';let seen=false;
   try{seen=!!(localStorage.getItem(INTRO)||sessionStorage.getItem(INTRO))}catch(e){seen=true}
