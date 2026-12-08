@@ -371,12 +371,16 @@
       const progress=el('ol',null,'org-chart-progress');
       progress.setAttribute('aria-label','마친 단계');
       tools.append(el('h3','조직도 진행 단계'),progress,flow,guidance);
-      // Preparing a paper copy is acknowledged in this tab, before the photo is submitted.
+      // Keep a print request distinct from an explicit paper-ready confirmation.
       const printKey='enl-org-print-ready:'+JSON.stringify([u.id||u.personnelId,u.role,site.site_id]);
       const printVersion=JSON.stringify([period,doc?.revision,doc?.saved_at]);
-      let readyToSubmit=false;
-      if(doc&&!historic&&state==='draft'&&u.role==='field'){
-        try{readyToSubmit=sessionStorage.getItem(printKey)===printVersion;}catch{}
+      let printStage='';
+      if(doc&&!historic&&state==='draft'){
+        try{
+          const saved=sessionStorage.getItem(printKey);
+          if(saved===printVersion)printStage='ready';
+          if(saved==='requested:'+printVersion)printStage='requested';
+        }catch{}
       }
       const actions=[];
       function actionCard(parent,control,heading,role,step,kind){
@@ -432,7 +436,7 @@
         return row;
       });
       function update(){
-        const step=dirty?1:historic?0:locked?5:state==='pending'?4:!doc?1:readyToSubmit?3:2;
+        const step=dirty?1:historic?0:locked?5:state==='pending'?4:!doc?1:printStage?3:2;
         // Completion belongs to the saved version even while the user edits the form.
         let completed=doc?1:0;
         if(historic){
@@ -440,7 +444,8 @@
           else if(doc.confirmed&&doc.photo_revision)completed=3;
         }else if(locked)completed=4;
         else if(state==='pending')completed=3;
-        else if(readyToSubmit)completed=2;
+        else if(printStage)completed=2;
+        completedRows[1].querySelector('strong').textContent=printStage==='requested'&&completed===2?'2단계 출력 요청 완료':'2단계 출력물 준비 완료';
         completedRows.forEach((row,index)=>{row.hidden=index>=completed;});
         progress.hidden=completed===0;
         if(save)save.disabled=busy||!editable||(!dirty&&!!doc);
@@ -463,7 +468,7 @@
         if(copyPrint)copyPrint.hidden=!doc||dirty||step===2;
         guidance.textContent=dirty?'변경한 내용을 저장하세요.':historic?'이전 저장본입니다.':
           locked?'이번 반기 확인완료':step===4?(admin?'제출된 사진과 조직도를 대조하고 확인해 주세요.':'안전관리자가 제출된 사진을 확인할 차례입니다.'):
-          step===3?'현장에 게시한 출력물을 촬영해 제출하세요.':
+          step===3?(u.role==='field'&&site.active!==false?'현장에 게시한 출력물을 촬영해 제출하세요.':'현장 담당자의 출력물 사진 제출을 기다리고 있습니다.'):
           step===2?(u.role==='field'?'출력물이 준비되면 사진 제출로 넘어가세요.':'현장 담당자가 출력물을 게시하고 사진을 제출할 차례입니다.'):
           editable?'조직도에 담당자와 인원을 입력한 후 저장하세요.':'현장 담당자 또는 안전관리자가 조직도를 작성할 차례입니다.';
       }
@@ -497,7 +502,8 @@
       check=button('게시 사진 제출',()=>upload.click());
       approve=button('확인완료',()=>write('approve'),'org-primary');
       actionCard(flow,save,'1. 저장','현장 / 안전관리자',1,'save');
-      actionCard(flow,check,'3. 서류 제출','현장 담당자',3,'submit');
+      const submitStep=actionCard(flow,check,'3. 서류 제출','현장 담당자',3,'submit');
+      submitStep.tabIndex=-1;
       evidence.drop(upload,check);
       actionCard(flow,approve,'4. 확인','안전관리자',4,'approve');
       actionCard(extra,reopen,'','현장 / 안전관리자',null,'reopen');
@@ -533,10 +539,23 @@
         });actionCard(extra,remove,'',confirmedPeriods.includes(period)||confirmedPeriods.includes(doc?.period)?'안전관리자':'현장 / 안전관리자',null,'delete');
       }
       {
+        function showSubmission(stage){
+          if(busy||dirty||historic||state!=='draft'||!doc||!onScreen()||!submitStep.isConnected)return;
+          if(stage==='requested'&&printStage)return;
+          printStage=stage;
+          try{sessionStorage.setItem(printKey,stage==='ready'?printVersion:'requested:'+printVersion);}catch{}
+          update();
+          (check.disabled?submitStep:check).focus();
+        }
         const printSaved=async()=>{
           if(dirty||busy)return;
           const sheet=preview.firstElementChild;
-          try{await sheet.querySelector('img').decode();if(onScreen()&&sheet.isConnected&&!dirty)printChart(paper(doc.chart,printedSite,null,template),site.site_name+'_안전보건조직도_v'+doc.revision)}
+          try{
+            await sheet.querySelector('img').decode();
+            if(!onScreen()||!sheet.isConnected||busy||dirty)return;
+            printChart(paper(doc.chart,printedSite,null,template),site.site_name+'_안전보건조직도_v'+doc.revision);
+            showSubmission('requested');
+          }
           catch{note.textContent='출력 양식을 불러오지 못했습니다. 다시 시도해 주세요.'}
         };
         print=button('출력하기',printSaved);
@@ -544,12 +563,7 @@
         const printStep=actionCard(flow,print,'2. 출력','전체 사용자',2,'print');
         printStep.append(el('small','인쇄창에서 실제 프린터를 선택해 종이로 출력하세요.','org-flow-role'));
         if(u.role==='field'&&site.active!==false){
-          const next=button('출력물 준비 완료 → 사진 제출',()=>{
-            if(busy||dirty||historic||state==='pending'||locked||!doc)return;
-            readyToSubmit=true;
-            try{sessionStorage.setItem(printKey,printVersion);}catch{}
-            update();check.focus();
-          },'org-next-submit');
+          const next=button('이미 출력한 서류 사진 제출',()=>showSubmission('ready'),'org-next-submit');
           printStep.append(next);
         }
         flow.insertBefore(printStep,flow.querySelector('[data-step="3"]'));
