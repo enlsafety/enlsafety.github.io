@@ -15,15 +15,15 @@ const {orgFixture}=require('./organization.cjs');
       if(body.includeTemplate)result.body.template='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="600" height="840"/>';
       return result.body;
     });
-    async function open(role){
+    async function open(role,siteId='qa-site'){
       await page.goto('http://localhost/'+role);
       await page.addStyleTag({path:'organization.css'});
       for(const path of ['risk-editor.js','document-photo-viewer.js','organization.js'])await page.addScriptTag({path});
-      await page.evaluate(async role=>{
+      await page.evaluate(async ({role,siteId})=>{
         const org=enlOrganization(document.querySelector('main'),{role},body=>api(role,body),()=>true);
-        org.catalog({enabled:true,state:'live',canEnter:true});await org.open('qa-site');
+        org.catalog({enabled:true,state:'live',canEnter:true});await org.open(siteId);
         window.print=()=>{window.didPrint=true;window.dispatchEvent(new Event('afterprint'));};
-      },role);
+      },{role,siteId});
       await page.locator('.org-document-card').first().click();await page.locator('.org-paper').waitFor();
     }
     const btn=name=>page.getByRole('button',{name,exact:true});
@@ -53,9 +53,9 @@ const {orgFixture}=require('./organization.cjs');
     assert.deepEqual(await visibleSteps(),['3']);
     const requested=[labels[0],'2단계 출력 요청 완료'];
     assert.deepEqual(await completed(),requested);
-    await open('safety');
+    await open('manager');
     await btn('출력하기').click();
-    await page.getByText('현장 담당자의 출력물 사진 제출을 기다리고 있습니다.').waitFor();
+    await page.getByText('현장 담당자 또는 안전관리자의 출력물 사진 제출을 기다리고 있습니다.').waitFor();
     assert.equal(await btn('출력물 사진 제출').count(),0);
     await open('field');
     assert.deepEqual(await visibleSteps(),['3']);
@@ -86,6 +86,22 @@ const {orgFixture}=require('./organization.cjs');
     assert.ok(await btn('저장본 출력').isEnabled());
     await page.locator('.org-back').click();
     assert.ok(await page.locator('.org-rail').isVisible());
+    await open('safety','other-site');
+    await page.locator('[name=lead]').fill('검수 소장');await page.locator('[name=supervisor]').fill('검수 감독자');
+    await btn('조직도 저장').click();
+    await btn('출력하기').click();
+    await btn('출력물 사진 제출').waitFor();
+    const safetyChooser=page.waitForEvent('filechooser');await btn('출력물 사진 제출').click();
+    await (await safetyChooser).setFiles({name:'조직도.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+    await page.locator('.org-evidence img').waitFor();
+    assert.deepEqual(await visibleSteps(),['4']);
+    assert.ok(await btn('확인완료').isDisabled());
+    await page.locator('.org-evidence input[type=checkbox]').check();await btn('확인완료').click();
+    await page.getByText('이번 반기 확인완료',{exact:true}).waitFor();
+    const records=await f.db.query("select actor_id,confirmed,review_event,photo_revision from private.enl_org_charts where site_id='other-site' order by revision");
+    assert.deepEqual(records.rows.map(r=>[r.actor_id,r.confirmed,r.review_event,r.photo_revision]),[
+      ['qa-safety',false,null,null],['qa-safety',true,null,2],['qa-safety',true,'approve',2]
+    ]);
     console.log('PASS chart layout, save, print, photo submission, review, approved state and folder navigation');
   }finally{await browser.close();await f.db.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
