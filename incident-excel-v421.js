@@ -130,7 +130,7 @@
     if(d.preventionPlan&&d.preventionPlan!=='후속 단계에서 안전관리자가 별도 수립')put('최초 예방대책',d.preventionPlan);
     section('B. 안전관리자 원인분석 및 검토');
     put('분석상태 / 담당',join([d.causeAnalysisStatus==='analyzed'?'분석 완료':d.causeAnalysisStatus==='investigating'?'조사 중 · 원인 미확정':'분석상태 미기록',stamp(d.causeAnalyzedBy,d.causeAnalyzedAt)]),true);
-    put('환경적 요인',d.environmentCause,true);put('행동적 요인',d.behaviorCause,true);put('기타·종합 원인',d.causeAnalysisNote,true);
+    put('사고원인 분석',window.ENLIncidentCause.current(i),true);
     if(window.ENLIncidentCause.legacy(i))put('기존 계획의 원인 기록 (전환 전)',window.ENLIncidentCause.legacy(i),true);
     put('검토의견',i.safetyNote);
     put('사고보고 승인',stamp(i.approvedBy,i.approvedAt),true);

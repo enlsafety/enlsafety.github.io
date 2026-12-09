@@ -1,0 +1,10 @@
+'use strict';
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const scope={window:{}};vm.createContext(scope);vm.runInContext(fs.readFileSync('incident-cause-model.js','utf8'),scope);const m=scope.window.ENLIncidentCause;
+const d={environmentCause:'기존 환경',behaviorCause:'기존 행동',causeAnalysisNote:'기존 기타',causeAnalysisStatus:'analyzed'};
+const initial=m.current({reportDetails:d});assert.equal(initial,'기존 환경\n기존 행동\n기존 기타');
+assert.equal(JSON.stringify(m.pack(d,initial,'analyzed')),JSON.stringify({causeAnalysisStatus:'analyzed'}));
+const edited={...d,...m.pack(d,'확인된 원인\n추가 조사','investigating')};assert.equal(m.current({reportDetails:edited}),'확인된 원인\n추가 조사');assert.equal(edited.environmentCause,'');assert.equal(edited.behaviorCause,'');assert.match(m.text({reportDetails:edited}),/^조사 중/);
+assert.throws(()=>m.pack(d,'x'.repeat(4001),'analyzed'),/4,000자/);const long={environmentCause:'x'.repeat(4000),behaviorCause:'y'.repeat(4000)};assert.equal(JSON.stringify(m.pack(long,m.current({reportDetails:long}),'analyzed')),JSON.stringify({causeAnalysisStatus:'analyzed'}));
+assert.equal(m.legacy({reportDetails:d,corrective:{rootCause:'환경적 요인: 기존 환경\n행동적 요인: 기존 행동\n기타 종합원인: 기존 기타'}}),'');
+console.log('PASS unified accident cause: legacy, explicit edits, status, limit, and no truncation');

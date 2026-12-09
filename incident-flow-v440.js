@@ -397,13 +397,12 @@
     const panel=document.createElement('section');panel.className='wf440-cause';panel.dataset.wf440Cause='1';
     panel.dataset.wf440Draft=auto?'unreviewed':'stored';
     panel.dataset.wf440Dirty='0';
+    panel._causeDetails=d;
     panel.innerHTML='<h3>안전관리자 사고원인 분석</h3>'
       +'<p>현장에는 원인 입력을 요청하지 않습니다. 사고경위와 확인자료를 검토해 근거가 있는 원인만 작성하세요. 조사 중이면 미확정을 선택할 수 있습니다.</p>'
       +'<div class="wf440-context"><strong>사고경위 참고</strong><p>'+ex(d.incidentHow||i.summary||'입력된 사고경위 없음')+'</p></div>'
-      +'<p class="wf440-auto-note" data-wf440-draft-note>'+(auto?'사고보고를 바탕으로 세 항목에 자동 분석 초안을 입력했습니다. 아직 확인된 원인이 아니므로 검토·수정·삭제 후 저장하세요.':'기존에 저장한 분석내용을 유지했습니다. 필요할 때만 아래 버튼으로 초안을 다시 작성할 수 있습니다.')+'</p>'
-      +'<label>환경적 요인<textarea id="wf440EnvironmentCause" maxlength="4000" rows="2" placeholder="예: 작업환경·시설물·장비 상태 등 확인된 요인">'+ex(auto?draft.environmentCause:d.environmentCause||'')+'</textarea></label>'
-      +'<label>행동적 요인<textarea id="wf440BehaviorCause" maxlength="4000" rows="2" placeholder="예: 확인된 작업방법·행동적 위험요인. 근로자 과실을 추정하지 마세요.">'+ex(auto?draft.behaviorCause:d.behaviorCause||'')+'</textarea></label>'
-      +'<label>기타·종합 원인<textarea id="wf440CauseAnalysisNote" maxlength="4000" rows="2" placeholder="기타 확인된 원인이나 분석 근거">'+ex(auto?draft.causeAnalysisNote:d.causeAnalysisNote||'')+'</textarea></label>'
+      +'<p class="wf440-auto-note" data-wf440-draft-note>'+(auto?'사고보고를 바탕으로 사고원인 분석 초안을 입력했습니다. 아직 확인된 원인이 아니므로 검토·수정·삭제 후 저장하세요.':'기존에 저장한 분석내용을 유지했습니다. 필요할 때만 아래 버튼으로 초안을 다시 작성할 수 있습니다.')+'</p>'
+      +'<label>사고원인 분석<textarea id="wf440CauseAnalysisNote" rows="6" placeholder="사고경위와 확인자료를 바탕으로 원인 및 확인이 필요한 사항을 작성하세요.">'+ex(window.ENLIncidentCause.current({reportDetails:auto?draft:d}))+'</textarea></label>'
       +'<label class="wf440-pending"><input id="wf440CausePending" type="checkbox" '+(pending?'checked':'')+'><span>조사 중 · 사고원인 미확정<br><small>현시점에 인과관계를 확정할 자료가 부족한 경우 선택해 주세요.</small></span></label>'
       +'<button type="button" data-wf440-cause-generate>사고보고 내용으로 초안 다시 작성</button>'
       +'<p data-wf440-cause-message role="alert" aria-live="polite"></p>'
@@ -412,7 +411,7 @@
     return panel;
   }
   function bindCausePanel(panel,i){
-    const fields=['wf440EnvironmentCause','wf440BehaviorCause','wf440CauseAnalysisNote'];
+    const fields=['wf440CauseAnalysisNote'];
     const markReviewed=()=>{panel.dataset.wf440Dirty='1';if(panel.dataset.wf440Draft==='unreviewed')panel.dataset.wf440Draft='reviewed';};
     fields.forEach(id=>panel.querySelector('#'+id)?.addEventListener('input',markReviewed));
     panel.querySelector('#wf440CausePending')?.addEventListener('change',markReviewed);
@@ -422,7 +421,7 @@
          &&values.some(el=>text(el?.value))
          &&!confirm('직접 작성하거나 저장한 원인분석이 자동 초안으로 바뀝니다. 계속할까요?'))return;
       const draft=buildCauseDraft(i);
-      values.forEach((el,n)=>{if(el)el.value=[draft.environmentCause,draft.behaviorCause,draft.causeAnalysisNote][n]});
+      values.forEach(el=>{if(el)el.value=window.ENLIncidentCause.current({reportDetails:draft})});
       const pending=panel.querySelector('#wf440CausePending');if(pending)pending.checked=true;
       panel.dataset.wf440Draft='unreviewed';panel.dataset.wf440Dirty='0';
       const note=panel.querySelector('[data-wf440-draft-note]');if(note)note.textContent='사고보고를 바탕으로 초안을 다시 작성했습니다. 조사 중·미확정으로 설정했으니 검토 후 수정·저장하세요.';
@@ -433,18 +432,18 @@
 
     const box=root||document.querySelector('#modalRoot [data-wf440-cause]');if(!box){alert('원인분석 입력화면을 찾지 못했습니다. 사고를 다시 열어 주세요.');return null;}
     const get=id=>text(box.querySelector('#'+id)?.value);
-    const environmentCause=get('wf440EnvironmentCause'),behaviorCause=get('wf440BehaviorCause'),causeAnalysisNote=get('wf440CauseAnalysisNote');
+    const causeAnalysisNote=get('wf440CauseAnalysisNote');
     const pending=!!box.querySelector('#wf440CausePending')?.checked,feedback=box.querySelector('[data-wf440-cause-message]');
-    if(!pending&&!environmentCause&&!behaviorCause&&!causeAnalysisNote){
-      if(feedback)feedback.textContent='원인을 확인한 항목에 작성하거나, 조사 중·미확정을 선택해 주세요.';
-      box.querySelector('#wf440EnvironmentCause')?.focus();return null;
+    if(!pending&&!causeAnalysisNote){
+      if(feedback)feedback.textContent='확인된 사고원인을 작성하거나, 조사 중·미확정을 선택해 주세요.';
+      box.querySelector('#wf440CauseAnalysisNote')?.focus();return null;
     }
     if(box.dataset.wf440Draft==='unreviewed'&&!allowAutoDraft){
       if(feedback)feedback.textContent='자동 입력된 원인을 검토하여 수정하거나 [원인분석 별도 저장]을 눌러 확인해 주세요.';
       return null;
     }
     if(feedback)feedback.textContent='';
-    return {environmentCause,behaviorCause,causeAnalysisNote,causeAnalysisStatus:pending?'investigating':'analyzed'};
+    try{return window.ENLIncidentCause.pack(box._causeDetails,causeAnalysisNote,pending?'investigating':'analyzed');}catch(error){if(feedback)feedback.textContent=error.message;return null;}
   }
   async function saveCause(i,u){
     const cause=collectCause({allowAutoDraft:true});if(!cause)return;
