@@ -50,9 +50,7 @@ const {fixture}=require('./final-lifecycle.cjs'),{chromium,webkit}=require('play
    await page.evaluate(()=>{openIncidentModal('qa-approved-browser',true,currentUser());document.querySelector('#modalRoot .modal').dataset.wf440Incident='qa-approved-browser';});
    await page.locator('[data-closed-cause]').waitFor();
    await page.locator('[data-closed-cause]').click();
-   await page.locator('#cause438Environment').fill('시설 안전점검 결과 작업 동선이 협소했음');
-   await page.locator('#cause438Behavior').fill('현장 사진 대조로 차량 회전반경 미확인 확인');
-   await page.locator('#cause438Other').fill('현장 기록과 사진을 교차 확인');
+   await page.locator('#cause438Other').fill('시설 안전점검 결과 작업 동선이 협소했음\n현장 사진 대조로 차량 회전반경 미확인 확인\n현장 기록과 사진을 교차 확인');
    await page.locator('#cause438Pending').uncheck();
    await page.locator('#cause438Reason').fill('사고 이후 확보된 증빙으로 원인분석 변경');
    await page.locator('#cause438Form button[type=submit]').click();
@@ -61,13 +59,12 @@ const {fixture}=require('./final-lifecycle.cjs'),{chromium,webkit}=require('play
    assert.equal(causeSaved.status,'approved');
    assert.equal(causeSaved.approvedAt,incident.approvedAt);
    assert.equal(causeSaved.reportDetails.causeAnalysisStatus,'analyzed');
-   assert.equal(causeSaved.reportDetails.environmentCause,'시설 안전점검 결과 작업 동선이 협소했음');
-   assert.equal(causeSaved.reportDetails.behaviorCause,'현장 사진 대조로 차량 회전반경 미확인 확인');
+   assert.equal(causeSaved.reportDetails.causeAnalysisNote,'시설 안전점검 결과 작업 동선이 협소했음\n현장 사진 대조로 차량 회전반경 미확인 확인\n현장 기록과 사진을 교차 확인');
    assert.equal(causeSaved.officialRecord.revisionNumber,2);
    await page.evaluate(()=>{openIncidentModal('qa-approved-browser',true,currentUser());document.querySelector('#modalRoot .modal').dataset.wf440Incident='qa-approved-browser';});
    await page.locator('[data-closed-history]').click();
    const details=await page.locator('#modalRoot').innerText();
-   assert.ok(details.includes('환경적 요인')&&details.includes('분석 완료')&&details.includes('사고 이후 확보된 증빙'));
+   assert.ok(details.includes('사고원인 분석')&&details.includes('분석 완료')&&details.includes('사고 이후 확보된 증빙'));
    assert.deepEqual(errors,[]);
    console.log('PASS approved correction UI -> backend save: '+profile.name+' '+profile.width+'px');
   }finally{if(page)await page.close();await browser.close();await f.db.close();}

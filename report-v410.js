@@ -107,18 +107,6 @@
     const unnumbered=raw.replace(/(^|\n)\s*\d+[.)]\s+/g,'\n');
     const lines=unnumbered.replace(/([가-힣][.!?])\s+/g,'$1\n').split(/\n+/)
       .map(s=>s.replace(/^\s*[-•]\s+/, '').trim()).filter(Boolean);
-    if(isCause){
-      const factors=lines.filter(s=>/^(환경적|행동적)\s*요인\s*[:：]/.test(s));
-      if(factors.length){
-        return [...new Set(factors.map(s=>s.replace(/^(환경적|행동적)\s*요인\s*[:：]\s*/,'')
-          .replace(/작업로에 쌓인 눈으로 인해/g,'작업로 적설로')
-          .replace(/의 위치가 가려져 식별이 어려웠으며,\s*[^.!?]*(?:위험한 환경이 형성됨|위험이 발생함)[.]?$/,' 위치 식별이 어려웠음')
-          .replace(/^.*?상황에서 (?:작업로 내 )?(.+?)의 위치와 충돌 위험을 충분히 확인하지 못한 채 (.+?)(?:을|를) 진행함[.]?$/, '$2 시 $1 위치와 충돌 위험 확인 부족')
-          .replace(/위치와 충돌 위험을 충분히 확인하지 못한 채 (.+?)을 진행함[.]?$/,'위치와 충돌 위험 확인이 부족한 상태로 $1을 진행함')))].join('\n');
-      }
-      const analysis=lines.filter(s=>!/^발생 메커니즘\s*[:：]/.test(s));
-      if(analysis.length&&analysis.length<lines.length)return analysis.slice(0,2).join('\n');
-    }
     if(raw.length<=95)return raw;
     // Extract complete statements. Keep an exception or restriction with the lead action.
     const content=lines.filter(s=>s!=='조치 완료 후 현장소장이 이행 여부를 확인하고 사진 등 증빙을 남겨 안전관리자에게 제출한다.');
@@ -163,7 +151,7 @@
     if(!initialOnly){
       if(c.status&&c.status!=='approved')row('재발방지 진행상태',({planned:'계획 수립 완료 / 현장 조치 작성 대기',draft:'현장 조치 작성 중',submitted:'안전관리자 검토 대기',rejected:'보완 요청 / 현장 조치 수정 중'})[c.status]||'작성 중');
       const cause=window.ENLIncidentCause.text(i);
-      row(d.causeAnalysisStatus==='investigating'&&cause?'원인 (조사 중)':'사고 원인',briefReportText(cause,true)||(d.causeAnalysisStatus==='investigating'?'조사 중':''),false,cause);
+      row(d.causeAnalysisStatus==='investigating'&&cause?'사고원인 분석 (조사 중)':'사고원인 분석',briefReportText(cause,true)||(d.causeAnalysisStatus==='investigating'?'조사 중':''),false,cause);
       const plan=c.planDetail||(d.preventionPlan!=='후속 단계에서 안전관리자가 별도 수립'?d.preventionPlan:'');
       const review=join([c.reviewNote,join([c.reviewedBy,occurredParts({occurredAt:c.reviewedAt}).date])],'\n');
       if(separatePrevention){
@@ -223,7 +211,7 @@
     add('A','현장 최초 사고보고',presentation==='screen'?executiveSummaryHtml(i,{initialOnly:true,includeOriginal}):reportReadOnlyHtml(i));
     add('B','안전관리자 원인분석 및 검토',
       reportRow('원인분석 상태',d.causeAnalysisStatus==='analyzed'?'분석 완료':d.causeAnalysisStatus==='investigating'?'조사 중 · 미확정':'분석 대기')+
-      reportRow('환경적 요인',d.environmentCause)+reportRow('행동적 요인',d.behaviorCause)+reportRow('기타·종합 원인',d.causeAnalysisNote)+(window.ENLIncidentCause.legacy(i)?'<details class="report410-legacy-cause"'+(presentation==='screen'?'':' open')+'><summary>기존 계획의 원인 기록 (전환 전)</summary>'+reportRow('보존된 기존 내용',window.ENLIncidentCause.legacy(i))+'</details>':'')+
+      reportRow('사고원인 분석',window.ENLIncidentCause.current(i))+(window.ENLIncidentCause.legacy(i)?'<details class="report410-legacy-cause"'+(presentation==='screen'?'':' open')+'><summary>기존 계획의 원인 기록 (전환 전)</summary>'+reportRow('보존된 기존 내용',window.ENLIncidentCause.legacy(i))+'</details>':'')+
       reportRow('분석 담당 / 일시',[d.causeAnalyzedBy,d.causeAnalyzedAt&&fmt(d.causeAnalyzedAt)].filter(Boolean).join(' · '))+
       reportRow('검토의견',i.safetyNote)+reportRow('사고보고 승인',[i.approvedBy,i.approvedAt&&fmt(i.approvedAt)].filter(Boolean).join(' · ')));
     if(c.planDetail||c.planAt)add('C','안전관리자 재발방지계획',reportRow('재발방지계획',c.planDetail)+reportRow('조치 담당자 / 완료예정일',[c.ownerName,c.dueDate].filter(Boolean).join(' · '))+reportRow('계획 수립',[c.planBy,c.planAt&&fmt(c.planAt)].filter(Boolean).join(' · ')));

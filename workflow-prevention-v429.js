@@ -47,7 +47,7 @@
   }
   function incidentDraftSource(i){
     const d=i?.reportDetails||{};
-    return [i?.eventType,i?.summary,d.workAction,d.incidentHow,d.environmentCause,d.behaviorCause,d.causeAnalysisNote,i?.immediateAction,d.injuryDetail,d.diagnosis,d.damagedItem,d.damageDetail,d.specialNote].map(text).filter(Boolean).join(' ');
+    return [i?.eventType,i?.summary,d.workAction,d.incidentHow,window.ENLIncidentCause.current(i),i?.immediateAction,d.injuryDetail,d.diagnosis,d.damagedItem,d.damageDetail,d.specialNote].map(text).filter(Boolean).join(' ');
   }
   const finish='조치 완료 후 현장소장이 이행 여부를 확인하고 사진 등 증빙을 남겨 안전관리자에게 제출한다.';
   const hazardTemplates=[

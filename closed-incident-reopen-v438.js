@@ -45,7 +45,7 @@
  }
  window.enlSaveReportCorrection=saveReportCorrection;
  window.enlCorrectionError=failure;
- const labels=Object.fromEntries(fields.concat([['corrective.rootCause','기존 계획의 원인 기록 (전환 전)'],['pastReport.drafterName','담당 기안자'],['pastReport.safetyManagerName','담당 안전관리자'],['category','사고 구분'],['reportDetails.diagnosis','진단명'],['reportDetails.doctorOpinion','의사 소견'],['reportDetails.medicalCostDetail','진료비 상세'],['reportDetails.repairCostDetail','견적 상세'],['reportDetails.damageDetail','파손 내용'],['reportDetails.damagedItem','파손 물품'],['reportDetails.preventionPlan','예방대책'],['reportDetails.specialNote','특이사항'],['photos','사고 첨부자료'],['corrective.afterPhotos','조치 첨부자료'],['reportDetails.environmentCause','환경적 요인'],['reportDetails.behaviorCause','행동적 요인'],['reportDetails.causeAnalysisNote','기타·종합 원인'],['reportDetails.causeAnalysisStatus','원인분석 상태'],['reportDetails.causeAnalyzedBy','원인분석 담당자'],['reportDetails.causeAnalyzedById','원인분석 담당자 ID'],['reportDetails.causeAnalyzedAt','원인분석 수정시각']]));
+ const labels=Object.fromEntries(fields.concat([['corrective.rootCause','기존 계획의 원인 기록 (전환 전)'],['pastReport.drafterName','담당 기안자'],['pastReport.safetyManagerName','담당 안전관리자'],['category','사고 구분'],['reportDetails.diagnosis','진단명'],['reportDetails.doctorOpinion','의사 소견'],['reportDetails.medicalCostDetail','진료비 상세'],['reportDetails.repairCostDetail','견적 상세'],['reportDetails.damageDetail','파손 내용'],['reportDetails.damagedItem','파손 물품'],['reportDetails.preventionPlan','예방대책'],['reportDetails.specialNote','특이사항'],['photos','사고 첨부자료'],['corrective.afterPhotos','조치 첨부자료'],['reportDetails.environmentCause','환경적 요인'],['reportDetails.behaviorCause','행동적 요인'],['reportDetails.causeAnalysisNote','사고원인 분석'],['reportDetails.causeAnalysisStatus','원인분석 상태'],['reportDetails.causeAnalyzedBy','원인분석 담당자'],['reportDetails.causeAnalyzedById','원인분석 담당자 ID'],['reportDetails.causeAnalyzedAt','원인분석 수정시각']]));
  const koreaLocal=v=>{const d=new Date(v);return Number.isFinite(d.getTime())?new Date(d.getTime()+9*3600000).toISOString().slice(0,16):''};
  const display=(key,v)=>{if(v===null||v===undefined||v==='')return '미입력';if(key==='reportDetails.causeAnalysisStatus')return v==='investigating'?'조사 중 · 미확정':v==='analyzed'?'분석 완료':'분석 대기';if(key==='reportDetails.causeAnalyzedAt')return koreaLocal(v).replace('T',' ')+' (한국시간)';if(key==='category')return v==='person'?'대인사고':v==='property'?'대물사고':'사고';if(key==='occurredAt'&&/^\d{4}-\d{2}-\d{2}$/.test(v))return v+' (시간 미상)';if(key==='occurredAt')return koreaLocal(v).replace('T',' ')+' (한국시간)';if(key.endsWith('Cost'))return Number(v).toLocaleString('ko-KR')+'원';if(Array.isArray(v))return v.map(x=>typeof x==='string'?x:x.name||'첨부자료').join(' · ')||'첨부 없음';if(typeof v==='object')return '기록 내용 변경';return String(v)};
  const historyRows=d=>{if(d.field==='reportDetails')return [...new Set([...Object.keys(d.before||{}),...Object.keys(d.after||{})])].filter(k=>JSON.stringify(d.before?.[k])!==JSON.stringify(d.after?.[k])).map(k=>({field:'reportDetails.'+k,before:d.before?.[k],after:d.after?.[k]}));return [d]};
@@ -109,14 +109,12 @@
   if(!['approved','closed'].includes(String(i?.status||'')))return alert('승인·종결된 사고만 정정할 수 있습니다.');
   const d=i.reportDetails||{};
   const draft=window.enlUnreviewedCauseDraft?.(i);
-  const initial=draft||d,isPending=!!draft||d.causeAnalysisStatus==='investigating';
-  const textarea=(id,label,value,tip)=>'<label class="lbl"><span>'+label+'</span><textarea id="'+id+'" rows="3" maxlength="4000" style="width:100%;box-sizing:border-box" placeholder="'+tip+'">'+e(value||'')+'</textarea></label>';
+  const initial=window.ENLIncidentCause.current({reportDetails:draft||d}),isPending=!!draft||d.causeAnalysisStatus==='investigating';
+  const textarea=(id,label,value,tip)=>'<label class="lbl"><span>'+label+'</span><textarea id="'+id+'" rows="6" style="width:100%;box-sizing:border-box" placeholder="'+tip+'">'+e(value||'')+'</textarea></label>';
   openModal('<div class="modal-head"><div><h2>사고원인 분석 정정</h2><p>기존 승인·종결 정보는 유지되며, 원인분석의 변경 전후 내용과 사유를 서버 이력으로 보존합니다.</p></div><button class="x" data-close>×</button></div>'
     +(draft?'<p>사고경위서에서 작성한 원인분석 초안입니다. 내용을 검토한 뒤 변경 사유와 함께 저장하세요.</p>':'')
     +'<form id="cause438Form">'
-    +textarea('cause438Environment','환경적 요인',initial.environmentCause,'확인된 작업환경·시설물·장비 요인')
-    +textarea('cause438Behavior','행동적 요인',initial.behaviorCause,'확인된 작업방법 요인. 추측이나 책임 단정은 피하세요.')
-    +textarea('cause438Other','기타·종합 원인',initial.causeAnalysisNote,'기타 원인 또는 조사 근거')
+    +textarea('cause438Other','사고원인 분석',initial,'확인된 원인 및 조사 근거를 작성하세요. 추측이나 책임 단정은 피하세요.')
     +'<label class="lbl" style="display:flex;align-items:flex-start;gap:10px;padding:12px;background:#fff7e9;border:1px solid #e3c58a;border-radius:10px"><input id="cause438Pending" type="checkbox" style="min-width:20px;min-height:20px" '+(isPending?'checked':'')+'><span>조사 중 · 사고원인 미확정</span></label>'
     +'<label class="lbl"><span>변경 사유 *</span><textarea id="cause438Reason" required maxlength="2000" rows="3" placeholder="예: 현장 재조사 및 추가 증빙에 따른 원인분석 변경"></textarea></label>'
     +'<p id="cause438Feedback" role="alert" aria-live="polite" style="color:#ad3434;font-size:13px"></p>'
@@ -125,13 +123,10 @@
   form.onsubmit=async event=>{
     event.preventDefault();if(!form.reportValidity())return;
     const btn=form.querySelector('button[type=submit]'),hint=form.querySelector('#cause438Feedback');if(btn.disabled)return;
-    const causes={environmentCause:form.querySelector('#cause438Environment').value.trim(),
-      behaviorCause:form.querySelector('#cause438Behavior').value.trim(),
-      causeAnalysisNote:form.querySelector('#cause438Other').value.trim(),
-      causeAnalysisStatus:form.querySelector('#cause438Pending').checked?'investigating':'analyzed'};
-    if(causes.causeAnalysisStatus==='analyzed'&&!causes.environmentCause&&!causes.behaviorCause&&!causes.causeAnalysisNote){
-      hint.textContent='확인된 원인을 작성하거나, 조사 중·미확정을 선택해 주세요.';return;
-    }
+    const value=form.querySelector('#cause438Other').value.trim();
+    const state=form.querySelector('#cause438Pending').checked?'investigating':'analyzed';
+    if(state==='analyzed'&&!value){hint.textContent='확인된 원인을 작성하거나, 조사 중·미확정을 선택해 주세요.';return;}
+    let causes;try{causes=window.ENLIncidentCause.pack(d,value,state)}catch(error){hint.textContent=error.message;return;}
     const reason=form.querySelector('#cause438Reason').value.trim();
     if(reason.length<2){hint.textContent='변경 사유를 2자 이상 입력해 주세요.';return;}
     const update={};for(const [key,val] of Object.entries(causes))if(String(d[key]??'')!==val)update[key]=val;

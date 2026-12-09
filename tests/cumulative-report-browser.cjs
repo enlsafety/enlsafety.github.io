@@ -45,7 +45,7 @@ const profiles=[{name:'desktop',engine:chromium,width:1365},{name:'android',engi
   // Reject through the live approval entry point, then correct the same incident in the field form.
   await setRole('safety');await page.evaluate(()=>enlOpenIncidentReview(data.incidents[0].id,true,currentUser()));
   assert.ok(await page.locator('[data-incident-summary] .inc411-summary-table').count());
-  assert.ok(await page.locator('#wf440EnvironmentCause').evaluate(el=>!!el.closest('td')));
+  assert.ok(await page.locator('#wf440CauseAnalysisNote').evaluate(el=>!!el.closest('td')));
   await page.locator('#safetyNoteEdit').fill('QA 발생경위 보완');
   await page.locator('#rejectInc').click();await page.waitForFunction(()=>data.incidents[0].status==='rejected');assert.equal(await page.evaluate(()=>qaSavePromise),true);assert.equal((await get()).status,'rejected');
   await setRole('field');
@@ -57,14 +57,14 @@ const profiles=[{name:'desktop',engine:chromium,width:1365},{name:'android',engi
   assert.equal((await get()).id,id);assert.equal((await f.db.query('select count(*)::int n from enl_incident_shared')).rows[0].n,1);
   // Safety edits A+B in the same form before approval.
   await setRole('safety');await page.evaluate(()=>enlEditIncidentInReportForm(data.incidents[0],currentUser()));
-  await page.locator('#wf440EnvironmentCause').fill('QA 확인된 협소 동선');await page.locator('#wf440BehaviorCause').fill('QA 회전반경 확인 누락');await page.locator('#wf440CauseAnalysisNote').fill('QA 사진 대조');await page.locator('#wf440CausePending').uncheck();await page.locator('#safetyFactEditReason').fill('QA 원인 확인');
-  await page.locator('#unifiedReportForm button[type=submit]').click();await page.locator('#unifiedReportForm').waitFor({state:'detached'});assert.equal((await get()).reportDetails.environmentCause,'QA 확인된 협소 동선');
+  await page.locator('#wf440CauseAnalysisNote').fill('QA 확인된 협소 동선\nQA 회전반경 확인 누락\nQA 사진 대조');await page.locator('#wf440CausePending').uncheck();await page.locator('#safetyFactEditReason').fill('QA 원인 확인');
+  await page.locator('#unifiedReportForm button[type=submit]').click();await page.locator('#unifiedReportForm').waitFor({state:'detached'});assert.equal((await get()).reportDetails.causeAnalysisNote,'QA 확인된 협소 동선\nQA 회전반경 확인 누락\nQA 사진 대조');
   await page.evaluate(()=>enlOpenIncidentReview(data.incidents[0].id,true,currentUser()));await page.locator('[data-wf440-final]').click();await page.locator('[data-wf440-final]').waitFor({state:'detached'});const approved=await get();assert.equal(approved.status,'approved');
   // Approved correction must use the very same form, audit server snapshot, preserve B.
   await page.evaluate(()=>openEditIncidentModal(data.incidents[0],currentUser()));
-  await page.locator('#unifiedReportForm').waitFor();assert.equal(await page.locator('#wf440EnvironmentCause').inputValue(),'QA 확인된 협소 동선');
+  await page.locator('#unifiedReportForm').waitFor();assert.equal(await page.locator('#wf440CauseAnalysisNote').inputValue(),'QA 확인된 협소 동선\nQA 회전반경 확인 누락\nQA 사진 대조');
   await page.locator('#occurredDate410').fill('2026-10-12');await page.locator('#safetyFactEditReason').fill('QA 원자료 날짜 정정');
-  await page.locator('#unifiedReportForm button[type=submit]').click();await page.locator('#unifiedReportForm').waitFor({state:'detached'});let saved=await get();assert.equal(saved.approvedAt,approved.approvedAt);assert.equal(saved.approvedBy,approved.approvedBy);assert.equal(saved.reportDetails.causeAnalysisNote,'QA 사진 대조');assert.equal(saved.officialRecord.revisionNumber,1);
+  await page.locator('#unifiedReportForm button[type=submit]').click();await page.locator('#unifiedReportForm').waitFor({state:'detached'});let saved=await get();assert.equal(saved.approvedAt,approved.approvedAt);assert.equal(saved.approvedBy,approved.approvedBy);assert.equal(saved.reportDetails.causeAnalysisNote,'QA 확인된 협소 동선\nQA 회전반경 확인 누락\nQA 사진 대조');assert.equal(saved.officialRecord.revisionNumber,1);
   // C opens at current work, with A+B above and preserved attachment binding.
   await openAction();await assertStage('C');assert.ok(await page.locator('#prev429PlanDetail').evaluate(el=>!!el.closest('td')));assert.ok((await page.locator('[data-report-stage="B"]').innerText()).includes('QA 확인된 협소 동선'));
   assert.equal(await page.locator('#prev429RootCause').count(),0);await page.locator('#prev429PlanDetail').fill('QA 안내표지 설치');await page.locator('#prev429Owner').fill('QA 현장');await page.locator('#prev429Due').fill('2026-10-20');
@@ -83,7 +83,7 @@ const profiles=[{name:'desktop',engine:chromium,width:1365},{name:'android',engi
   await setRole('safety');await openAction();await assertStage('D');await page.locator('#prev429Review').fill('QA 이행내용 및 증빙 확인');await page.screenshot({path:'qa-output/cumulative-'+p.name+'.png'});
   const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2);assert.equal(overflow,false,'no horizontal overflow');await page.locator('#prev429Approve').click();await page.locator('#prev429ReviewForm').waitFor({state:'detached'});
   saved=await get();assert.equal(saved.executiveApproval.state,'pending');assert.equal((await f.call('executive',{action:'executive_decide',incidentId:saved.id,expectedVersion:saved._syncVersion,decision:'approve'})).status,200);
-  saved=await get();assert.equal(saved.status,'closed');assert.equal(saved.id,id);assert.equal(saved.reportDetails.environmentCause,'QA 확인된 협소 동선');assert.equal(saved.approvedAt,approved.approvedAt);assert.equal(saved.corrective.planDetail,'QA 안내표지 설치');assert.equal(saved.corrective.reviewedBy,'QA 안전');
+  saved=await get();assert.equal(saved.status,'closed');assert.equal(saved.id,id);assert.equal(saved.reportDetails.causeAnalysisNote,'QA 확인된 협소 동선\nQA 회전반경 확인 누락\nQA 사진 대조');assert.equal(saved.approvedAt,approved.approvedAt);assert.equal(saved.corrective.planDetail,'QA 안내표지 설치');assert.equal(saved.corrective.reviewedBy,'QA 안전');
   await page.evaluate(async()=>{data.incidents=(await qaApi('safety',{action:'pull'})).incidents;enlOpenIncidentReview(data.incidents[0].id,true,currentUser());});assert.equal(await page.locator('[data-report-stage]').count(),0);assert.ok((await page.locator('[data-incident-summary]').innerText()).includes('QA 안내표지 설치 완료'));
   // The new person form uses the same table without changing required fields or payloads.
   await setRole('field');await page.evaluate(()=>{closeModal();enlOpenIncidentReport('person',currentUser())});

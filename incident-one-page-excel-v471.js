@@ -56,8 +56,7 @@
         '휴업기간 또는 사망 여부: ' + lookup(i.leaveEstimate||d.leaveEstimate, {fatal:'사망',unknown:'아직 확인 중',none:'휴업 없음', under3:'3일 미만', '3plus':'3일 이상', longterm:'장기치료 예상'})])
         : join([d.damagedItem && '파손 대상: ' + d.damagedItem, text(d.damageDetail)]),
       immediate: text(i.immediateAction, '조치 내용 미기재'),
-      cause: join([causeState, d.environmentCause && '작업환경: ' + d.environmentCause, d.behaviorCause && '작업방법: ' + d.behaviorCause,
-        d.causeAnalysisNote, window.ENLIncidentCause.legacy(i) && '기존 계획의 원인 기록 (전환 전): ' + window.ENLIncidentCause.legacy(i)]),
+      cause: join([causeState, window.ENLIncidentCause.current(i), window.ENLIncidentCause.legacy(i) && '기존 계획의 원인 기록 (전환 전): ' + window.ENLIncidentCause.legacy(i)]),
       plan: text(c.planDetail || d.preventionPlan || h.additionalActionNote || h.existingActionNote, '예방계획 미기재'),
       action: join([actionStatus(c), c.actionDetail || (h.workflowExempt ? h.existingActionNote : ''),
         (c.actionCompletedDate || c.completedDate) && '완료일: ' + dateText(c.actionCompletedDate || c.completedDate), c.additionalNotes]),

@@ -13,7 +13,7 @@ const eligible=i=>isHistorical(i)&&['approved','closed'].includes(String(i.statu
 const isSafety=u=>String(u?.role||'')==='safety';
 const user=()=>typeof currentUser==='function'?currentUser():null;
 const actor=u=>({id:String(u.id||u.personnelId||''),role:'safety',name:u.name||'',position:u.position||'',siteId:u.siteId||''});
-const val=(i,k)=>k.split('.').reduce((v,part)=>v?.[part],i);
+const val=(i,k)=>k==='reportDetails.causeAnalysisNote'?window.ENLIncidentCause.current(i):k.split('.').reduce((v,part)=>v?.[part],i);
 const localDate=v=>{if(!v)return '';const x=new Date(v);return Number.isNaN(x.valueOf())?'':new Date(x.valueOf()+9*3600000).toISOString().slice(0,16)};
 const unknownTime=i=>i?.occurrenceTimeKnown===false||i?.historicalImport?.occurrenceTimeKnown===false||i?.historicalTransfer?.occurredTimeKnown===false;
 const todaySeoul=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,10);
@@ -30,7 +30,7 @@ function correctedOccurrence(i,value){
 const isMoney=k=>/Cost$/.test(k);
 const labels={occurredAt:'사고 발생일시 (한국시간)',summary:'사고 요약',eventType:'사고 유형',injuredName:'피해 직원',immediateAction:'사고 당시 즉시조치',
   'reportDetails.place':'사고 장소','reportDetails.workAction':'사고 당시 작업',
-  'reportDetails.incidentHow':'사고 경위','reportDetails.environmentCause':'환경적 요인',
+  'reportDetails.incidentHow':'사고 경위','reportDetails.causeAnalysisNote':'사고원인 분석',
   'reportDetails.job':'직종·업무','reportDetails.injuredName':'피해 직원명',
   'reportDetails.injuryDetail':'부상 내용','reportDetails.diagnosis':'진단명',
   'reportDetails.medicalCost':'치료비 (원)','reportDetails.workerName':'당시 작업자',
@@ -41,11 +41,11 @@ const labels={occurredAt:'사고 발생일시 (한국시간)',summary:'사고 �
   'historicalImport.erpApprovalDate':'기존 ERP 결재일',
   'historicalImport.existingActionNote':'기존 조치자료 설명',
   'historicalImport.additionalActionNote':'추가조치 관련 메모'};
-const common=['occurredAt','summary','eventType','immediateAction','reportDetails.place','reportDetails.workAction','reportDetails.incidentHow','reportDetails.environmentCause','reportDetails.job'];
+const common=['occurredAt','summary','eventType','immediateAction','reportDetails.place','reportDetails.workAction','reportDetails.incidentHow','reportDetails.causeAnalysisNote','reportDetails.job'];
 const damagePerson=['injuredName','reportDetails.injuredName','reportDetails.injuryDetail','reportDetails.diagnosis','reportDetails.medicalCost'];
 const damageProperty=['reportDetails.workerName','reportDetails.damagedItem','reportDetails.damageDetail','reportDetails.repairCost'];
 const meta=['historicalImport.originalReporterName','historicalImport.erpApprovalRef','historicalImport.erpApprovalDate','historicalImport.existingActionNote','historicalImport.additionalActionNote'];
-const reportField=k=>k.includes('incidentHow')||k.includes('injuryDetail')||k.includes('damageDetail')||k.includes('environmentCause')||k.includes('workAction')||k.includes('immediateAction')||k.endsWith('Note')||k==='summary';
+const reportField=k=>k.includes('incidentHow')||k.includes('injuryDetail')||k.includes('damageDetail')||k.includes('causeAnalysisNote')||k.includes('workAction')||k.includes('immediateAction')||k.endsWith('Note')||k==='summary';
 function css(){
  if(document.getElementById('historicalCorrectionCss'))return;
  const style=document.createElement('style');style.id='historicalCorrectionCss';
@@ -83,7 +83,7 @@ function inputs(i,keys=[...common,...(i.category==='person'?damagePerson:damageP
       :'<input '+attr+' type="datetime-local" required min="1900-01-01T00:00" max="'+e(localDate(new Date()))+'" value="'+e(localDate(initial))+'"><small>한국시간 기준 발생 날짜·시간</small>')
    :isMoney(k)?'<input '+attr+' type="number" min="0" max="999999999999" step="1" value="'+e(initial)+'">'
    :k.endsWith('erpApprovalDate')?'<input '+attr+' type="date" value="'+e(initial)+'">'
-   :reportField(k)?'<textarea '+attr+' rows="3" maxlength="4000">'+e(initial)+'</textarea>'
+   :reportField(k)?'<textarea '+attr+' rows="3"'+(k==='reportDetails.causeAnalysisNote'?'':' maxlength="4000"')+'>'+e(initial)+'</textarea>'
    :'<input '+attr+' type="text" maxlength="4000" value="'+e(initial)+'">';
   return '<label class="lbl '+(reportField(k)?'wide':'')+'"><span>'+e(label)+'</span>'+control+'</label>';
  }).join('');
@@ -99,6 +99,7 @@ function collect(i,form){
     value=value===''?null:Number(value);
   }
   if(String(original??'')===String(value??''))return;
+  if(k==='reportDetails.causeAnalysisNote'){Object.assign(changes.reportDetails||(changes.reportDetails={}),window.ENLIncidentCause.pack(i.reportDetails,value));return;}
   const dot=k.indexOf('.');
   if(dot<0)changes[k]=value;
   else{
