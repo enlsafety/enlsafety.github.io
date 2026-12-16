@@ -55,22 +55,23 @@
       const locked=!!doc&&['submit','approve'].includes(doc.event);
       const editable=writer&&!historic&&!locked&&(safety||site.active!==false);
       const id=doc?.document_id||crypto.randomUUID();
-      root.replaceChildren();
+      const layout=el('div',null,'org-chart-view'),header=el('div',null,'org-chart-header'),detail=el('div',null,'org-chart-detail');
+      root.replaceChildren(layout);
       const selectors=el('div',null,'appt-selectors');
       const choose=el('select');choose.setAttribute('aria-label','저장된 관리감독자 임명장 선택');
       choose.add(new Option(fresh?'새 임명장 작성 중':'임명장을 선택하세요',''));
       for(const r of model.records)choose.add(new Option(r.appointment.name+' / '+r.appointment.position+' / '+r.appointment.date+' / '+eventNames[r.event],r.document_id,false,r.document_id===doc?.document_id));
       choose.onchange=()=>{const selected=choose.value;choose.value=doc?.document_id||'';if(selected&&canChange())load(selected);};
       const add=button('새 관리감독자 임명장',()=>{if(!canChange())return;setDirty(false);render(true);});add.disabled=!writer||user.role==='field'&&site.active===false;
-      selectors.append(choose,add);root.append(selectors);
+      selectors.append(choose,add);header.append(selectors);
       if(history.length){
         const label=el('label','저장 이력','org-versions'),pick=el('select');
         for(const r of history)pick.add(new Option(when(r.saved_at)+' / '+r.actor_name+' / '+eventNames[r.event]+' (v'+r.revision+')',r.revision,false,r.revision===doc.revision));
         pick.onchange=()=>{const revision=Number(pick.value);pick.value=doc.revision;if(canChange())load(id,revision);};
-        label.append(pick);root.append(label);
+        label.append(pick);header.append(label);
       }
-      const workflow=el('section',null,'org-flow'),steps=el('div',null,'org-flow-steps'),guidance=el('p',null,'org-flow-guidance');
-      workflow.setAttribute('aria-label','관리감독자 임명장 진행 순서');guidance.setAttribute('role','status');workflow.append(steps,guidance);root.append(workflow);
+      const workflow=el('section',null,'org-flow org-workflow'),steps=el('div',null,'org-flow-steps'),guidance=el('p',null,'org-flow-guidance');
+      workflow.setAttribute('aria-label','관리감독자 임명장 진행 순서');guidance.setAttribute('role','status');workflow.append(el('h3','임명장 진행 순서 (총 4단계)'),steps,guidance);layout.append(header,workflow,detail);
       const note=el('p','','org-status');note.setAttribute('role','status');
       const form=el('form',null,'appt-fields'),preview=el('div',null,'org-preview');
       let currentPaper,loaded=false,photoLoaded=false,review;
@@ -83,9 +84,18 @@
       }
       form.onsubmit=e=>{e.preventDefault();if(!save.disabled)write('save');};
       const controls=[];
-      function step(title,label,role,run){const card=el('div',null,'org-flow-step'),b=button(label,run,'org-primary');card.append(el('strong',title,'org-flow-heading'),b,el('span',role,'org-flow-role'));steps.append(card);controls.push({card,b});return b;}
+      const printKey=JSON.stringify(['enl-appointment-print',user.id||user.personnelId,user.role,site.site_id,id,doc?.revision]);
+      let printRequested=false;
+      try{printRequested=sessionStorage.getItem(printKey)==='requested';}catch{}
+      function step(title,label,role,run){const card=el('div',null,'org-flow-step'),b=button(label,run,'org-primary');card.append(el('strong',title,'org-flow-heading'),b,el('span',role,'org-flow-role'));const state=el('span',null,'org-document-stage');card.prepend(state);steps.append(card);controls.push({card,b,state});return b;}
       const save=step('1. 저장','임명장 저장','현장 / 안전관리자',()=>write('save'));
-      const print=step('2. 출력','출력하기','전체 사용자',()=>{if(!print.disabled)printPaper(currentPaper,site.site_name+'_'+data.name+'_관리감독자_임명장');});
+      const print=step('2. 출력','출력하기','전체 사용자',()=>{
+        if(print.disabled)return;
+        printPaper(currentPaper,site.site_name+'_'+data.name+'_관리감독자_임명장');
+        printRequested=true;
+        try{sessionStorage.setItem(printKey,'requested');}catch{}
+        update();
+      });
       print.parentElement.append(el('small','인쇄창에서 실제 프린터를 선택해 종이로 출력하세요.','org-flow-role'));
       const file=el('input');file.type='file';file.accept='image/*';file.hidden=true;
       const submit=step('3. 서류 제출','출력물 사진 제출','현장 담당자',()=>file.click());
@@ -103,10 +113,10 @@
         const section=el('section',null,'org-evidence');
         const thumbnail=evidence.preview(doc.photo,'제출된 관리감독자 임명장 출력물 사진',()=>{photoLoaded=true;update();});
         const label=el('label');review=el('input');review.type='checkbox';review.checked=doc.event==='approve';review.onchange=update;
-        label.append(review,' 임명장 내용과 제출된 출력물 사진을 대조했습니다.');section.append(el('h3','제출된 출력물 사진'),thumbnail,label);root.append(section);
+        label.append(review,' 임명장 내용과 제출된 출력물 사진을 대조했습니다.');section.append(el('h3','제출된 출력물 사진'),thumbnail,label);detail.append(section);
       }
       const zoom=button('양식 확대',()=>{preview.classList.toggle('org-zoomed');zoom.textContent=preview.classList.contains('org-zoomed')?'양식 맞춤':'양식 확대';},'org-zoom');
-      root.append(reopen,note,form,zoom,preview);redraw();update();
+      detail.append(reopen,note,form,zoom,preview);redraw();update();
       function update(){
         if(!active())return;
         save.disabled=busy||!editable||!!doc&&!dirty;
@@ -119,7 +129,16 @@
         if(review)review.disabled=busy||historic||!safety||doc?.event!=='submit';
         choose.disabled=busy;add.disabled=busy||!writer||user.role==='field'&&site.active===false;
         form.inert=busy;inputs.forEach(i=>i.readOnly=!editable);
-        controls.forEach(({card,b})=>card.dataset.actionState=b.disabled?'not-needed':b===print?'general':'required');
+        const completed=doc?.event==='approve'?4:doc?.event==='submit'?3:!doc?0:printRequested?2:1;
+        controls.forEach(({card,b,state},i)=>{
+          const stage=dirty&&i===0?'current':i<completed?'complete':!historic&&!dirty&&i===completed?'current':'upcoming';
+          card.dataset.stage=stage;
+          state.textContent=stage==='complete'?(i===1&&completed===2?'✓ 출력 요청':'✓ 완료'):stage==='current'?'현재 단계':'예정';
+          card.dataset.actionState=b.disabled?'not-needed':b===print?'general':'required';
+          if(stage==='current')card.setAttribute('aria-current','step');else card.removeAttribute('aria-current');
+          // Keep available actions, including reprinting and submitting an existing paper copy.
+          (b.closest('.enl-document-drop')||b).hidden=b.disabled&&stage!=='current';
+        });
         guidance.textContent=historic?'이전 저장본입니다.':dirty?'변경사항을 먼저 저장하세요.':!doc?'소속, 직책, 성명, 임명일을 입력한 뒤 저장하세요.':doc.event==='approve'?'임명장 확인완료':doc.event==='submit'?'안전관리자가 제출된 출력물 사진 내용을 확인합니다.':'임명장 출력물 사진을 제출하세요.';
       }
       async function write(op,photo){

@@ -162,6 +162,9 @@
     function failure(err,retry,target=panel){
       target.replaceChildren(status('자료를 불러오지 못했습니다. 연결 상태를 확인해 주세요.'),button('다시 불러오기',retry));
     }
+    function documentBack(site){
+      return button('← 서류 목록으로',()=>selectFolder(site.site_id,true),'org-back');
+    }
     function paintSites(){
       if(!main)return;
       const heading=el('div',null,'org-page-title');
@@ -213,7 +216,7 @@
       ++sequence;dirty=false;closeManager();
       shownSite=site.site_id;shownDoc=key;shownRevision=undefined;
       paintRail();if(innerWidth<=750)rail.open=false;
-      const back=button('← '+(site.folder_name||site.site_name)+' 서류 목록',()=>selectFolder(site.site_id,true),'org-back');
+      const back=documentBack(site);
       if(key==='appointment'){
         const content=el('div',null,'appt-content'),token=sequence;
         main.replaceChildren(back,el('h2',site.site_name+' / '+documents[key]),el('p',documentSchedules[key],'org-document-schedule'),content);
@@ -346,14 +349,17 @@
     async function folder(siteId,version){
       if(!canLeave())return;
       dirty=false;closeManager();shownSite=siteId;shownDoc='chart';shownRevision=undefined;paintRail();if(innerWidth<=750)rail.open=false;const token=++sequence;
-      main.replaceChildren(status('조직도를 불러오는 중입니다.'));
+      const site=folders.find(s=>s.site_id===siteId);
+      const loading=el('div',null,'org-chart-loading');
+      if(site)main.replaceChildren(documentBack(site),loading);else main.replaceChildren(loading);
+      loading.append(status('조직도를 불러오는 중입니다.'));
       try{
         const result=await api({action:'platform_org_open',siteId,revision:version,includeTemplate:!template});
         if(sameUser()&&token===sequence){
           if(result.template)template=result.template;
           renderFolder(result);
         }
-      }catch(err){if(sameUser()&&token===sequence)failure(err,()=>folder(siteId,version),main)}
+      }catch(err){if(sameUser()&&token===sequence)failure(err,()=>folder(siteId,version),loading)}
     }
     function renderFolder({site,history,document:doc,period,state,confirmedPeriods=[]}){
       shownPeriod=period;shownSite=site.site_id;
@@ -399,10 +405,10 @@
       title.append(el('h2',site.site_name+' 안전보건조직도'),el('span',periodName(period)+'　'+(site.active===false?'종료 사업장':stages[state]||'미작성'),'org-state '+workState(site,state)));
 
       head.append(title,extra);
-      const back=button('← '+(site.folder_name||site.site_name)+' 서류 목록',()=>selectFolder(site.site_id,true),'org-back');
+      const back=documentBack(site);
       const view=el('div',null,'org-chart-view'),header=el('div',null,'org-chart-header'),details=el('div',null,'org-chart-detail');
-      header.append(back,head);
-      view.append(header,tools,details);main.replaceChildren(view);
+      header.append(head);
+      view.append(header,tools,details);main.replaceChildren(back,view);
       if(history.length){
         const label=el('label','저장 이력　','org-versions'),pick=el('select');label.append(pick);
         for(const v of history){

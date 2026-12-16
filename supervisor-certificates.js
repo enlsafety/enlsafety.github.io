@@ -45,9 +45,15 @@
       const add=button('교육수료증 등록',()=>{if(canChange()){setDirty(false);showEditor(a);}},'org-primary');
       add.disabled=!editable()||data.date>today;
       const submitted=all.filter(r=>M.matches(r,data)),approval=M.submissionState(data,all);
-      const flow=el('div',null,'org-flow-steps cert-flow');flow.setAttribute('aria-label','교육수료증 제출 및 확인');
+      const layout=el('div',null,'org-chart-view'),header=el('div',null,'org-chart-header'),detail=el('div',null,'org-chart-detail');
+      const workflow=el('section',null,'org-workflow'),flow=el('div',null,'org-flow-steps cert-flow');flow.setAttribute('aria-label','교육수료증 제출 및 확인');
       function step(number,title,control,role,required){
         const card=el('div',null,'org-flow-step');card.dataset.kind=number;
+        const complete=number===1?submitted.length>0:approval==='approved',current=!complete&&(number===1||submitted.length>0);
+        card.dataset.stage=complete?'complete':current?'current':'upcoming';
+        card.append(el('span',complete?'✓ 완료':current?'현재 단계':'예정','org-document-stage'));
+        if(current)card.setAttribute('aria-current','step');
+        control.hidden=control.disabled&&!current;
         card.dataset.actionState=required?'required':control.disabled?'not-needed':'general';
         card.append(el('strong',number+'. '+title,'org-flow-heading'),control,el('small',role,'org-flow-role'));flow.append(card);
       }
@@ -57,7 +63,8 @@
       evidence.mark(confirm,approval==='approved','확인완료');
       step(1,'서류 제출',add,'현장 담당자',editable()&&!submitted.length);
       step(2,'확인',confirm,'안전관리자',user.role==='safety'&&!!pending);
-      root.append(flow);
+      header.append(toolbar);workflow.append(el('h3','교육수료증 진행 순서 (총 2단계)'),flow);
+      layout.append(header,workflow,detail);root.replaceChildren(layout);
       const overview=el('section',null,'cert-overview');
       const currentRecords=M.summary(data,all,current,today).certificates,totals=M.totals(currentRecords);
       const total=el('div',null,'cert-totals');
@@ -65,23 +72,23 @@
       overview.append(total,el('p','교육기간 '+current.start+' ~ '+current.end+' / '+currentRecords.length+'건','cert-period'));
       if(totals.unknown)overview.append(el('p','시간 미입력 '+totals.unknown+'건은 합계에서 제외됩니다.','org-status'));
       if(submitted.length&&!currentRecords.length)overview.append(el('p','현재 교육기간의 수료증은 미등록입니다. 서류 승인과 교육기한은 별도로 확인하세요.','cert-cycle-note'));
-      root.append(overview);
+      detail.append(overview);
       const guide=el('details',null,'cert-help');guide.append(el('summary','등록 안내'));
       guide.append(el('p','같은 교육의 수료증은 사진 여러 장을 함께 올리세요. 날짜나 교육방식이 다르면 각각 등록하세요.','cert-guidance'));
-      guide.append(el('p','사진 장수와 관계없이 교육시간은 한 번만 합산합니다. 현재 임명된 모든 관리감독자의 제출 수료증을 승인하면 왼쪽 메뉴가 녹색 체크로 바뀝니다. 교육기한은 별도로 확인합니다.','cert-footnote'));
+      guide.append(el('p','사진 장수와 관계없이 교육시간은 한 번만 합산합니다. 현재 임명된 모든 관리감독자의 제출 수료증을 승인하면 서류 목록의 교육수료증에 녹색 체크가 표시됩니다. 교육기한은 별도로 확인합니다.','cert-footnote'));
       guide.append(el('p','등록 상태는 교육시간 충족 여부의 최종 판정이 아닙니다. 교육시간과 감면 적용 여부는 수료증 내용으로 확인해 주세요.','cert-footnote'));
-      const source=el('a','교육주기 안내 (고용노동부)');source.href='https://1350.moel.go.kr/rtmview.do?id=1000261996';source.target='_blank';source.rel='noopener noreferrer';guide.append(source);root.append(guide);
+      const source=el('a','교육주기 안내 (고용노동부)');source.href='https://1350.moel.go.kr/rtmview.do?id=1000261996';source.target='_blank';source.rel='noopener noreferrer';guide.append(source);detail.append(guide);
       const list=el('section',null,'cert-records');list.append(el('h3','등록된 교육수료증'));
       const records=all.filter(r=>M.matches(r,data)).sort((a,b)=>b.completed_on.localeCompare(a.completed_on));
       if(!records.length)list.append(el('p','등록된 수료증이 없습니다.','org-status'));
       for(const record of records)list.append(recordRow(record));
-      root.append(list);
+      detail.append(list);
       const others=all.filter(r=>!M.matches(r,data));
       if(others.length){
         const old=el('details',null,'cert-previous');old.append(el('summary','임명장 변경 전 수료증 '+others.length+'건 (현재 기간에 자동 반영하지 않음)'));
-        for(const record of others)old.append(recordRow(record));root.append(old);
+        for(const record of others)old.append(recordRow(record));detail.append(old);
       }
-      editor=el('section',null,'cert-editor');editor.hidden=true;root.append(editor);
+      editor=el('section',null,'cert-editor');editor.hidden=true;detail.append(editor);
       function recordRow(record){
         const row=el('div',null,'cert-record');row.append(el('strong',(M.methods[record.training_method]||'교육방식 미입력')+' / '+(record.training_hours==null?'시간 미입력':record.training_hours+'시간')+' / 수료일 '+record.completed_on),el('span',record.appointment.name+' / '+record.actor_name+(record.event==='approve'?' 승인 / ':' 등록 / ')+when(record.saved_at)));
         const state=record.event==='approve'?'approved':'pending',done=evidence.complete(user.role,state);
