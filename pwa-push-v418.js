@@ -40,18 +40,18 @@
   function rememberIntro(){introSeen=true;for(const storage of ['localStorage','sessionStorage'])try{window[storage].setItem(INTRO,'1')}catch(e){}}
   function helpHtml(){
     const ios=isIOS(),android=isAndroid();
-    return `<p class="enl-help-lead">설치는 선택 사항입니다. 필요한 설정은 상단에서 언제든 다시 확인할 수 있습니다.</p>
+    return `<p class="enl-help-lead">기기에 맞는 설치 방법을 선택하세요. 이미 설치했다면 아래의 ‘알림 켜기’로 이동하세요.</p>
       <section class="enl-help-section"><h3>1. 앱 설치하기</h3>
-      <details ${ios?'open':''}><summary>iPhone / iPad</summary><ol><li>Safari에서 사고보고앱을 엽니다.</li><li>공유 메뉴에서 <b>홈 화면에 추가</b>를 선택합니다. 공유가 보이지 않으면 더 보기 메뉴를 확인합니다.</li><li><b>웹 앱으로 열기</b>가 표시되면 켠 뒤 추가합니다.</li><li>홈 화면에 생긴 사고보고앱 아이콘으로 다시 실행합니다.</li></ol></details>
-      <details ${android?'open':''}><summary>Android</summary><ol><li>Chrome에서 사고보고앱을 엽니다.</li><li>브라우저 메뉴의 <b>설치 및 바로가기 만들기 → 설치</b>를 선택합니다. 버전에 따라 <b>앱 설치</b> 또는 <b>홈 화면에 추가</b>로 표시됩니다.</li><li>설치된 앱 아이콘으로 실행합니다.</li></ol></details>
-      <details ${!ios&&!android?'open':''}><summary>PC</summary><ol><li>Chrome 또는 Edge에서 사고보고앱을 엽니다.</li><li>브라우저 오른쪽 위의 <b>점 3개 메뉴</b>를 누릅니다.</li><li>메뉴 하단의 <b>캐스팅, 저장, 공유</b>를 선택합니다.</li><li><b>페이지를 앱으로 설치</b>를 누른 뒤 설치창에서 <b>설치</b>를 선택합니다.</li><li>설치된 앱 아이콘으로 실행합니다.</li></ol></details>
+      <details ${ios?'open':''}><summary>iPhone / iPad</summary><ol><li>Safari에서 이앤엘 통합시스템을 엽니다.</li><li>공유 메뉴에서 <b>홈 화면에 추가</b>를 선택합니다. 공유가 보이지 않으면 더 보기 메뉴를 확인합니다.</li><li><b>웹 앱으로 열기</b>가 표시되면 켠 뒤 추가합니다.</li><li>홈 화면의 이앤엘 아이콘을 눌러 다시 실행합니다.</li></ol></details>
+      <details ${android?'open':''}><summary>Android</summary><ol><li>Chrome에서 이앤엘 통합시스템을 엽니다.</li><li>브라우저 메뉴의 <b>설치 및 바로가기 만들기 → 설치</b>를 선택합니다. 버전에 따라 <b>앱 설치</b> 또는 <b>홈 화면에 추가</b>로 표시됩니다.</li><li>설치된 앱 아이콘으로 실행합니다.</li></ol></details>
+      <details ${!ios&&!android?'open':''}><summary>PC</summary><ol><li>Chrome 또는 Edge에서 이앤엘 통합시스템을 엽니다.</li><li>브라우저 오른쪽 위의 <b>점 3개 메뉴</b>를 누릅니다.</li><li>메뉴 하단의 <b>캐스팅, 저장, 공유</b>를 선택합니다.</li><li><b>페이지를 앱으로 설치</b>를 누른 뒤 설치창에서 <b>설치</b>를 선택합니다.</li><li>설치된 앱 아이콘으로 실행합니다.</li></ol></details>
       <p class="enl-help-note">카카오톡 안에서 열었다면 Safari 또는 Chrome으로 주소를 열어 주세요. 메뉴 이름은 기기와 브라우저 버전에 따라 다를 수 있습니다.</p></section>
-      <section class="enl-help-section"><h3>2. 알림 켜기</h3><ol><li>앱에 로그인하고 상단의 <b>알림 설정</b>을 누릅니다. iPhone은 홈 화면에 추가한 앱에서 진행합니다.</li><li><b>알림 켜기</b>를 누른 뒤 기기의 권한 요청에서 <b>허용</b>을 선택합니다.</li><li>상단에 <b>알림 켜짐</b>이 표시되는지 확인합니다.</li></ol><p class="enl-help-note">차단된 경우 기기 또는 브라우저 설정에서 사고보고앱의 알림을 허용한 뒤 다시 설정해 주세요. 알림이 오지 않으면 집중 모드와 방해 금지도 확인해 주세요.</p></section>`;
+      <section class="enl-help-section"><h3>2. 알림 켜기</h3><ol><li>앱에 로그인합니다. iPhone과 iPad에서는 홈 화면에 추가한 앱을 열어 주세요.</li><li>아래 <b>알림 설정 열기</b>를 누르거나 상단의 <b>종 모양 → 이 기기 알림 설정</b>을 선택합니다.</li><li><b>알림 켜기</b> 또는 <b>설치 및 알림 켜기</b>를 누르고 알림 권한을 요청하면 <b>허용</b>을 선택합니다.</li><li>설정 화면에서 <b>푸시 연결</b>이 <b>연결됨</b>으로 표시되는지 확인합니다.</li></ol><p class="enl-help-note">차단된 경우 기기 또는 브라우저 설정에서 이앤엘 통합시스템의 알림을 허용한 뒤 다시 설정해 주세요. 알림이 오지 않으면 집중 모드와 방해 금지도 확인해 주세요.</p></section>`;
   }
   function openHelp(){
     if(document.getElementById('enlSetupHelp'))return;
     rememberIntro();ensureCss();const focus=document.activeElement,wrap=document.createElement('div');wrap.id='enlSetupHelp';wrap.className='enl418-overlay';
-    wrap.innerHTML=`<section class="enl418-modal enl-help-modal" role="dialog" aria-modal="true" aria-labelledby="enlHelpTitle"><div class="enl418-head"><div><h2 id="enlHelpTitle">앱 설치 / 알림 안내</h2><p>처음 한 번 확인하면 다음부터는 바로 시작합니다.</p></div><button type="button" class="enl418-close" data-help-close aria-label="닫기">×</button></div><div class="enl418-body">${helpHtml()}<div class="enl-help-actions"><button type="button" data-help-settings>알림 설정 열기</button><button type="button" data-help-close>확인</button></div></div></section>`;
+    wrap.innerHTML=`<section class="enl418-modal enl-help-modal" role="dialog" aria-modal="true" aria-labelledby="enlHelpTitle"><div class="enl418-head"><div><h2 id="enlHelpTitle">앱 설치 / 알림 안내</h2><p>상단 종 모양을 누르면 알림센터에서 이 안내를 다시 볼 수 있습니다.</p></div><button type="button" class="enl418-close" data-help-close aria-label="닫기">×</button></div><div class="enl418-body">${helpHtml()}<div class="enl-help-actions"><button type="button" data-help-settings>알림 설정 열기</button><button type="button" data-help-close>확인</button></div></div></section>`;
     const close=()=>{wrap.remove();document.removeEventListener('keydown',key);if(focus?.isConnected)focus.focus()};
     const key=e=>{if(e.key==='Escape'){e.preventDefault();close()}else if(e.key==='Tab'){const controls=[...wrap.querySelectorAll('button,summary')].filter(el=>el.getClientRects().length);const first=controls[0],last=controls.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}}};
     wrap.querySelectorAll('[data-help-close]').forEach(b=>b.onclick=close);wrap.querySelector('[data-help-settings]').onclick=()=>{close();openModal()};wrap.addEventListener('click',e=>{if(e.target===wrap)close()});document.body.appendChild(wrap);document.addEventListener('keydown',key);wrap.querySelector('[data-help-close]').focus();
@@ -139,7 +139,7 @@
     const install=document.getElementById('enl418InstallState'),perm=document.getElementById('enl418PermissionState'),sub=document.getElementById('enl418SubState');if(install)install.textContent=await installationLabel();if(perm)perm.textContent=permissionLabel();if(sub)sub.textContent=await subscriptionLabel();await updateTopButton();
   }
   function platformGuide(){
-    if(isIOS()&&!isStandalone())return `<div class="enl418-guide"><strong>아이폰 설치 방법</strong><ol class="enl418-ios-steps"><li>${isKakao()?'카카오톡 안의 브라우저가 아니라 Safari에서 이 주소를 열어주세요.':'Safari 하단의 공유 버튼을 누르세요.'}</li><li><b>홈 화면에 추가</b>를 선택해 사고보고앱을 설치하세요.</li><li>홈 화면의 <b>사고보고앱</b>으로 다시 연 뒤 상단 <b>알림 설정</b>을 누르면 푸시 권한이 이어집니다.</li></ol><small>iPhone은 보안정책상 웹사이트가 사용자를 대신해 앱을 자동 설치할 수 없습니다.</small></div>`;
+    if(isIOS()&&!isStandalone())return `<div class="enl418-guide"><strong>아이폰 설치 방법</strong><ol class="enl418-ios-steps"><li>${isKakao()?'카카오톡 안의 브라우저가 아니라 Safari에서 이 주소를 열어주세요.':'Safari 하단의 공유 버튼을 누르세요.'}</li><li><b>홈 화면에 추가</b>를 선택해 이앤엘 통합시스템을 설치하세요.</li><li>홈 화면에서 다시 실행한 뒤 상단 <b>종 모양 → 이 기기 알림 설정 → 알림 켜기</b>를 누르세요.</li></ol><small>iPhone은 보안정책상 웹사이트가 사용자를 대신해 앱을 자동 설치할 수 없습니다.</small></div>`;
     if(isKakao()&&!isStandalone())return `<div class="enl418-guide"><strong>기본 브라우저에서 설치해 주세요.</strong><br>카카오톡 내부 브라우저에서는 설치 버튼이 제한될 수 있습니다. Android는 Chrome 또는 기본 브라우저로 이 주소를 연 뒤 다시 <b>알림 설정</b>을 눌러주세요.</div>`;
     if(!supportsPush())return `<div class="enl418-guide"><strong>이 브라우저에서는 푸시 알림을 사용할 수 없습니다.</strong><br>최신 Safari 또는 Chrome 계열 브라우저로 접속해 주세요.</div>`;
     return `<div class="enl418-guide"><strong>한 번만 설정하면 됩니다.</strong><br>${isStandalone()?'앱 설치가 확인되었습니다. 아래 버튼을 눌러 휴대폰 알림 권한을 허용해 주세요.':'아래 버튼을 누르면 앱 설치와 알림 권한 설정을 순서대로 진행합니다.'}</div>`;
@@ -195,6 +195,7 @@
     return res;
   };
 
+  window.enlOpenSetupHelp=openHelp;
   window.enlOpenPwaNotificationSettings=()=>openModal();
   window.ENL_PWA_PUSH_VERSION=VERSION;
 })();

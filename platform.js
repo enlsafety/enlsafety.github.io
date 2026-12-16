@@ -82,7 +82,16 @@
   window.enlNoticeCenter=async root=>{
     if(root.querySelector('.notice-center'))return;
     const host=document.createElement('section');host.className='panel notice-center';root.replaceChildren(host);
-    host.innerHTML='<h2>알림센터</h2><p>업무별로 받을 알림을 선택하세요. 긴급 알림은 수신 설정과 관계없이 지정된 대상에게 발송됩니다.</p><div data-rows></div><p role="status"></p>';
+    host.innerHTML=`<div class="notice-heading">
+      <h2>알림센터</h2>
+      <div class="notice-setup">
+        <button type="button" data-notice-help aria-haspopup="dialog">앱 설치 및 알림 설정 방법</button>
+        <button type="button" data-notice-settings aria-haspopup="dialog">이 기기 알림 설정</button>
+      </div>
+    </div>
+    <p>업무별로 받을 알림을 선택하세요. 긴급 알림은 수신 설정과 관계없이 지정된 대상에게 발송됩니다.</p><div data-rows></div><p role="status"></p>`;
+    host.querySelector('[data-notice-help]').onclick=()=>window.enlOpenSetupHelp();
+    host.querySelector('[data-notice-settings]').onclick=()=>window.enlOpenPwaNotificationSettings();
     const status=host.querySelector('[role=status]'),list=host.querySelector('[data-rows]');
     async function load(){
       list.replaceChildren();status.textContent='설정을 불러오는 중입니다.';
