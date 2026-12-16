@@ -224,18 +224,29 @@
 
 /* A non-blocking shade inside the working document. Keep navigation and proof images clear. */
 @media screen{
- .org-chart-view:has(.org-next){position:relative;isolation:isolate}
+ .org-chart-view:has(.org-next){position:relative;isolation:isolate;--org-shade:rgba(15,37,58,.23)}
  .org-chart-view:has(.org-next)::after{
    content:"";position:absolute;inset:0;z-index:1;border-radius:10px;
-   background:rgba(15,37,58,.115);pointer-events:none
+   background:var(--org-shade);pointer-events:none
  }
  .org-chart-view:has(.org-next) :is(
    .org-flow-guidance,.org-status,.cert-timing-warning,.cert-warning,.org-evidence,.cert-photo,
-   .org-flow-step:has(.org-next),.enl-document-drop:has(.org-next),.appt-fields:has(.org-next),
+   .org-flow-step[data-kind=input][aria-current=step],.org-flow-step:has(.org-next),.enl-document-drop:has(.org-next),.appt-fields:has(.org-next),
    .cert-form>label:has(.org-next),.org-paper:has(.org-next),.org-chart-detail:has(.org-evidence) .org-preview,
    .org-chart-view button:hover,.org-chart-view :focus-visible
  ):not(.org-inline),.org-chart-view .org-next:not(.org-inline){position:relative;z-index:2}
- .org-chart-view .org-paper:has(.org-next)>img{filter:brightness(.9)}
+ .org-chart-view .org-paper:has(.org-next)::after{
+   content:"";position:absolute;inset:0;z-index:1;background:var(--org-shade);pointer-events:none
+ }
+ .org-chart-view .org-paper input.org-inline:is(.org-next,:focus){z-index:2}
+ @container (max-width:580px){
+   #app .org-chart-view .org-paper input.org-inline:is([name=lead],[name=supervisor]){
+     min-height:min(8cqw,26px);font-size:clamp(12px,4.4cqw,16px)
+   }
+   #app .org-chart-view .org-paper input.org-inline:is([name=lead],[name=supervisor]):is(.org-next,:focus){
+     left:50%!important;transform:translateX(-50%);width:min(84%,240px)!important
+   }
+ }
  #app .org-chart-view .org-paper input.org-inline:not(.org-next):not(:focus),
  #app .org-chart-view .appt-fields input:not(.org-next):not(:focus),
  #app .org-chart-view .cert-form>label :is(input,select):not(.org-next):not(:focus){border-color:#8ca6ba!important}
@@ -244,10 +255,10 @@
    box-shadow:0 0 0 5px #ffe1e4;background:#fff;color:#521926
  }
  #app .org-chart-view .org-next:focus-visible{outline:3px solid #751129;outline-offset:2px}
- #app .org-chart-view .org-flow-step[data-action-state=required]:not(:has(.org-next)){
+ #app .org-chart-view .org-flow-step[data-action-state=required]:not([data-kind=input]):not(:has(.org-next)){
    --org-action:#315878;--org-border:#7892a7;--org-tint:#f2f6f9;box-shadow:none
  }
- #app .org-chart-view .org-flow-step:not(:has(.org-next))>.org-flow-heading::before{display:none}
+ #app .org-chart-view .org-flow-step:not([data-kind=input]):not(:has(.org-next))>.org-flow-heading::before{display:none}
  #app .org-chart-view .org-flow-step:has(.org-next) .org-document-stage{color:#9d2031}
  #app .org-chart-view .org-flow-step:not(:has(.org-next))>.enl-document-drop:not(:focus-within) :is(.attachment-drop-hint,.enl-document-drop-note){display:none}
  #app .org-chart-view .enl-document-drop:has(.org-next){border-color:#c53041;background:#fff}
