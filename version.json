@@ -1,9 +1,9 @@
 {
   "version": "4.8.13",
-  "build": "stable-4813-r220",
+  "build": "stable-4813-r221",
   "autoUpdate": false,
   "loginAutoUpdate": false,
   "stableEntry": "stable412.html",
   "currentStableVersion": "4.8.13",
-  "updatedAt": "2026-12-16T11:16:00+09:00"
+  "updatedAt": "2026-12-16T11:24:32+09:00"
 }

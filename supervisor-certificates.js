@@ -58,13 +58,23 @@
         card.append(el('strong',number+'. '+title,'org-flow-heading'),control,el('small',role,'org-flow-role'));flow.append(card);
       }
       const pending=submitted.find(r=>r.event!=='approve');
-      const confirm=button('확인완료',()=>{if(pending&&canChange())openRecord(pending);},'org-primary');
+      const confirm=button(pending&&user.role==='safety'?'제출본 검토':'확인완료',()=>{if(pending&&canChange())openRecord(pending);},'org-primary');
       confirm.disabled=user.role!=='safety'||!pending;
-      evidence.mark(confirm,approval==='approved','확인완료');
-      step(1,'서류 제출',add,'현장 담당자',editable()&&!submitted.length);
+      if(approval==='approved')evidence.mark(confirm,true,'확인완료');
+      step(1,'서류 제출',add,'현장 / 안전관리자',!add.disabled&&!submitted.length);
       step(2,'확인',confirm,'안전관리자',user.role==='safety'&&!!pending);
       header.append(toolbar);workflow.append(el('h3','교육수료증 진행 순서 (총 2단계)'),flow);
       layout.append(header,workflow,detail);root.replaceChildren(layout);
+      const guidance=el('p',null,'org-flow-guidance');
+      guidance.setAttribute('role','status');flow.before(guidance);
+      const canReview=pending&&user.role==='safety';
+      const register=!submitted.length&&!add.disabled;
+      let instruction='모든 제출본의 승인이 끝났습니다.';
+      if(canReview)instruction='제출본 검토를 눌러 수료증 사진과 교육 내용을 확인하세요.';
+      else if(pending)instruction='수료증을 제출했습니다. 안전관리자 확인 대기 중입니다.';
+      else if(register)instruction='관리감독자를 확인한 뒤 교육수료증 등록을 누르세요.';
+      else if(!submitted.length)instruction=data.date>today?'임명일부터 수료증을 등록할 수 있습니다.':'현장 담당자 또는 안전관리자의 등록을 기다리고 있습니다.';
+      evidence.guide(layout,guidance,canReview?confirm:register?add:null,instruction);
       const overview=el('section',null,'cert-overview');
       const currentRecords=M.summary(data,all,current,today).certificates,totals=M.totals(currentRecords);
       const total=el('div',null,'cert-totals');
@@ -113,6 +123,10 @@
       const writable=editable()&&!historic&&(!doc||M.matches(doc,a.appointment));
       const id=doc?.certificate_id||crypto.randomUUID();let photos=doc?.photos|| (doc?.photo?[doc.photo]:[]),photosChanged=false;
       editor.append(el('h3',doc?'교육수료증 상세':'교육수료증 등록'));
+      const layout=editor.closest('.org-chart-view');
+      const cue=el('p',null,'org-flow-guidance');
+      cue.setAttribute('role','status');editor.append(cue);
+      const hint=(target,message)=>evidence.guide(layout,cue,target,message);
       if(result){
         const versions=el('label','저장 이력'),select=el('select');select.setAttribute('aria-label','수료증 저장 이력');
         for(const h of result.history)select.add(new Option(when(h.saved_at)+' / '+h.actor_name+' / '+(h.event==='approve'?'승인':'등록')+' / '+(M.methods[h.training_method]||'방식 미입력')+' / '+(h.training_hours==null?'시간 미입력':h.training_hours+'시간')+' / 수료일 '+h.completed_on+' (v'+h.revision+')',h.revision,false,h.revision===doc.revision));
@@ -139,7 +153,23 @@
       }
       paintPhotos();
       const save=el('button',doc?'수료증 수정 제출':'수료증 제출','org-primary');save.type='submit';save.disabled=!writable;
-      const close=button('닫기',()=>{if(canChange()){setDirty(false);editor.hidden=true;editor.replaceChildren();}});
+      const close=button('닫기',()=>{if(canChange()){setDirty(false);render();}});
+      let reviewLabel,review,approve;
+      function guideEditor(){
+        if(!form.isConnected)return;
+        if(!writable)return hint(null,'조회 전용 수료증입니다.');
+        if(doc&&!dirty){
+          if(!review)return hint(null,doc.event==='approve'?'승인된 수료증입니다.':'안전관리자 확인 대기 중입니다.');
+          if(review.disabled)return hint(preview.querySelector('.enl-proof-thumb:not([data-loaded=true])'),'첨부 사진을 모두 열어 교육 내용과 대조하세요.');
+          if(!review.checked)return hint(reviewLabel,'모든 사진과 교육 내용을 대조한 뒤 확인란을 체크하세요.');
+          return hint(approve,'확인완료를 눌러 이 수료증을 승인하세요.');
+        }
+        if(!method.validity.valid)return hint(method,'교육방식을 선택하세요.');
+        if(!date.validity.valid)return hint(date,'임명일부터 오늘까지의 실제 수료일을 입력하세요.');
+        if(!hours.validity.valid)return hint(hours,'교육시간을 0.5시간 단위로 입력하세요.');
+        if(!photos.length)return hint(choose,'수료증 사진을 한 장 이상 첨부하세요.');
+        hint(save,'교육 내용과 사진을 확인한 뒤 제출하세요.');
+      }
       function dateHint(){
         periodNote.replaceChildren();
         const warning=M.timingWarning(a.appointment,model.records.filter(r=>r.appointment_id===a.document_id),date.value,id);
@@ -155,7 +185,7 @@
           const prepared=[];for(const image of selected){const result=await evidence.prepare(image);prepared.push('data:'+result.mime+';base64,'+result.base64);}
           if(!active())return;photos.push(...prepared);photosChanged=true;setDirty(true);paintPhotos();dateHint();note.textContent=photos.length+'장 준비 완료. 수료일과 사진을 확인한 후 제출해 주세요.';
         }catch(error){if(active())note.textContent=evidence.error(error);}
-        finally{setBusy(false);root.inert=false;}
+        finally{setBusy(false);root.inert=false;guideEditor();}
       };
       form.onsubmit=async e=>{
         e.preventDefault();if(busy||!writable||!form.reportValidity())return;
@@ -176,9 +206,9 @@
       if(doc?.event==='approve'){const done=button('확인완료',()=>{});done.disabled=true;evidence.mark(done,true,'확인완료');editor.append(done);}
       if(doc&&!historic&&M.matches(doc,a.appointment)&&doc.event!=='approve'&&user.role==='safety'){
         let photoLoaded=false;
-        const reviewLabel=el('label',null,'cert-review'),review=el('input');review.type='checkbox';review.disabled=true;
+        reviewLabel=el('label',null,'cert-review');review=el('input');review.type='checkbox';review.disabled=true;
         reviewLabel.append(review,document.createTextNode('첨부된 모든 수료증 사진의 성명, 교육내용, 교육방식, 교육시간, 수료일과 기한 경과 안내를 확인했습니다.'));
-        const approve=button('확인완료',async()=>{
+        approve=button('확인완료',async()=>{
           if(busy||dirty||!review.checked||!photoLoaded)return;
           setBusy(true);root.inert=true;note.textContent='승인 중입니다.';
           try{
@@ -188,15 +218,18 @@
           }catch(e){if(active())note.textContent=errorText(e);}
           finally{setBusy(false);root.inert=false;}
         },'org-primary');approve.disabled=true;
-        const updateReview=()=>{review.disabled=dirty||!photoLoaded;approve.disabled=dirty||!photoLoaded||!review.checked;};
+        const updateReview=()=>{review.disabled=dirty||!photoLoaded;approve.disabled=dirty||!photoLoaded||!review.checked;guideEditor();};
         const proofs=Array.from(preview.querySelectorAll('.enl-proof-thumb'));
         const updateLoaded=()=>{photoLoaded=proofs.length>0&&proofs.every(proof=>proof.dataset.loaded==='true');updateReview();};
         proofs.forEach(proof=>proof.addEventListener('evidence-ready',updateLoaded));updateLoaded();
         review.onchange=updateReview;form.addEventListener('input',updateReview);form.addEventListener('change',()=>{review.checked=false;updateReview();});
         updateReview();editor.append(reviewLabel,approve);
       }
+      form.addEventListener('input',guideEditor);
+      form.addEventListener('change',guideEditor);
+      guideEditor();
       editor.scrollIntoView?.({block:'start',behavior:'auto'});
-      if(!doc)date.focus();else{editor.tabIndex=-1;editor.focus({preventScroll:true});}
+      if(!doc)method.focus({preventScroll:true});else{editor.tabIndex=-1;editor.focus({preventScroll:true});}
     }
     load();
   };

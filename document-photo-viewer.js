@@ -44,7 +44,28 @@ function aggregate(states){const items=states.filter(s=>s!=null&&s!=='unimplemen
 function status(state){return state==='approved'?'반기 확인완료':state==='empty'?'미작성':'작성중';}
 function label(role,state){return status(state)+(state==='pending'?' / 안전관리자 승인 대기':'');}
 function mark(control,done,text){control.classList.toggle('enl-submission-complete',done);control.textContent=(done?'✓ ':'')+text;}
-window.enlDocumentEvidence={prepare,preview,drop,isPdf,complete,label,mark,aggregate,status,
+// Each document owns its cue. Never move focus while the user is typing.
+function guide(view,notice,target,message){
+  const previous=view.querySelector('.org-next');
+  if(previous!==target){
+    previous?.classList.remove('org-next');
+    target?.classList.add('org-next');
+  }
+  if(!target){
+    if(notice.firstElementChild||notice.textContent!==message)notice.textContent=message;
+    return;
+  }
+  if(notice.firstElementChild&&previous===target&&notice.firstElementChild.firstChild.textContent===message)return;
+  const jump=button('',()=>{
+    const control=target.control||target;
+    control.focus({preventScroll:true});
+    target.scrollIntoView({block:'center',inline:'nearest'});
+  });
+  jump.className='org-guide-jump';
+  jump.append(make('span',message),make('span','바로가기'));
+  notice.replaceChildren(jump);
+}
+window.enlDocumentEvidence={guide,prepare,preview,drop,isPdf,complete,label,mark,aggregate,status,
   error:error=>({photo_only:'PDF는 제출할 수 없습니다. 서류를 출력해 현장에 보관하고, 출력물을 촬영한 사진을 올려 주세요.',invalid_file:'출력물을 촬영한 사진파일을 선택해 주세요.',too_large:'파일이 너무 큽니다. 사진은 25MB 이하로 선택해 주세요.'}[error?.message]||'파일을 읽지 못했습니다. 사진파일을 확인해 주세요.')};
 let pdfEngine;
 const pdfAssets=new URL('assets/vendor/pdfjs-5.6.205/',document.baseURI).href;

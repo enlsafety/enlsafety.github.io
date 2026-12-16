@@ -380,7 +380,7 @@
       const fieldGoal=el('p',null,'org-chart-field-goal');
       const upcoming=el('ol',null,'org-chart-upcoming');
       upcoming.setAttribute('aria-label','남은 단계');
-      tools.append(el('h3','조직도 진행 순서 (총 4단계)'),fieldGoal,progress,flow,guidance,upcoming);
+      tools.append(el('h3','조직도 진행 순서 (총 4단계)'),guidance,fieldGoal,progress,flow,upcoming);
       // Keep a print request distinct from an explicit paper-ready confirmation.
       const printKey='enl-org-print-ready:'+JSON.stringify([u.id||u.personnelId,u.role,site.site_id]);
       const printVersion=JSON.stringify([period,doc?.revision,doc?.saved_at]);
@@ -487,11 +487,23 @@
           control.hidden=!canAct;
         }
         if(copyPrint)copyPrint.hidden=!doc||dirty||step===2;
-        guidance.textContent=dirty?'변경한 내용을 저장하세요.':historic?'이전 저장본입니다.':
-          locked?'이번 반기 확인완료':step===4?(admin?'제출된 사진과 조직도를 대조하고 확인해 주세요.':'안전관리자가 제출된 사진을 확인할 차례입니다.'):
-          step===3?(maySubmit?'현장에 게시한 출력물을 촬영해 제출하세요.':'현장 담당자 또는 안전관리자의 출력물 사진 제출을 기다리고 있습니다.'):
-          step===2?(maySubmit?'출력물이 준비되면 사진 제출로 넘어가세요.':'현장 담당자 또는 안전관리자가 출력물을 게시하고 사진을 제출할 차례입니다.'):
-          editable?'조직도에 담당자와 인원을 입력한 후 저장하세요.':'현장 담당자 또는 안전관리자가 조직도를 작성할 차례입니다.';
+        const hint=(target,message)=>evidence.guide(view,guidance,busy?null:target,message);
+        if(historic)return hint(null,'이전 저장본입니다.');
+        if(locked&&!dirty)return hint(null,'이번 반기 확인완료');
+        if(step===1){
+          if(!editable)return hint(null,'현장 담당자 또는 안전관리자가 조직도를 작성할 차례입니다.');
+          const field=form.querySelector('input:invalid');
+          if(field)return hint(field,field.getAttribute('aria-label')+' 항목을 입력해 주세요.');
+          return hint(save,'입력한 내용을 확인한 뒤 조직도를 저장하세요.');
+        }
+        if(step===2&&!maySubmit)return hint(null,'담당자의 조직도 출력과 사진 제출을 기다리고 있습니다.');
+        if(step===2)return hint(print,'조직도를 출력하세요. 출력물이 있으면 바로 사진 제출로 넘어갈 수 있습니다.');
+        if(step===3)return maySubmit?hint(check,'현장에 게시한 출력물을 촬영해 제출하세요.'):
+          hint(null,'현장 담당자 또는 안전관리자의 출력물 사진 제출을 기다리고 있습니다.');
+        if(!admin)return hint(null,'안전관리자가 제출된 사진을 확인할 차례입니다.');
+        if(!photoLoaded)return hint(details.querySelector('.enl-proof-thumb'),'제출된 사진을 열어 조직도와 대조하세요.');
+        if(!review?.checked)return hint(review?.parentElement,'사진과 조직도가 일치하면 대조 확인란을 체크하세요.');
+        hint(approve,'확인완료를 눌러 조직도를 승인하세요.');
       }
       async function write(op,photo){
         if(busy)return;

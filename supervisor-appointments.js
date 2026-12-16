@@ -71,7 +71,7 @@
         label.append(pick);header.append(label);
       }
       const workflow=el('section',null,'org-flow org-workflow'),steps=el('div',null,'org-flow-steps'),guidance=el('p',null,'org-flow-guidance');
-      workflow.setAttribute('aria-label','관리감독자 임명장 진행 순서');guidance.setAttribute('role','status');workflow.append(el('h3','임명장 진행 순서 (총 4단계)'),steps,guidance);layout.append(header,workflow,detail);
+      workflow.setAttribute('aria-label','관리감독자 임명장 진행 순서');guidance.setAttribute('role','status');workflow.append(el('h3','임명장 진행 순서 (총 4단계)'),guidance,steps);layout.append(header,workflow,detail);
       const note=el('p','','org-status');note.setAttribute('role','status');
       const form=el('form',null,'appt-fields'),preview=el('div',null,'org-preview');
       let currentPaper,loaded=false,photoLoaded=false,review;
@@ -87,7 +87,15 @@
       const printKey=JSON.stringify(['enl-appointment-print',user.id||user.personnelId,user.role,site.site_id,id,doc?.revision]);
       let printRequested=false;
       try{printRequested=sessionStorage.getItem(printKey)==='requested';}catch{}
-      function step(title,label,role,run){const card=el('div',null,'org-flow-step'),b=button(label,run,'org-primary');card.append(el('strong',title,'org-flow-heading'),b,el('span',role,'org-flow-role'));const state=el('span',null,'org-document-stage');card.prepend(state);steps.append(card);controls.push({card,b,state});return b;}
+      function step(title,label,role,run){
+        const card=el('div',null,'org-flow-step'),b=button(label,run,'org-primary');
+        const state=el('span',null,'org-document-stage');
+        card.dataset.kind=String(controls.length+1);
+        card.append(state,el('strong',title,'org-flow-heading'),b,el('span',role,'org-flow-role'));
+        steps.append(card);
+        controls.push({card,b,state});
+        return b;
+      }
       const save=step('1. 저장','임명장 저장','현장 / 안전관리자',()=>write('save'));
       const print=step('2. 출력','출력하기','전체 사용자',()=>{
         if(print.disabled)return;
@@ -96,7 +104,8 @@
         try{sessionStorage.setItem(printKey,'requested');}catch{}
         update();
       });
-      print.parentElement.append(el('small','인쇄창에서 실제 프린터를 선택해 종이로 출력하세요.','org-flow-role'));
+      const printHint=el('small','인쇄창에서 실제 프린터를 선택해 종이로 출력하세요.','org-flow-role');
+      print.parentElement.append(printHint);
       const file=el('input');file.type='file';file.accept='image/*';file.hidden=true;
       const submit=step('3. 서류 제출','출력물 사진 제출','현장 담당자',()=>file.click());
       evidence.drop(file,submit);
@@ -134,12 +143,32 @@
           const stage=dirty&&i===0?'current':i<completed?'complete':!historic&&!dirty&&i===completed?'current':'upcoming';
           card.dataset.stage=stage;
           state.textContent=stage==='complete'?(i===1&&completed===2?'✓ 출력 요청':'✓ 완료'):stage==='current'?'현재 단계':'예정';
-          card.dataset.actionState=b.disabled?'not-needed':b===print?'general':'required';
+          const myStep=stage==='current'&&(i===3?safety:!b.disabled);
+          card.dataset.actionState=myStep?'required':b.disabled?'not-needed':'general';
+          if(b===print)printHint.hidden=stage!=='current';
           if(stage==='current')card.setAttribute('aria-current','step');else card.removeAttribute('aria-current');
           // Keep available actions, including reprinting and submitting an existing paper copy.
           (b.closest('.enl-document-drop')||b).hidden=b.disabled&&stage!=='current';
         });
-        guidance.textContent=historic?'이전 저장본입니다.':dirty?'변경사항을 먼저 저장하세요.':!doc?'소속, 직책, 성명, 임명일을 입력한 뒤 저장하세요.':doc.event==='approve'?'임명장 확인완료':doc.event==='submit'?'안전관리자가 제출된 출력물 사진 내용을 확인합니다.':'임명장 출력물 사진을 제출하세요.';
+        const hint=(target,message)=>evidence.guide(layout,guidance,busy?null:target,message);
+        if(historic)return hint(null,'이전 저장본입니다.');
+        if(dirty||!doc){
+          if(!editable)return hint(null,'현장 담당자 또는 안전관리자가 임명장을 작성할 차례입니다.');
+          const missing=inputs.find(input=>!input.validity.valid||!input.value.trim());
+          if(missing)return hint(missing,missing.getAttribute('aria-label')+' 항목을 입력해 주세요.');
+          return hint(save,'작성한 임명장을 저장하세요.');
+        }
+        if(doc.event==='approve')return hint(null,'임명장 확인완료');
+        if(doc.event==='submit'){
+          if(!safety)return hint(null,'사진을 제출했습니다. 안전관리자 확인 대기 중입니다.');
+          if(!photoLoaded)return hint(detail.querySelector('.enl-proof-thumb'),'제출된 사진을 열어 임명장과 대조하세요.');
+          if(!review?.checked)return hint(review?.parentElement,'사진과 임명장이 일치하면 대조 확인란을 체크하세요.');
+          return hint(approve,'확인완료를 눌러 임명장을 승인하세요.');
+        }
+        if(!editable)return hint(null,'담당자의 임명장 출력과 사진 제출을 기다리고 있습니다.');
+        if(!printRequested)return hint(loaded?print:null,'저장한 임명장을 출력하세요.');
+        if(submit.disabled)return hint(null,'현장 담당자의 출력물 사진 제출을 기다리고 있습니다.');
+        hint(submit,'출력한 임명장 사진을 선택하면 바로 제출됩니다.');
       }
       async function write(op,photo){
         const control={save,submit,approve,reopen}[op];if(busy||control.disabled)return;
