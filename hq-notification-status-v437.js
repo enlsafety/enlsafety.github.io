@@ -151,7 +151,8 @@
       const html=`<span class="enl437-badge ${st.cls}">${esc(st.label)}</span><div class="enl437-meta">${esc(deviceText(x))}<br>최근 확인 ${esc(fmtDate(x.lastSeenAt))}</div><div class="enl437-email ${emailCls}">${esc(emailText)}</div><div class="enl437-testresult">${esc(testText(x))}</div>`;
       if(cell.innerHTML!==html)cell.innerHTML=html;
       const actions=row.querySelector('.sa415-hq-actions');
-      if(actions&&['manager','executive'].includes(roleNorm(x.role))){
+      const selfTest=roleNorm(x.role)==='safety'&&x.active!==false&&isSafety(current())&&String(x.userId)===String(actor(current())?.id||'');
+      if(actions&&(['manager','executive'].includes(roleNorm(x.role))||selfTest)){
         let test=actions.querySelector('.enl437-test');
         if(!test){test=document.createElement('button');test.type='button';test.className='enl437-test';test.textContent='수신 테스트';actions.appendChild(test)}
         bindTest(test,String(x.userId),x.name);
