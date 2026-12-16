@@ -47,10 +47,12 @@ let activePage;try{for(const profile of [{engine:'chromium',width:1280,touch:fal
  const geometry=await page.evaluate(()=>{
    const nodes=[...document.querySelectorAll('.stats426 .stats426-head,.stats426 .stats426-card,.stats426 .sd450-map-panel')];
    const snapshot=()=>nodes.map(n=>{const r=n.getBoundingClientRect();return [r.x,r.y,r.width,r.height];});
+   const edges=nodes.map(n=>[getComputedStyle(n).borderLeftWidth,getComputedStyle(n).borderBottomWidth]);
    const before=snapshot(),painted=nodes.some(n=>getComputedStyle(n).boxShadow!=='none');
    const style=document.createElement('style');style.textContent='.stats426 *{box-shadow:none!important}';document.head.append(style);
-   const flat=snapshot();style.remove();return {before,flat,painted};
+   const flat=snapshot();style.remove();return {before,flat,painted,edges};
  });
+ assert.ok(geometry.edges.length>=5 && geometry.edges.every(pair=>pair.every(w=>w==='2px')),'dashboard panels and summary cards have 2px outlines');
  assert.deepEqual(geometry.before,geometry.flat);assert.ok(geometry.painted);
  assert.equal(await page.locator('[data-sd450-map]').count(),1);
  assert.ok(await page.locator('.sd450-map-img').evaluate(img=>img.complete&&img.naturalWidth>0));
@@ -67,10 +69,10 @@ let activePage;try{for(const profile of [{engine:'chromium',width:1280,touch:fal
  const viewport=page.locator('.sd450-map-viewport'),mapLock=page.locator('[data-map-lock]');
  assert.equal(await viewport.getAttribute('data-map-interactive'),'0','map must start locked');
  assert.equal(await mapLock.getAttribute('aria-pressed'),'false','map lock control must start off');
- assert.equal(await page.locator('[data-map-scale]').innerText(),'100%');
+ assert.equal(await page.locator('[data-map-scale]').innerText(),'120%');
  const lockedWheelPrevented=await viewport.evaluate(el=>{const e=new WheelEvent('wheel',{bubbles:true,cancelable:true,deltaY:120,clientX:10,clientY:10});el.dispatchEvent(e);return e.defaultPrevented});
  assert.equal(lockedWheelPrevented,false,'locked map must not capture page wheel scrolling');
- assert.equal(await page.locator('[data-map-scale]').innerText(),'100%','locked wheel must not zoom the map');
+ assert.equal(await page.locator('[data-map-scale]').innerText(),'120%','locked wheel must not zoom the map');
  if(touch){assert.equal(await viewport.evaluate(el=>getComputedStyle(el).touchAction),'pan-y','locked mobile map must allow vertical page scrolling');assert.equal(await page.locator('[data-sd450-map-site]').first().evaluate(el=>getComputedStyle(el).touchAction),'pan-y','locked map markers must allow vertical page scrolling')}
  const openSite=async id=>{
   const marker=page.locator(`[data-sd450-map-site="${id}"]`);
@@ -124,11 +126,11 @@ let activePage;try{for(const profile of [{engine:'chromium',width:1280,touch:fal
  const scale=async()=>parseInt(await page.locator('[data-map-scale]').innerText());
  const before=await transform();
  await page.mouse.move(box.x+box.width*.8,box.y+box.height*.8);await page.mouse.down();await page.mouse.move(box.x+box.width*.8-30,box.y+box.height*.8-25,{steps:5});await page.mouse.up();
- assert.notEqual(await transform(),before,'drag must pan even at 100%');
+ assert.notEqual(await transform(),before,'drag must pan at the default zoom');
  // Mobile WebKit does not expose wheel injection; desktop wheel is tested in Chromium.
  if(engine!=='webkit'||!touch){
  const yBefore=await page.evaluate(()=>scrollY);
- await page.mouse.wheel(0,-100);await page.waitForFunction(()=>parseInt(document.querySelector('[data-map-scale]').textContent)>100);
+ await page.mouse.wheel(0,-100);await page.waitForFunction(()=>parseInt(document.querySelector('[data-map-scale]').textContent)>120);
  const zoomed=await scale();await page.mouse.wheel(0,100);await page.waitForFunction(z=>parseInt(document.querySelector('[data-map-scale]').textContent)<z,zoomed);
  assert.equal(await page.evaluate(()=>scrollY),yBefore,'wheel over map must not scroll page');
  }
@@ -161,8 +163,10 @@ let activePage;try{for(const profile of [{engine:'chromium',width:1280,touch:fal
   await send('touchEnd',[]);assert.equal(await page.evaluate(()=>scrollY),pageY,'pinch keeps page stationary');
   assert.ok(await page.evaluate(()=>!visualViewport||Math.abs(visualViewport.scale-1)<.01),'pinch zooms map, not page');
  }
- await page.locator('[data-map-zoom="reset"]').click();assert.equal(await scale(),100);assert.equal(await page.locator('[data-map-zoom="out"]').isDisabled(),true);
- await page.locator('[data-map-zoom="in"]').click();assert.equal(await scale(),150);await page.locator('[data-map-zoom="reset"]').click();
+ await page.locator('[data-map-zoom="reset"]').click();assert.equal(await scale(),120);
+ await page.locator('[data-map-zoom="out"]').click();assert.equal(await scale(),100);assert.equal(await page.locator('[data-map-zoom="out"]').isDisabled(),true);
+ await page.locator('[data-map-zoom="reset"]').click();
+ await page.locator('[data-map-zoom="in"]').click();assert.equal(await scale(),170);await page.locator('[data-map-zoom="reset"]').click();
  for(let i=0;i<6;i++)await page.locator('[data-map-zoom="in"]').click();assert.equal(await scale(),400);
  await verifyLabels();
  const anchorAfter=await page.locator('[data-sd450-map-site="s25"] .sd450-marker-label').evaluate(b=>({left:b.style.left,top:b.style.top}));assert.deepEqual(anchorAfter,anchorBefore,'label stays anchored to its own point at 400%');
