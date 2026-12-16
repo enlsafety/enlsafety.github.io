@@ -22,23 +22,32 @@ async function until(fn){for(let i=0;i<300;i++){if(fn())return;await pause()}ass
    const btn=text=>[...d.querySelectorAll('button')].find(b=>b.textContent.replace(/^✓ /,'')===text);
    const imageLoad=()=>d.querySelectorAll('img').forEach(img=>img.dispatchEvent(new w.Event('load')));
    imageLoad();
+   const checkStep=expected=>{
+    assert.equal(Number(d.querySelector('.org-flow-step[aria-current=step]')?.dataset.step||0),expected);
+    assert.equal(d.querySelectorAll('.org-chart-progress li:not([hidden])').length,expected?expected-1:5);
+    assert.equal(d.querySelectorAll('.org-flow-step:not([hidden])').length,expected?1:0);
+    assert.equal(d.querySelectorAll('.org-next').length<=1,true);
+   };
    if(role==='field'){
+    checkStep(1);
     assert.equal(d.querySelector('[name="department"]').value,'QA 가상 사업장');
     assert.equal(d.querySelector('[name="date"]').value,'','no invented appointment date');
     for(const [name,value] of Object.entries({position:'팀장',name:'검수 관리감독자',date:'2026-11-23'})){
      const input=d.querySelector('[name="'+name+'"]');input.value=value;input.dispatchEvent(new w.Event('input'));
     }
-    assert.ok(dirty);assert.ok(btn('출력하기').disabled);btn('임명장 저장').click();
+    checkStep(2);assert.ok(dirty);assert.ok(btn('출력하기').disabled);btn('임명장 저장').click();
     await until(()=>!busy&&!dirty&&d.querySelector('.org-versions'));imageLoad();
-    assert.ok(!btn('출력하기').disabled);btn('출력하기').click();assert.ok(d.querySelector('#org-print-page svg').textContent.includes('검수 관리감독자'));
+    checkStep(3);assert.ok(!btn('출력하기').disabled);btn('출력하기').click();assert.ok(d.querySelector('#org-print-page svg').textContent.includes('검수 관리감독자'));
     assert.equal(d.querySelector('#org-print-page input'),null);w.dispatchEvent(new w.Event('afterprint'));assert.equal(d.querySelector('#org-print-page'),null);
+    checkStep(4);assert.match(d.querySelector('.org-chart-progress').textContent,/3단계 출력 요청 완료/);
     const file=d.querySelector('input[type="file"]');Object.defineProperty(file,'files',{value:[{name:'QA.jpg'}]});file.dispatchEvent(new w.Event('change'));
     await until(()=>!busy&&d.querySelector('.org-evidence'));assert.ok(btn('임명장 저장').disabled);
+    checkStep(5);
     const r=(await f.call('field',{action:'platform_org_appointment_open',siteId:'qa-site'})).body;docId=r.document.document_id;assert.equal(r.document.event,'submit');
    }else if(role==='safety'){
-    imageLoad();assert.ok(btn('확인완료').disabled);
+    checkStep(5);imageLoad();assert.ok(btn('확인완료').disabled);
     const review=d.querySelector('.org-evidence input');review.checked=true;review.dispatchEvent(new w.Event('change'));assert.ok(!btn('확인완료').disabled);btn('확인완료').click();
-    await until(()=>!busy&&d.querySelector('.org-flow-guidance')?.textContent==='임명장 확인완료');
+    await until(()=>!busy&&d.querySelector('.org-flow-guidance')?.textContent==='임명장 확인완료');checkStep(0);
    }else{
     for(const text of ['새 관리감독자 임명장','임명장 저장','제출 완료','확인완료','임명장 수정'])assert.ok(btn(text).disabled,role+' cannot '+text);
     assert.ok(!btn('출력하기').disabled,role+' can print');

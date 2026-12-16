@@ -65,7 +65,53 @@ function guide(view,notice,target,message){
   jump.append(make('span',message),make('span','바로가기'));
   notice.replaceChildren(jump);
 }
-window.enlDocumentEvidence={guide,prepare,preview,drop,isPdf,complete,label,mark,aggregate,status,
+// A single progress display for all three documents. The caller owns permissions and actions.
+function sequence(workflow,title,names,goal){
+  const guidance=make('p',null,'org-flow-guidance'),fieldGoal=make('p',null,'org-chart-field-goal');
+  const progress=make('ol',null,'org-chart-progress'),upcoming=make('ol',null,'org-chart-upcoming');
+  const flow=make('div',null,'org-flow-steps');
+  guidance.setAttribute('role','status');
+  progress.setAttribute('aria-label','마친 단계');
+  upcoming.setAttribute('aria-label','남은 단계');
+  workflow.append(make('h3',title+' 진행 순서 (총 '+names.length+'단계)'),guidance,fieldGoal,progress,flow,upcoming);
+  const rows=names.map((name,index)=>{
+    const label=(index+1)+'단계 '+name;
+    const done=make('li'),check=make('span','✓','org-chart-check'),text=make('strong',label+' 완료');
+    check.setAttribute('aria-hidden','true');done.append(check,text);progress.append(done);
+    const next=make('li',label);
+    if(index)upcoming.append(next);
+    return {done,text,next,label};
+  });
+  function show(completed,{historic=false,requested=false}={}){
+    const step=historic||completed===names.length?0:completed+1;
+    rows.forEach(({done,next,text,label},i)=>{
+      done.hidden=i>=completed;
+      next.hidden=i+1<=step;
+      if(i===2)text.textContent=label+(requested&&completed===3?' 요청':'')+' 완료';
+    });
+    progress.hidden=!completed;
+    upcoming.hidden=!step||step===names.length;
+    fieldGoal.hidden=historic;
+    fieldGoal.textContent=!step?'전체 '+names.length+'단계 완료':step===names.length?'현장 업무 완료. 안전관리자 승인 대기 중입니다.':goal;
+    for(const card of flow.children){
+      const current=Number(card.dataset.step)===step;
+      card.hidden=!current;
+      if(current)card.setAttribute('aria-current','step');else card.removeAttribute('aria-current');
+    }
+    return step;
+  }
+  function card(number,role,kind,control){
+    const node=make('div',null,'org-flow-step');
+    node.dataset.step=String(number);node.dataset.kind=kind;
+    node.setAttribute('role','group');node.setAttribute('aria-label',rows[number-1].label);
+    node.append(make('strong',rows[number-1].label,'org-flow-heading'));
+    if(control)node.append(control);
+    node.append(make('span',role,'org-flow-role'));flow.append(node);
+    return node;
+  }
+  return {guidance,flow,card,show};
+}
+window.enlDocumentEvidence={sequence,guide,prepare,preview,drop,isPdf,complete,label,mark,aggregate,status,
   error:error=>({photo_only:'PDF는 제출할 수 없습니다. 서류를 출력해 현장에 보관하고, 출력물을 촬영한 사진을 올려 주세요.',invalid_file:'출력물을 촬영한 사진파일을 선택해 주세요.',too_large:'파일이 너무 큽니다. 사진은 25MB 이하로 선택해 주세요.'}[error?.message]||'파일을 읽지 못했습니다. 사진파일을 확인해 주세요.')};
 let pdfEngine;
 const pdfAssets=new URL('assets/vendor/pdfjs-5.6.205/',document.baseURI).href;

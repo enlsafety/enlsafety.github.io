@@ -32,6 +32,10 @@ const {orgFixture}=require('./organization.cjs');
     const upcoming=()=>page.locator('.org-chart-upcoming li:visible').allTextContents();
     const remaining=['2단계 조직도 저장','3단계 출력','4단계 출력물 사진 제출','5단계 안전관리자 승인'];
     async function checkStepBoxes(){
+      assert.ok(await page.locator('.org-flow-guidance').evaluate(el=>{
+        const style=getComputedStyle(el);
+        return style.borderWidth==='3px'&&style.borderRadius==='9px'&&el.scrollWidth<=el.clientWidth+1;
+      }),'instruction box has four equal borders');
       const boxes=page.locator('.org-chart-progress li:visible,.org-flow-step:visible,.org-chart-upcoming li:visible');
       assert.equal(await boxes.count(),5);
       const bounded=await boxes.evaluateAll(rows=>rows.every((row,i)=>{

@@ -174,8 +174,10 @@
       for(const site of [...folders].sort((a,b)=>collator.compare(a.folder_name||a.site_name,b.folder_name||b.site_name))){
         const card=button('',()=>selectFolder(site.site_id,true),'org-site-card');
         const name=el('strong',site.folder_name||site.site_name);
-        const condition=site.active===false?'종료':evidence.status(siteWork(site));
-        const small=el('span',condition,'org-state '+workState(site));
+        const state=siteWork(site);
+        card.dataset.status=site.active===false?'closed':state;
+        const condition=site.active===false?'종료':evidence.status(state);
+        const small=el('span',condition,'org-state '+workState(site,state));
         card.append(name,small);card.setAttribute('aria-label',(site.folder_name||site.site_name)+' 서류 메뉴 열기');
         grid.append(card);
       }
@@ -245,8 +247,10 @@
         const b=button('',()=>selectFolder(s.site_id),'org-folder');
         b.dataset.siteId=s.site_id;
         b.setAttribute('aria-expanded',String(expanded));
-        const state=s.active===false?'종료':evidence.status(siteWork(s));
-        b.append(el('span',s.folder_name||s.site_name),el('small',state,'org-state '+workState(s)));
+        const work=siteWork(s);
+        b.dataset.status=s.active===false?'closed':work;
+        const state=s.active===false?'종료':evidence.status(work);
+        b.append(el('span',s.folder_name||s.site_name),el('small',state,'org-state '+workState(s,work)));
         railBody.append(b);
         if(expanded){
           const children=el('div',null,'org-submenu');
@@ -373,15 +377,9 @@
       let chart=structuredClone(doc?.chart||defaults());
       const head=el('div',null,'org-head'),title=el('div'),tools=el('section',null,'org-actions org-workflow'),note=status('');
       tools.setAttribute('aria-label','조직도 진행 순서와 담당자');
-      const flow=el('div',null,'org-flow-steps'),extra=el('div',null,'org-flow-extra'),guidance=el('p',null,'org-flow-guidance');
-      guidance.setAttribute('role','status');
-      const progress=el('ol',null,'org-chart-progress');
-      progress.setAttribute('aria-label','마친 단계');
-      const fieldGoal=el('p',null,'org-chart-field-goal');
-      const upcoming=el('ol',null,'org-chart-upcoming');
-      upcoming.setAttribute('aria-label','남은 단계');
+      const extra=el('div',null,'org-flow-extra');
       const stepNames=['현장 책임자 직책과 성명 입력','조직도 저장','출력','출력물 사진 제출','안전관리자 승인'];
-      tools.append(el('h3','조직도 진행 순서 (총 '+stepNames.length+'단계)'),guidance,fieldGoal,progress,flow,upcoming);
+      const {flow,guidance,show}=evidence.sequence(tools,'조직도',stepNames,'현장 업무는 4단계 사진 제출까지입니다.');
       // Keep a print request distinct from an explicit paper-ready confirmation.
       const printKey='enl-org-print-ready:'+JSON.stringify([u.id||u.personnelId,u.role,site.site_id]);
       const printVersion=JSON.stringify([period,doc?.revision,doc?.saved_at]);
@@ -439,18 +437,6 @@
         }catch(error){note.textContent=evidence.error(error);}
         finally{busy=false;if(form)form.inert=false;update();}
       };
-      const completedRows=stepNames.map((name,index)=>{
-        const row=el('li'),checkmark=el('span','✓','org-chart-check');
-        checkmark.setAttribute('aria-hidden','true');
-        row.append(checkmark,el('strong',(index+1)+'단계 '+name+' 완료'));
-        progress.append(row);
-        return row;
-      });
-      const upcomingRows=stepNames.slice(1).map((name,index)=>{
-        const row=el('li',(index+2)+'단계 '+name);
-        upcoming.append(row);
-        return row;
-      });
       function update(){
         // An edit restarts the sequence for the unsaved version only.
         const writing=!historic&&(!doc||dirty);
@@ -461,14 +447,7 @@
         else if(locked)completed=5;
         else if(state==='pending')completed=4;
         else completed=printStage?3:2;
-        const step=historic||completed===stepNames.length?0:completed+1;
-        completedRows[2].querySelector('strong').textContent=printStage==='requested'&&completed===3?'3단계 출력 요청 완료':'3단계 출력 완료';
-        completedRows.forEach((row,index)=>{row.hidden=index>=completed;});
-        progress.hidden=completed===0;
-        upcomingRows.forEach((row,index)=>{row.hidden=index+2<=step;});
-        upcoming.hidden=!step||step===stepNames.length;
-        fieldGoal.hidden=historic;
-        fieldGoal.textContent=!step?'전체 5단계 완료':step===5?'현장 업무 완료. 안전관리자 승인 대기 중입니다.':'현장 업무는 4단계 사진 제출까지입니다.';
+        const step=show(completed,{historic,requested:printStage==='requested'});
 
         if(save)save.disabled=busy||!editable||step!==2;
         if(check)check.disabled=busy||dirty||historic||!doc||!maySubmit||locked||state==='pending';
@@ -480,9 +459,6 @@
         if(remove)remove.disabled=busy||dirty||!mayDelete;
         for(const {item,control,step:actionStep,heading} of actions){
           if(!actionStep){item.hidden=control.disabled;continue;}
-          item.hidden=actionStep!==step;
-          if(!item.hidden)item.setAttribute('aria-current','step');
-          else item.removeAttribute('aria-current');
           const canAct=actionStep<=2?editable:actionStep===3?!!doc:actionStep===4?maySubmit:admin;
           item.dataset.actionState=canAct?'required':'general';
           item.setAttribute('aria-label',heading+' / '+(canAct?'현재 단계':'담당자 처리 대기'));
