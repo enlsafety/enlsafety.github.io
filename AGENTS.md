@@ -9,3 +9,7 @@
 ## Safety document management
 - For every current or future menu in 안전보건 서류관리, use 01. 안전보건조직 as the UI reference. Use window.enlDocumentWorkspace from document-photo-viewer.js and organization.css for the folder rail, mobile controls, site grid, status colors, document cards, progress marks and back navigation. Extend the shared component for changes instead of forking a layout.
 - For staged documents use the org-chart-view header, detail and workflow areas and enlDocumentEvidence.sequence/guide. Keep the module's own authorized actions, site scope, data, review rules, and print format. Do not enable unfinished modules or add artificial approval steps. Test field and safety roles, read-only access, mobile and desktop, including print and upload where supported.
+
+## Web app releases
+- For every production client release, update changed JS/CSS URLs in stable412.html, then run `node scripts/release-build.cjs` once on top of the latest main revision. Commit version.json, stable412.html, index.html and sw-v418.js together with the changes. Verify with `node scripts/release-build.cjs --check`. An asset query string alone does not trigger the in-app update prompt.
+- After Pages deploys, verify version.json and the actual HTML and changed asset URLs at https://safety.enlife.co.kr/. Test a previous build and an already current client. Do not trigger a global logout or admin-wide refresh to test the notice.
