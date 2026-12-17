@@ -47,6 +47,12 @@
     const now=Date.now(),u=new URL(t.entry,location.href);
     u.searchParams.set('_latest',t.build||t.ver||CURRENT_BUILD);
     u.searchParams.set('_ts',String(now));
+    const direct=window.ENLHub?.inspectionLink?.(location.href);
+    if(direct){
+      u.searchParams.set('enlRoute',direct.key);
+      u.searchParams.set('site',direct.site);
+      u.searchParams.set('doc',direct.doc);
+    }
     try{location.replace(u.toString())}catch(e){location.href=u.toString()}
   }
   async function globalCall(method='GET',body=null,timeout=7000){

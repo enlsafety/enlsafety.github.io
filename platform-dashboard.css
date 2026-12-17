@@ -11,7 +11,15 @@
 .safety-ui #app:has(.platform-hub) .logo{width:40px;height:40px;flex:none;border:0;border-radius:0;background:transparent;color:#0756ff;padding:0;box-shadow:none}
 .safety-ui #app:has(.platform-hub) .logo .enl-system-mark{width:100%;height:100%;object-fit:contain}
 .safety-ui #app:has(.platform-hub) .topbar-tools{display:flex;flex:none;gap:12px;width:auto;max-width:none;margin:0}
-.safety-ui #app:has(.platform-hub) .topbar-tools>:not(.hub-search,.hub-bell){display:none!important}
+.safety-ui #app:has(.platform-hub) .topbar-tools>:not(.hub-search,.hub-bell,.harness-launch){display:none!important}
+#app .topbar-tools .harness-launch{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:none;min-height:36px;padding:0 11px;border:1px solid #a6c8e5;border-radius:20px;background:#e5f4ff;color:#174569;font-size:12px;font-weight:800;white-space:nowrap}
+#app .topbar-tools .harness-launch span:first-child{font-size:18px;line-height:1}
+#app .topbar-tools .harness-launch:focus-visible{outline:2px solid #3377b4;outline-offset:2px}
+@media(max-width:850px){
+ .safety-ui #app:has(.platform-hub) .topbar:has(.topbar-tools .harness-launch){grid-template-columns:30px minmax(0,1fr) 104px 40px!important}
+ #app .topbar-tools .harness-launch{min-width:36px;padding:0 4px}
+ #app .topbar-tools .harness-launch .harness-launch-label{display:none}
+}
 .safety-ui #app:has(.platform-hub) .topbar-tools .hub-search{width:clamp(220px,24vw,360px);height:36px;min-height:36px;display:flex;align-items:center;gap:10px;padding:0 16px;background:#f7faff;border:1px solid #c4cdf3;border-radius:26px;color:#354676;box-shadow:inset 0 0 0 3px #fff;white-space:nowrap;font-size:12px}
 .hub-search svg{width:21px;height:21px;flex:none;color:#071947}.hub-search kbd{font:700 11px Arial;background:#e7eefb;border-radius:7px;padding:4px 6px;margin-left:auto;color:#15275c}.hub-search span{overflow:hidden;text-overflow:ellipsis}
 .safety-ui #app:has(.platform-hub) .hub-bell{display:grid;place-items:center;width:42px;padding:0;appearance:none;border:0;border-radius:0;background:transparent;box-shadow:none;color:#0d2056;min-height:42px}.hub-bell svg{display:block;width:24px;height:24px;background:transparent}
