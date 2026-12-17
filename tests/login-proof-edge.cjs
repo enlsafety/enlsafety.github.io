@@ -20,7 +20,7 @@ async function fixture(guarded=false){
  const tag=conn=>async(parts,...args)=>(await conn.query(parts.reduce((s,p,i)=>s+(i?'$'+i:'')+p,''),args)).rows;function postgres(){
    let closed=false;
    const sql=(...args)=>{if(closed)throw Error('CONNECTION_ENDED');return tag(db)(...args)};
-   sql.begin=f=>{if(closed)throw Error('CONNECTION_ENDED');return db.transaction(tx=>f(tag(tx)))};
+   sql.begin=f=>{if(closed)throw Error('CONNECTION_ENDED');return db.transaction(tx=>f(Object.assign(tag(tx),{json:JSON.stringify})))};
    sql.json=JSON.stringify;sql.end=async()=>{closed=true};
    return sql;
  }
@@ -62,6 +62,16 @@ if(require.main===module)(async()=>{const {db,call,mailbox}=await fixture();let 
  r=await call({action:'lookup',name:'QA 안전'});check(r.status===200&&r.body.options.length===1,'public affiliation lookup unchanged');
  r=await call({action:'hq_list',actor:safety,actorPasswordHash:'qa-auth-safety-proof-472'});check(r.status===200&&r.body.users.length===2,'valid active safety can list HQ');
  r=await call({action:'hq_upsert',actor:safety,actorPasswordHash:'qa-auth-safety-proof-472',user:hqTarget});check(r.status===200&&r.body.user.id===hqTarget.id,'valid active safety can manage synthetic HQ');check((await db.query("select count(*) n from private.enl_duty_assignments where ended_at is null")).rows[0].n===2,'HQ multiselect stored separately');
+ await db.exec(`create table private.enl_talk_contacts(user_id text primary key,person text not null,email text not null,phone text not null,updated_at timestamptz not null default now(),updated_by text not null)`);
+ const directory=body=>call({...body,actor:safety,actorPasswordHash:'qa-auth-safety-proof-472'});
+ const hqEdit={...hqTarget,phone:'010-1111-2222',expectedPhone:'',email:'contact@example.invalid'};
+ delete hqEdit.passwordHash;
+ check((await directory({action:'hq_upsert',user:hqEdit})).status===200,'HQ contact saved with duties');
+ const listed=await directory({action:'hq_list',roster:true});
+ check(listed.body.users.find(x=>x.id===hqEdit.id).phone==='01011112222','authorized roster reads the signature contact');
+ check(!(await directory({action:'hq_list'})).body.users.some(x=>'phone' in x),'regular HQ synchronization excludes contacts');
+ check((await directory({action:'hq_upsert',user:hqEdit})).status===409,'stale phone rejected');
+ check((await directory({action:'hq_upsert',user:{...hqEdit,phone:'010'}})).status===400,'invalid phone rejected');
  check((await call({action:'hq_list',actor:{id:'qa-auth-manager-472',role:'safety'},actorPasswordHash:'qa-auth-manager-proof-472'})).status===403,'stored role blocks safety impersonation');
  check((await call({action:'hq_list',actor:{...safety,role:'manager'},actorPasswordHash:'qa-auth-safety-proof-472'})).status===403,'claimed role must match safety');
  for(const active of [false,null]){await db.query('update public.enl_hq_users set active=$1 where user_id=$2',[active,safety.id]);check((await call({action:'hq_list',actor:safety,actorPasswordHash:'qa-auth-safety-proof-472'})).status===403,'inactive/null safety denied');}

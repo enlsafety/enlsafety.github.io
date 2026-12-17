@@ -3,6 +3,7 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const {stripTypeScriptTypes}=require('node:module');
 (async()=>{const {db,call:login,mailbox}=await require('./login-proof-edge.cjs').fixture(true);
  await db.exec(fs.readFileSync('supabase/migrations/20261217043243_shared_roster_queue.sql','utf8'));
+ await db.exec(fs.readFileSync('supabase/migrations/20261217234410_enl_shared_employment.sql','utf8'));
  await db.exec(`alter table enl_site_master add source text, add needs_verification boolean,add updated_by_id text,add updated_by_name text,add updated_by_position text,add updated_by_role text,add safety_card_profile jsonb;
  create table enl_site_audit(site_id text,action text,editor_id text,editor_name text,editor_role text,editor_position text,before_payload jsonb,after_payload jsonb);
  create table private.enl_safety_cards(site_id text,revision integer,template_version text,content jsonb,source text,actor_id text,actor_name text);`);
@@ -124,7 +125,14 @@ const {stripTypeScriptTypes}=require('node:module');
    await db.query("insert into enl_site_personnel(personnel_id,site_id,name,job_title,access_role,active,pin_hash) values($1,$2,$3,'서무','field',true,$4)",['manager-'+site,site,'서무'+site,'proof-'+site]);
  }
  const viewAt=async site=>(await fieldAt(site,{action:'personnel_pull',roster:true})).body.personnel;
+ await db.exec("update private.enl_shared_roster set employment_type='상용직'");
+ await db.exec('create table private.enl_talk_contacts(user_id text primary key,person text,email text,phone text)');
+ const globalQuery={action:'personnel_pull',siteId:'*',roster:true,query:batch[1].name,employment:'상용직'};
+ check((await call({...globalQuery,actor:field,actorPinHash:'qa-auth-field-proof-472'})).status===403,'field cannot search all sites');
+ const globalRows=await call({...globalQuery,actor:safety,actorPasswordHash:'qa-auth-safety-proof-472'});
+ check(globalRows.body.personnel?.some(x=>x.site_id==='shared'&&x.name===batch[1].name),'global filter includes pending workers once');
  const waiting=(await viewAt('s24')).find(x=>x.pending);
+ check(waiting.employment_type==='상용직','pending employment visible before allocation');
  check(waiting&&(await viewAt('s25')).some(x=>x.personnel_id===waiting.personnel_id)&&!(await viewAt('s80')).some(x=>x.pending),'shared rows limited to the pair');
  check((await upload(batch)).body.result.every(x=>x.state==='same'),'shared import idempotent');
  const assign=(source,dest)=>fieldAt(source,{action:'personnel_upsert',person:{pendingId:waiting.personnel_id,siteId:source,destination:dest,expectedUpdatedAt:waiting.updated_at,accessRole:'worker',jobTitle:'일반근로자',name:waiting.name,phone:waiting.phone,employmentType:'일용직'}});
