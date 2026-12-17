@@ -30,7 +30,7 @@
   window.enlCurrentActor=actor;
 
   function withActorProof(body){
-    if(!['email_gate_manage','email_gate_set','hq_list','hq_upsert','personnel_import','personnel_pull','personnel_upsert','personnel_retire','personnel_delete'].includes(body?.action))return body;
+    if(!['sign_targets','sign_create','email_gate_manage','email_gate_set','hq_list','hq_upsert','personnel_import','personnel_pull','personnel_upsert','personnel_retire','personnel_delete'].includes(body?.action))return body;
     const u=currentUser?.(),id=String(body?.actor?.id||'');
     if(!id||String(u?.id||u?.personnelId||'')!==id)return body;
     let stored=null,local=null;
@@ -91,6 +91,19 @@
         }
         return;
       }
+      if(r.workerChoices?.length){
+        const panel=document.getElementById('loginIdentity411');panel.hidden=false;
+        status('동명이인이 있습니다. 본인 소속을 선택해 주세요.');
+        for(const choice of r.workerChoices){
+          const b=document.createElement('button');b.type='button';b.className='login411-aff-btn';b.textContent=choice.label+' · 일반근로자';
+          b.onclick=()=>lookup(true,choice.accountKey);panel.append(b);
+        }
+        if(r.otherAccounts){
+          const b=document.createElement('button');b.type='button';b.className='login411-aff-btn';b.textContent='관리자 계정';
+          b.onclick=()=>lookup(true,'staff');panel.append(b);
+        }
+        return;
+      }
       if(r.ambiguous||r.options?.length>1){
         status('동명이인이 있습니다. 등록된 회사 이메일 또는 공통 사용자 ID로 본인을 구분해 주세요.');
         const panel=document.getElementById('loginIdentity411');panel.hidden=false;
@@ -102,6 +115,12 @@
       if(seq!==lookupSeq||!nameField.isConnected||nameField.value.trim()!==name)return;
       selected=o;const aff=document.getElementById('loginAff411');aff.hidden=false;aff.textContent=o.affiliationLabel;
       const email=document.getElementById('loginEmail411');email.hidden=false;
+      if(o.workerOnly){
+        email.replaceChildren();email.hidden=true;
+        if(!o.requiresPassword){status('비밀번호가 설정되지 않았습니다. 현장관리자에게 문의해 주세요.','err');return}
+        status('근로자 계정입니다. 비밀번호를 입력해 주세요.');
+        renderPassword(o);document.getElementById('loginPassword411')?.focus();return;
+      }
       if(o.passwordOnly){
         email.replaceChildren();
         status('시연 계정입니다. 비밀번호를 입력해 주세요.');
@@ -359,12 +378,13 @@
     const u=currentUser();
     try{if(typeof window.enlRenderApp==='function')window.enlRenderApp(u);else if(typeof renderShell==='function')renderShell(u)}
     catch(e){console.error('post-login render failed',e);if(typeof window.enlRenderFatal==='function')window.enlRenderFatal(e);else alert('로그인은 완료됐지만 화면을 불러오지 못했습니다. 최신화 후 다시 시도해 주세요.')}
+    if(u?.role==='worker')return;
     window.enlOfferDevicePasswordChange?.(u);
     setTimeout(()=>window.enlIncidentSyncNow?.(),250);
   }
   function saveSiteSession(person,passwordHash=''){
     const kind=person.access_role==='field'?'field':'worker';
-    const p={id:String(person.personnel_id||person.id||''),personnelId:String(person.personnel_id||person.id||''),name:person.name,position:person.job_title||person.position||(kind==='field'?'현장관리':'일반근로자'),role:kind,siteId:person.site_id||person.siteId,active:person.active!==false};if(passwordHash)p.pinHash=passwordHash;
+    const p={id:String(person.personnel_id||person.id||''),personnelId:String(person.personnel_id||person.id||''),name:person.name,position:person.job_title||person.position||(kind==='field'?'현장관리':'일반근로자'),role:kind,siteId:person.site_id||person.siteId,active:person.active!==false};if(kind==='field'&&passwordHash)p.pinHash=passwordHash;
     session=kind==='worker'?{loggedAt:nowISO(),worker:p}:{loggedAt:nowISO(),manager:p};saveSession();return p;
   }
   window.enlLoginToJointSite=async(option,passwordHash,isCurrent,nextWorkspace)=>{
@@ -389,6 +409,7 @@
   };
   function loginError(e){
     switch(e.message){
+      case 'attempts_exceeded':return '비밀번호를 5회 잘못 입력했습니다. 15분 후 다시 시도해 주세요.';
       case 'invalid_login':return '비밀번호가 일치하지 않거나 계정 정보가 변경됐습니다. 이름을 다시 조회한 후 입력해 주세요.';
       case 'device_cancelled':return '이메일 인증을 취소했습니다.';
       case 'mail_unavailable':return '인증메일을 보내지 못했습니다. 잠시 후 다시 시도해 주세요.';

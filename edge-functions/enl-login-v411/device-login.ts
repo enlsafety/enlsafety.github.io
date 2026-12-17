@@ -31,13 +31,40 @@ export async function loginPolicy(sql:any,key:string,email:string){
 export async function confirmEmail(tx:any,key:string,email:string){
  await tx`update private.enl_password_schedule set verified_email=${email} where account_key=${key}`;
 }
+// The role comes from the locked database row. A worker token cannot satisfy a site-manager session check.
+export async function workerLogin(sql:any,p:any,body:any,reply:any){
+ if(!validToken(body.deviceKey))return reply({ok:false,message:'device_client_update_required'},409);
+ const device=await hashToken(body.deviceKey),key='worker:'+p.personnel_id;
+ return sql.begin(async(tx:any)=>{
+  const [u]=await tx`select p.personnel_id,p.name,p.site_id,p.job_title,p.pin_hash,m.site_name
+    from public.enl_site_personnel p join public.enl_site_master m on m.site_id=p.site_id and m.active
+    where p.personnel_id::text=${p.personnel_id} and p.site_id=${p.site_id} and p.active and p.access_role='worker'
+    and p.job_title not in ('현장소장','파트장','서무') for update of p`;
+  if(!u||u.name!==p.name||!u.pin_hash)return reply({ok:false,message:'invalid_login'},403);
+  await tx`insert into private.enl_email_enrollment_attempts(account_key) values(${key}) on conflict do nothing`;
+  const [a]=await tx`select failures,started_at from private.enl_email_enrollment_attempts where account_key=${key} for update`;
+  const fresh=Date.now()-new Date(a.started_at).getTime()<900000;
+  if(fresh&&a.failures>=5)return reply({ok:false,message:'attempts_exceeded'},429);
+  if(!body.passwordHash||body.passwordHash!==u.pin_hash){
+    await tx`update private.enl_email_enrollment_attempts set failures=${fresh?a.failures+1:1},
+      started_at=case when ${fresh} then started_at else now() end where account_key=${key}`;
+    return reply({ok:false,message:'invalid_login'},401);
+  }
+  await tx`delete from private.enl_email_enrollment_attempts where account_key=${key}`;
+  await tx`insert into private.enl_login_devices(account_key,device_hash,email) values(${key},${device},'') on conflict do nothing`;
+  return reply({ok:true,person:{personnel_id:u.personnel_id,name:u.name,site_id:u.site_id,site_name:u.site_name,
+   access_role:'worker',job_title:u.job_title,active:true},...await issueSession(tx,key,device),
+   passwordPolicy:await schedule(tx,'site:'+u.personnel_id)});
+ });
+}
+
 export async function finishLogin(sql:any,key:string,body:any,result:any,send:any,verifier:any,reply:any){
  if(!validToken(body.deviceKey))return reply({ok:false,message:'device_client_update_required'},409);
  const device=await hashToken(body.deviceKey),hq=key.startsWith('hq:'),id=key.slice(key.indexOf(':')+1);
  return sql.begin(async(tx:any)=>{
   // Lock the actual account first, in the same order as password/email updates.
   const [u]=hq?await tx`select email,password_hash as proof from public.enl_hq_users where user_id=${id} and active for update`:
-    await tx`select email,pin_hash as proof from public.enl_site_personnel where personnel_id::text=${id} and active for update`;
+    await tx`select email,pin_hash as proof from public.enl_site_personnel where personnel_id::text=${id} and active and access_role='field' for update`;
   const email=String(u?.email||'').trim().toLowerCase();
   if(!u||!u.proof||u.proof!==body.passwordHash)return reply({ok:false,message:'invalid_login'},403);
   const policy=await loginPolicy(tx,key,email);

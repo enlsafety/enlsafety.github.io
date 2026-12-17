@@ -72,7 +72,8 @@
         const currentPasswordHash=await hash(current),newPasswordHash=await hash(newPw);
         const changed=await api({action:'password_change_self',actor:actor(u),currentPasswordHash,newPasswordHash});
         if(!currentUser?.()||accountKey(currentUser())!==key)return;
-        window.enlDeviceAuth.capture(key,changed);syncLocalPassword(newPasswordHash);
+        window.enlDeviceAuth.capture(key,changed);if(u.role!=='worker')syncLocalPassword(newPasswordHash);
+        else document.querySelector('#workerInitial')?.remove();
         form.reset();
         if(dialog?.open)dialog.close('confirmed');else if(!dialog&&form.isConnected)closeModal();
         await window.enlUpdateRememberedProof?.(key,newPasswordHash);
@@ -84,7 +85,7 @@
   }
   window.enlOpenSelfPasswordChange420=openSelfChange;
   function navigation(){
-    const u=currentUser?.();if(!eligibleSelf(u)||!window.enlDeviceAuth.validFor(u))return;
+    const u=currentUser?.();if(u?.role==='worker'||!eligibleSelf(u)||!window.enlDeviceAuth.validFor(u))return;
     if(document.hidden||document.querySelector('.enl420-device-dialog[open],#enl420SelfForm'))return;
     const token=window.enlDeviceAuth.active()?.token;
     if(checkedSession===token&&Date.now()<checkAfter)return;

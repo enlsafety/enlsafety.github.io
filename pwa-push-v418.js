@@ -15,7 +15,8 @@
   const repairedUsers=new Set();
   const roleNorm=v=>String(v||'')==='final'?'manager':String(v||'');
   const esc=v=>String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
-  const actor=()=>{try{return window.enlCurrentActor?.()||null}catch(e){return null}};
+  const signedIn=()=>{try{return window.enlCurrentActor?.()||null}catch(e){return null}};
+  const actor=()=>{const u=signedIn();return u?.role==='worker'?null:u};
   const isStandalone=()=>window.matchMedia?.('(display-mode: standalone)').matches===true||window.navigator.standalone===true;
   const isIOS=()=>/iPad|iPhone|iPod/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
   const isAndroid=()=>/Android/i.test(navigator.userAgent);

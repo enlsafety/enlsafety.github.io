@@ -12,7 +12,8 @@
   let readyTimer=null,pendingOpenTimer=null,claimTimer=null;
 
   const roleNorm=v=>String(v||'')==='final'?'manager':String(v||'');
-  const actor=()=>{try{return window.enlCurrentActor?.()||window.currentUser?.()||null}catch(e){try{return window.currentUser?.()||null}catch(_){return null}}};
+  const signedIn=()=>{try{return window.enlCurrentActor?.()||window.currentUser?.()||null}catch(e){try{return window.currentUser?.()||null}catch(_){return null}}};
+  const actor=()=>{const u=signedIn();return u?.role==='worker'?null:u};
   const userId=u=>String(u?.id||u?.personnelId||u?.username||'');
   const esc=v=>String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
   const urgent=i=>['urgent','immediate'].includes(String(i?.priority||''))||['major','potentialMajor','fatal'].includes(String(i?.severity||''));

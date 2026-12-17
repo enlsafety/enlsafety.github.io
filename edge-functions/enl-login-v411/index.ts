@@ -1,5 +1,6 @@
-import { finishLogin, schedule, loginPolicy, confirmEmail } from "./device-login.ts";
-import { login as Deno } from "../_shared/device-runtime.ts";
+import { workerActions } from "./worker-actions.ts";
+import { workerLogin, finishLogin, schedule, loginPolicy, confirmEmail } from "./device-login.ts";
+import { login as Deno, isAllowedOrigin } from "../_shared/device-runtime.ts";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import postgres from "npm:postgres@3.4.5";
 
@@ -35,7 +36,7 @@ async function sendEnrollmentCode(email:string,code:string){
 Deno.serve(async(req:Request)=>{
   if(req.method==="OPTIONS")return new Response("ok",{headers});
   if(req.method!=="POST")return json({ok:false,message:"method_not_allowed"},405);
-  const origin=req.headers.get("origin")||"";if(origin&&origin!==ORIGIN)return json({ok:false,message:"origin_not_allowed"},403);
+  const origin=req.headers.get("origin")||"";if(!isAllowedOrigin(origin))return json({ok:false,message:"origin_not_allowed"},403);
   if(req.headers.get("x-enl-app")!==CLIENT)return json({ok:false,message:"invalid_client"},403);
   const dbUrl=Deno.env.get("SUPABASE_DB_URL")||"";if(!dbUrl)return json({ok:false,message:"server_not_configured"},500);
   let body:any={};try{body=await req.json()}catch{return json({ok:false,message:"invalid_json"},400)}
@@ -77,6 +78,8 @@ Deno.serve(async(req:Request)=>{
       const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',iterations:210000,salt:enc.encode(salt)},key,256);
       return Array.from(new Uint8Array(bits),n=>n.toString(16).padStart(2,'0')).join('');
     }
+    if(['worker_list','worker_sign','sign_targets','sign_create'].includes(action))
+      return await workerActions(sql,body,verifiedActor,json);
     if(action==="email_gate_manage"||action==="email_gate_set"){
       const v=await verifiedActor();if(v?.role!=="safety")return json({ok:false,message:"forbidden"},403);
       const [gate]=await sql`select owner_id,salt from private.enl_email_enrollment_gate where singleton`;
@@ -102,6 +105,7 @@ Deno.serve(async(req:Request)=>{
           await tx`select * from public.enl_site_personnel where personnel_id::text=${id} and active for update`;
         if(!account||norm(account.name)!==norm(name)||(hq?affiliation(account).id:'site:'+account.site_id)!==site)
           return json({ok:false,message:'invalid_account'},403);
+        if(!hq&&account.access_role==='worker')return json({ok:false,message:'forbidden'},403);
         if(clean(account.email))return json({ok:false,message:'email_already_registered'},409);
         await tx`insert into private.enl_email_enrollment_attempts(account_key) values(${key}) on conflict do nothing`;
         const [attempt]=await tx`select failures,started_at from private.enl_email_enrollment_attempts where account_key=${key} for update`;
@@ -191,7 +195,11 @@ Deno.serve(async(req:Request)=>{
       if(hq?.active&&hqAllowed(hq.role)){const a=affiliation(hq);options.push({accountKey:'hq:'+hq.user_id,kind:'hq',affiliationId:a.id,affiliationLabel:a.label,name:hq.name,role:hqRole(hq.role),position:hq.position,requiresPassword:true,companyLocal:localPart(hq.email),hasEmail:!!clean(hq.email)});}
       async function selectedOptions(list:any[]){
         const o=list[0];
-        if(list.length===1)Object.assign(o,await loginPolicy(sql,o.accountKey,o.companyLocal?o.companyLocal+companyDomain:""));
+        if(list.length===1){
+          if(o.kind==='site'&&o.accessRole==='worker'&&!isFieldTitle(o.position)){
+            o.passwordOnly=true;o.workerOnly=true;o.companyLocal='';o.hasEmail=false;
+          }else Object.assign(o,await loginPolicy(sql,o.accountKey,o.companyLocal?o.companyLocal+companyDomain:""));
+        }
         return list;
       }
       if(body.fixedAccount&&options.length>1){
@@ -201,6 +209,10 @@ Deno.serve(async(req:Request)=>{
         if((!key&&!email||matched.length>1)&&candidates.length>1&&candidates.every(o=>o.kind==='site'&&o.accessRole==='field'&&o.companyLocal&&o.companyLocal===candidates[0].companyLocal)){
           // Shared addresses can only be assigned to explicitly linked accounts by the database.
           return json({ok:true,name,ambiguous:true,options:[],jointSites:candidates.map(o=>({accountKey:o.accountKey,label:o.affiliationLabel}))});
+        }
+        if(!key&&!email&&options.some(o=>o.accessRole==='worker'&&o.requiresPassword&&sites.has(o.siteId))){
+          const choices=options.filter(o=>o.accessRole==='worker'&&o.requiresPassword&&sites.has(o.siteId)).map(o=>({accountKey:o.accountKey,label:o.affiliationLabel}));
+          return json({ok:true,name,workerChoices:choices,otherAccounts:options.length>choices.length,options:[]});
         }
         return json({ok:true,name,ambiguous:matched.length!==1,options:matched.length===1?await selectedOptions(matched):[]});
       }
@@ -215,7 +227,8 @@ Deno.serve(async(req:Request)=>{
       const matches=rows.filter((p:any)=>norm(p.name)===norm(name)&&(!key||key==='site:'+p.personnel_id));
       if(matches.length!==1)return json({ok:false,message:"account_not_unique"},403);
       const p=matches[0],manager=p.access_role==='field'||isFieldTitle(p.job_title);
-      if((manager||clean(p.pin_hash))&&(!passwordHash||!p.pin_hash||!sameProof(p.pin_hash,passwordHash)))return json({ok:false,message:"invalid_login"},401);
+      if(!manager&&p.access_role==='worker')return await workerLogin(sql,p,body,json);
+      if(!manager||!passwordHash||!p.pin_hash||!sameProof(p.pin_hash,passwordHash))return json({ok:false,message:"invalid_login"},401);
       if(clean(p.email)&&clean(body.companyLocal)&&clean(body.companyLocal).toLowerCase()!==localPart(p.email))return json({ok:false,message:'use_email_registration'},409);
       const names=await siteMap();return await finishLogin(sql,'site:'+p.personnel_id,body,{ok:true,person:{personnel_id:p.personnel_id,site_id:p.site_id,site_name:names.get(p.site_id)||p.site_id,name:p.name,job_title:p.job_title,access_role:manager?'field':'worker',active:true,email:p.email||''}},sendEnrollmentCode,verifier,json);
     }
@@ -230,7 +243,8 @@ Deno.serve(async(req:Request)=>{
     if(['password_schedule','claim_password_reminder','defer_password_year','device_logout'].includes(action)){
       const key=(['field','worker'].includes(actor.role)?'site:':'hq:')+actor.id;
       if(action==='device_logout'){
-        await sql`delete from private.enl_device_sessions where account_key=${key} and token_hash=${await sha256(body.deviceSession)}`;
+        const sessionKey=actor.role==='worker'?'worker:'+actor.id:key;
+        await sql`delete from private.enl_device_sessions where account_key=${sessionKey} and token_hash=${await sha256(body.deviceSession)}`;
         return json({ok:true});
       }
       if(action==='claim_password_reminder'){

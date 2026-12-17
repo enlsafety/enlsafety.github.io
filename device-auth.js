@@ -29,13 +29,15 @@
    const a=active();if(!a)return fetchOriginal(input,init);
    let body;try{body=JSON.parse(init.body)}catch{return fetchOriginal(input,init)}
    if(!body?.actor||a.key!==keyOf(body.actor))return fetchOriginal(input,init);
+   if(body.actor.role==='worker'&&!['worker_list','worker_sign','device_logout','password_change_self','password_schedule'].includes(body.action))
+     return new Response(JSON.stringify({ok:false,message:'forbidden'}),{status:403,headers:{'Content-Type':'application/json'}});
    const response=await fetchOriginal(input,{...init,redirect:'error',body:JSON.stringify({...body,deviceSession:a.token})});
    if(response.status===403&&(await response.clone().json().catch(()=>({}))).message==='device_session_required')expire(a.token);
    return response;
  };
  function logout(){
    const a=active();if(!a)return;
-   const p=a.key.indexOf(':'),role=a.key.startsWith('site:')?'field':'manager';
+   const p=a.key.indexOf(':'),role=window.enlCurrentActor?.()?.role==='worker'?'worker':a.key.startsWith('site:')?'field':'manager';
    clear();
    fetchOriginal(loginUrl,{method:'POST',keepalive:true,redirect:'error',headers:{'Content-Type':'application/json','x-enl-app':'incident-report-v2'},
     body:JSON.stringify({action:'device_logout',actor:{id:a.key.slice(p+1),role},deviceSession:a.token})}).catch(()=>{});

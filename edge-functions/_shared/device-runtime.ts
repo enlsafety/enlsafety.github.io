@@ -40,7 +40,9 @@ function runtime(publicActions:string[]){
    const a=b.actor;
    if(!a?.id||!['worker','field','manager','final','executive','safety'].includes(a.role)||!validToken(b.deviceSession))
      return finish(reject(403,'device_session_required'));
-   const key=(a.role==='worker'||a.role==='field'?'site:':'hq:')+a.id;
+   if(a.role==='worker'&&!['worker_list','worker_sign','device_logout','password_change_self','password_schedule'].includes(b.action))
+     return finish(reject(403,'forbidden'));
+   const key=(a.role==='worker'?'worker:':a.role==='field'?'site:':'hq:')+a.id;
    try{
     pool??=postgres(native.env.get('SUPABASE_DB_URL')||'',{prepare:false,max:1,idle_timeout:5,connect_timeout:5});
     const [row]=await pool`select 1 from private.enl_device_sessions where token_hash=${await hashToken(b.deviceSession)}

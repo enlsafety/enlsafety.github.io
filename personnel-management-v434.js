@@ -256,6 +256,9 @@
     if(!root||!mounted(root))return;
     ensureCss();
     root.innerHTML=`<section class="pm434"><section class="panel"><div class="pm434-head"><div><div class="ey">SITE PERSONNEL</div><h2>근무자 등록</h2><p>${ex(['s15','s16'].includes(u.siteId)?'알펜시아':siteLabel(u.siteId))}의 일반근로자를 관리하고 본인 정보를 수정할 수 있습니다.</p></div><button type="button" class="pm434-back" id="pm434Back">← 현장 홈</button></div></section><div id="pm434Body"><section class="panel"><div class="empty compact">근무자 명단을 불러오는 중입니다.</div></section></div></section>`;
+    const request=document.createElement('button');request.type='button';request.className='pm434-back';request.textContent='근로자 서명 요청';
+    request.onclick=()=>window.enlRequestWorkerSignatures(u,u.siteId);
+    root.querySelector('.pm434-head').after(request);
     root.querySelector('#pm434Back').onclick=()=>window.enlFieldHome?.(u);
     root.firstElementChild.registrationOwner=JSON.stringify([u.id,u.role,u.siteId||'']);
     const body=root.querySelector('#pm434Body');

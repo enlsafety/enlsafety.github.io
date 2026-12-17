@@ -189,6 +189,7 @@
           add('700 관리자 등록',()=>start('new-manager','',options.find(s=>s.site_id==='s16')));
         }else add('현장관리자 등록',()=>start('new-manager'));
         add('일반근로자 일괄 등록',()=>start('batch'));
+        add('근로자 서명 요청',()=>window.enlRequestWorkerSignatures(u,site.site_id));
       };
       window.enlRosterImport(page,u,options,live,()=>{if(select.value&&select.value!=='hq')select.onchange()});
       if(combined&&resume?.site==='s16')resume.site='s15';

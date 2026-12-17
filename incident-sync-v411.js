@@ -6,7 +6,7 @@
   const CLIENT='incident-report-v2';
   const roleNorm=v=>String(v||'')==='final'?'manager':String(v||'');
 
-  function actor(){const u=currentUser();return u?{id:u.id||u.personnelId||u.username||'',name:u.name||'',role:roleNorm(u.role),position:u.position||u.jobTitle||'',siteId:u.siteId||''}:null}
+  function actor(){const u=currentUser();return u&&u.role!=='worker'?{id:u.id||u.personnelId||u.username||'',name:u.name||'',role:roleNorm(u.role),position:u.position||u.jobTitle||'',siteId:u.siteId||''}:null}
   function authProof(){
     let u=null;try{u=currentUser?.()||null}catch(e){}
     const sessionUser=session?.manager||session?.worker||null;

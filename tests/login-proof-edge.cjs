@@ -15,6 +15,7 @@ async function fixture(guarded=false){
  await db.exec(fs.readFileSync('supabase/migrations/20261110073000_account_email_verification.sql','utf8'));
  await db.exec(fs.readFileSync('supabase/migrations/20261110083000_demo_password_login.sql','utf8'));
  await db.exec(fs.readFileSync('supabase/migrations/20261111035529_monthly_password_reminder.sql','utf8'));
+ await db.exec(fs.readFileSync('supabase/migrations/20261217050403_worker_signature_access.sql','utf8'));
  const tag=conn=>async(parts,...args)=>(await conn.query(parts.reduce((s,p,i)=>s+(i?'$'+i:'')+p,''),args)).rows;function postgres(){
    let closed=false;
    const sql=(...args)=>{if(closed)throw Error('CONNECTION_ENDED');return tag(db)(...args)};
@@ -29,6 +30,7 @@ async function fixture(guarded=false){
  const source=file=>stripTypeScriptTypes(fs.readFileSync(file,'utf8').replace(/^import .*;\r?\n/gm,'').replace(/^export /gm,''));
  vm.runInContext(source('edge-functions/_shared/device-runtime.ts'),ctx);
  vm.runInContext(source('edge-functions/enl-login-v411/device-login.ts'),ctx);
+ vm.runInContext(source('edge-functions/enl-login-v411/worker-actions.ts'),ctx);
  const evaluate=(file,policy)=>vm.runInContext('{const Deno='+(guarded?policy:'native')+';'+source(file)+'}',ctx);
  evaluate('edge-functions/enl-login-v411/index.ts','login');
  const loginHandler=handler;
@@ -103,12 +105,13 @@ if(require.main===module)(async()=>{const {db,call,mailbox}=await fixture();let 
  await db.exec("update private.enl_email_challenges set expires_at=now()-interval '1 minute'");
  check((await call({...fieldReg,action:'email_code_verify',code:mailbox.at(-1).code})).body.message==='code_expired','expiry enforced');
  const workerReg={...fieldReg,name:'QA 근로자',accountKey:'site:'+worker.personnelId,passwordHash:'',companyLocal:'qa.worker'};
- check((await call({...workerReg,registrationPassword:''})).status===403,'passwordless worker needs enrollment proof');
- check((await call(workerReg)).status===200,'worker can receive OTP');
- const workerVerify={...workerReg,action:'email_code_verify',code:mailbox.at(-1).code};
- check((await call(workerVerify)).body.message==='new_password_required','enrollment cannot silently enable passwordless access');
+ const sent=mailbox.length;
+ check((await call(workerReg)).status===403,'worker email registration disabled');
  const newPasswordHash=require('node:crypto').randomBytes(32).toString('hex');
- check((await call({...workerVerify,newPasswordHash})).status===200,'worker code and first password saved together');
+ await db.query('update enl_site_personnel set pin_hash=$1 where personnel_id=$2',[newPasswordHash,worker.personnelId]);
+ const opt=(await call({action:'lookup',fixedAccount:true,name:worker.name})).body.options[0];
+ check(opt.passwordOnly&&opt.workerOnly&&!opt.hasEmail,'no worker email prompt');
+ check(mailbox.length===sent,'no worker mail');
  const nextLogin={action:'login_site',name:worker.name,siteId:worker.siteId};
  check((await call(nextLogin)).status===401&&(await call({...nextLogin,passwordHash:newPasswordHash})).status===200,'subsequent worker login requires their own password');
  await db.query("insert into enl_site_personnel(personnel_id,site_id,name,access_role,active) values('qa-double','other-site','QA 안전','worker',true)");
@@ -133,7 +136,7 @@ if(require.main===module)(async()=>{const {db,call,mailbox}=await fixture();let 
  }
  await assert.rejects(db.query("update enl_hq_users set email=$1 where user_id=$2",[shared,safety.id]),e=>e.code==='23505');
  await db.query("update enl_site_personnel set pin_hash='worker-synthetic' where personnel_id=$1",[worker.personnelId]);
- await db.query("update enl_site_personnel set pin_hash=null where personnel_id=$1",[worker.personnelId]);
+
  const workerLogin={action:'login_site',name:worker.name,siteId:worker.siteId,accountKey:'site:'+worker.personnelId};
  check((await call(workerLogin)).status===401,'worker with an assigned password cannot skip it');
  check((await call({...workerLogin,passwordHash:'worker-synthetic'})).body.person.access_role==='worker','worker password login');

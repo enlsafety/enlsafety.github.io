@@ -141,6 +141,11 @@
     const chip=document.getElementById('userChip'),menu=document.getElementById('userMenu');if(chip&&menu)chip.onclick=()=>toggleAccountMenu(menu.classList.contains('hide'));
     menu.querySelector('[data-wf-inquiry-menu]').onclick=()=>{toggleAccountMenu(false);const frame=app.querySelector('.app-shell')?.enlWorkspaceFrame;if(frame)frame.activateWorkTab('inquiry');else window.enlRenderSafetyInquiry?.()};
     document.getElementById('logoutBtn').onclick=logout;
+    if(menu&&['field','safety'].includes(u.role)){
+      const button=document.createElement('button');button.type='button';button.textContent='근로자 서명 요청';
+      button.onclick=()=>{toggleAccountMenu(false);window.enlRequestWorkerSignatures(u)};
+      menu.insertBefore(button,document.getElementById('logoutBtn'));
+    }
     window.enlMountSiteSwitch?.(u,menu);
     document.getElementById('settingsBtn411')?.addEventListener('click',()=>window.enlOpenSystemAdmin(u));
     document.querySelectorAll('[data-shell-view]').forEach(b=>b.onclick=()=>{listReturn=null;const next=b.dataset.shellView;if(next==='history')window.enlRequestHistory?.();if(role==='safety'&&next==='report')return openSafetyReport(u);if(next==='actions'){readerPreventionSite='';readerPreventionStage='';window.enlResetActionFilter?.()}currentView=next;if(['safety','manager','executive'].includes(role)&&currentView==='incidents')safetyListFilter={queue:'incidents',title:'승인 전 사고'};try{enlPlatformSection=currentView==='home'?'hub':'incident';localStorage.setItem(ENL_PLATFORM_SECTION_KEY,enlPlatformSection)}catch(e){}renderShell(u)});
@@ -262,6 +267,7 @@
   function renderReaderHome(root,u){return renderSafetyHome(root,u)}
 
   function route(root,u){
+    if(currentUser()?.role==='worker')return window.enlRenderWorker(app,currentUser(),logout);
     const retained=root.closest('.app-shell')?.enlWorkspaceFrame?.restoreTabView?.(root);
     if(retained)return retained;
     if(currentView==='personnel'&&!window.enlCanRegisterPersonnel?.(u))currentView='platform';
@@ -280,7 +286,10 @@
   window.enlOpenSafetySiteIncidents=openSafetySiteIncidents;
   window.enlRenderHqHome=renderSafetyHome;
   window.enlSafetySiteFilter=()=>String(safetyListFilter.siteId||'');
-  window.renderShell=function(u){if(!u||u.active===false)return renderLogin();if(currentView==='more'||currentView==='system-admin')currentView=roleNorm(u.role)==='safety'?'system-admin':'platform';const previous=currentView==='home'&&document.querySelector('#view .shell411-safety-home')?homeState(u):null;
+  window.renderShell=function(u){if(!u||u.active===false)return renderLogin();
+    if(currentUser()?.role==='worker')return window.enlRenderWorker(app,currentUser(),logout);
+    if(u.role==='worker')return renderLogin();
+    if(currentView==='more'||currentView==='system-admin')currentView=roleNorm(u.role)==='safety'?'system-admin':'platform';const previous=currentView==='home'&&document.querySelector('#view .shell411-safety-home')?homeState(u):null;
     css();buildShell(u);const root=document.getElementById('view');route(root,u);
     if(previous)applyHomeState(previous);window.enlRefreshHistoryCount?.();
     return root};

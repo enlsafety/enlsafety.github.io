@@ -1,5 +1,5 @@
 import postgres from "npm:postgres@3.4.5";
-import { hasHealth as Deno, hashToken, issueSession } from "../_shared/device-runtime.ts";
+import { hasHealth as Deno, hashToken, issueSession, isAllowedOrigin } from "../_shared/device-runtime.ts";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -16,7 +16,7 @@ Deno.serve(async(req:Request)=>{
   if(req.method==="OPTIONS")return new Response("ok",{headers});
   if(req.method!=="POST")return json({ok:false,message:"method_not_allowed"},405);
   const origin=req.headers.get("origin")||"";
-  if(origin&&origin!==ORIGIN)return json({ok:false,message:"origin_not_allowed"},403);
+  if(!isAllowedOrigin(origin))return json({ok:false,message:"origin_not_allowed"},403);
   if(req.headers.get("x-enl-app")!==CLIENT)return json({ok:false,message:"invalid_client"},403);
   const url=Deno.env.get("SUPABASE_URL"),key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if(!url||!key)return json({ok:false,message:"server_not_configured"},500);
@@ -46,14 +46,15 @@ Deno.serve(async(req:Request)=>{
           await tx`select access_role as role,pin_hash as proof,site_id,job_title,phone from public.enl_site_personnel where personnel_id::text=${actorId} and active for update`;
         if(!u||roleNorm(u.role)!==actorRole||!hq&&u.site_id!==actorSite)return json({ok:false,message:'forbidden'},403);
         if(u.proof!==currentHash)return json({ok:false,message:'current_password_incorrect'},401);
-        const [session]=await tx`select device_hash from private.enl_device_sessions where token_hash=${await hashToken(body.deviceSession)} and account_key=${key} and expires_at>now()`;
+        const sessionKey=actorRole==='worker'?'worker:'+actorId:key;
+        const [session]=await tx`select device_hash from private.enl_device_sessions where token_hash=${await hashToken(body.deviceSession)} and account_key=${sessionKey} and expires_at>now()`;
         if(!session)return json({ok:false,message:'device_session_required'},403);
         const digits=String(u.phone||'').replace(/\D/g,'');
         if(!hq&&digits.length>=4&&await hashToken(digits.slice(-4))===newHash)return json({ok:false,message:'initial_password_reused'},400);
         if(hq)await tx`update public.enl_hq_users set password_hash=${newHash},updated_at=now(),updated_by_id=${actorId},updated_by_role=${actorRole} where user_id=${actorId}`;
         else await tx`update public.enl_site_personnel set pin_hash=${newHash},updated_at=now(),updated_by_id=${actorId},updated_by_role=${actorRole},updated_by_position=${u.job_title} where personnel_id::text=${actorId}`;
         const [policy]=await tx`select initial,next_prompt as "nextPrompt",now() as "serverNow" from private.enl_password_schedule where account_key=${key}`;
-        return json({ok:true,...await issueSession(tx,key,session.device_hash),passwordPolicy:policy});
+        return json({ok:true,...await issueSession(tx,sessionKey,session.device_hash),passwordPolicy:policy});
       })}finally{await sql.end({timeout:1})}
     }
 
