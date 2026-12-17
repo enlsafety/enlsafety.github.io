@@ -22,7 +22,7 @@ async function fixture(guarded=false){
    sql.json=JSON.stringify;sql.end=async()=>{closed=true};
    return sql;
  }
- const ctx={Deno:{env:{get:()=> 'isolated'},serve:h=>handler=h},postgres,Request,Response,TextEncoder,crypto,AbortSignal,fetch:async(url,opts)=>{
+ const ctx={Deno:{env:{get:()=> 'isolated'},serve:h=>handler=h},postgres,Request,Response,Headers,TextEncoder,crypto,AbortSignal,fetch:async(url,opts)=>{
   if(url.endsWith('/senders'))return Response.json({senders:[{active:true,email:'qa@example.test'}]});
   const mail=JSON.parse(opts.body);mailbox.push({to:mail.to[0].email,code:mail.textContent.match(/\d{6}/)[0]});return Response.json({messageId:'isolated'});
  }};vm.createContext(ctx);
