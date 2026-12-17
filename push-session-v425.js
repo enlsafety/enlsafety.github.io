@@ -6,10 +6,10 @@
   const CLIENT='incident-report-v2';
   const SW_URL='/sw-v418.js?v='+encodeURIComponent(document.querySelector('meta[name="enl-build"]')?.content||'4.8.13-r60');
   const PREF_PREFIX='enl_push_preferences_v1_';
-  const PENDING_KEY='enl_pending_push_incident_v425';
   const PENDING_TTL=30*60*1000;
   let claimBusy=false,lastClaimKey='',lastClaimAt=0,openBusy=false,lastUserId='';
   let readyTimer=null,pendingOpenTimer=null,claimTimer=null;
+  let pendingRouteKey='',pendingRouteSeen=0;
 
   const roleNorm=v=>String(v||'')==='final'?'manager':String(v||'');
   const signedIn=()=>{try{return window.enlCurrentActor?.()||window.currentUser?.()||null}catch(e){try{return window.currentUser?.()||null}catch(_){return null}}};
@@ -56,18 +56,33 @@
   }
   window.enlPushClaimCurrentDevice=()=>claimForCurrentUser(true);
 
-  function savePendingFromUrl(){
-    let url;try{url=new URL(location.href)}catch(e){return}
-    const id=String(url.searchParams.get('incident')||'').trim();if(!id)return;
-    const item={incidentId:id,kind:String(url.searchParams.get('kind')||''),at:Date.now()};
-    try{localStorage.setItem(PENDING_KEY,JSON.stringify(item))}catch(e){}
-    url.searchParams.delete('incident');url.searchParams.delete('kind');url.searchParams.delete('push');
-    try{history.replaceState(history.state,'',url.pathname+(url.searchParams.toString()?'?'+url.searchParams.toString():'')+url.hash)}catch(e){}
+  // Keep the unfinished navigation in this tab's URL. No shared storage or peer window can claim it.
+  function readPendingRoute(){
+    let url;try{url=new URL(location.href)}catch(e){return null}
+    if(url.searchParams.getAll('incident').length!==1)return null;
+    const incidentId=String(url.searchParams.get('incident')||'').trim();
+    if(!incidentId)return null;
+    return {url,incidentId,kind:String(url.searchParams.get('kind')||'')};
+  }
+  function removePendingRoute(route){
+    const url=route.url;
+    for(const key of ['incident','kind','push'])url.searchParams.delete(key);
+    try{history.replaceState(history.state,'',url.pathname+url.search+url.hash)}catch(e){}
   }
   function pending(){
-    try{const p=JSON.parse(localStorage.getItem(PENDING_KEY)||'null');if(!p?.incidentId)return null;if(Date.now()-Number(p.at||0)>PENDING_TTL){localStorage.removeItem(PENDING_KEY);return null}return p}catch(e){return null}
+    const route=readPendingRoute();
+    if(!route){pendingRouteKey='';return null}
+    const key=JSON.stringify([route.incidentId,route.kind,route.url.searchParams.get('push')]);
+    if(key!==pendingRouteKey){pendingRouteKey=key;pendingRouteSeen=Date.now()}
+    if(Date.now()-pendingRouteSeen>PENDING_TTL){removePendingRoute(route);pendingRouteKey='';return null}
+    return route;
   }
-  function clearPending(id){try{if(!id||pending()?.incidentId===id)localStorage.removeItem(PENDING_KEY)}catch(e){}}
+  function clearPending(route){
+    const current=readPendingRoute();
+    if(current?.incidentId===route.incidentId&&current.kind===route.kind){
+      removePendingRoute(current);pendingRouteKey='';
+    }
+  }
   function incidents(){try{return typeof data!=='undefined'&&Array.isArray(data?.incidents)?data.incidents:(Array.isArray(window.data?.incidents)?window.data.incidents:[])}catch(e){return []}}
   function incidentById(id){return incidents().find(x=>String(x?.id||'')===String(id))||null}
   function siteName(id){try{return typeof siteById==='function'?siteById(id)?.name||id||'-':window.ENL_SITE_DIRECTORY?.find(s=>String(s.id)===String(id))?.name||id||'-'}catch(e){return id||'-'}}
@@ -133,7 +148,7 @@
         const open=window.enlOpenIncidentReview||window.openIncidentModal;if(typeof open!=='function')return;
         open(i.id,r==='safety',window.currentUser?.()||u);
         if(!document.querySelector('#modalRoot .modal'))return;
-        clearPending(p.incidentId);
+        clearPending(p);
         if(p.kind==='executive_approval_requested')focusApproval(i.id);
       }catch(e){console.warn('push incident open failed',e)}
     }finally{openBusy=false}
@@ -161,7 +176,7 @@
     readyTimer=setTimeout(()=>{readyTimer=null;onUserReady()},delay);
   }
 
-  savePendingFromUrl();registerSw();
+  pending();registerSw();
   const baseShell=window.renderShell;
   if(typeof baseShell==='function')window.renderShell=function(u){const out=baseShell.apply(this,arguments);scheduleUserReady(60);return out};
   window.addEventListener('pageshow',()=>scheduleUserReady(120));

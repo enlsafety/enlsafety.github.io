@@ -1,7 +1,8 @@
 {
   "git": {
     "deploymentEnabled": {
-      "harness-app-links-20261217": false
+      "harness-app-links-20261217": false,
+      "harness-incident-tab-isolation-20261217": false
     }
   }
 }

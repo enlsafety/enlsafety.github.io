@@ -78,7 +78,7 @@ ctx.window.ENLHub={inspectionLink:ctx.inspectionLink};
   const stable=read('stable412.html'), meta=JSON.parse(read('version.json'));
   assert.equal(crypto.createHash('sha256').update(stable).digest('hex'),meta.shellSha256);
   for(const f of ['app-shell-v411.js','app-control-v410.js','platform-dashboard.js','platform-dashboard.css']){
-    assert.match(stable,new RegExp(f.replaceAll('.','\\.')+'\\?[^"]+&amp;harness=4813-r238"'));
+    assert.match(stable,new RegExp(f.replaceAll('.','\\.')+'\\?[^"]+&amp;harness=4813-r238(?:&amp;[^"]+)?"'));
   }
   console.log('Harness launcher, role gates, bookmarked route, update continuity, and asset integrity passed.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

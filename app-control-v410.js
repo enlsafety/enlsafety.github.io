@@ -52,6 +52,15 @@
       u.searchParams.set('enlRoute',direct.key);
       u.searchParams.set('site',direct.site);
       u.searchParams.set('doc',direct.doc);
+    }else{
+      // A single-tab sign-in/update keeps a pending incident in that tab's explicit URL.
+      const current=new URL(location.href),incident=current.searchParams.get('incident')?.trim();
+      if(incident&&current.searchParams.getAll('incident').length===1){
+        for(const key of ['incident','kind','push']){
+          const value=current.searchParams.get(key);
+          if(value!==null)u.searchParams.set(key,value);
+        }
+      }
     }
     try{location.replace(u.toString())}catch(e){location.href=u.toString()}
   }
