@@ -4,6 +4,8 @@ const {orgFixture}=require('./organization.cjs');
 const photo='/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAMAAwDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AL+AD//Z';
 async function policyFixture(){
  const f=await orgFixture();
+ await f.db.exec(fs.readFileSync('supabase/migrations/20261217010000_policy_posters_and_folders.sql','utf8'));
+ await f.db.exec("insert into private.enl_policy_posters(document_kind,pdf) values ('policy',decode('255044462d31','hex')),('objectives',decode('255044462d32','hex'))");
  await f.db.exec(fs.readFileSync('supabase/migrations/20261120090000_policy_management.sql','utf8'));
  await f.db.exec(fs.readFileSync('supabase/migrations/20261126000001_policy_photo_only.sql','utf8'));
  await f.db.exec(`update private.enl_platform_catalog set modules=(select jsonb_agg(case when item->>'key'='policy' then item || '{"roles":["safety","field","worker","manager","executive"],"state":"live","enabled":true,"pilots":[]}'::jsonb else item end) from jsonb_array_elements(modules) item);
@@ -17,6 +19,24 @@ if(require.main===module)(async()=>{
  try{
   const call=(who,action,data={})=>f.call(who,{action:'platform_policy_'+action,...data});
   const req={siteId:'qa-site',kind:'policy',revision:1};
+  const folder={siteId:req.siteId,name:'검수용 폴더',folderRevision:0};
+  for(const who of ['field','worker','manager','executive']){
+   assert.equal((await call(who,'folder_rename',folder)).status,403);
+   assert.equal((await call(who,'open',{...req,siteId:'other-site',includePoster:true})).status,['worker','field'].includes(who)?403:200);
+  }
+  assert.equal((await call('safety','folder_rename',folder)).body.ok,true);
+  assert.equal((await call('safety','folder_delete',folder)).status,409);
+  assert.equal((await call('field','open',req)).body.site.folderName,folder.name);
+  assert.equal((await call('safety','folder_delete',{...folder,folderRevision:1})).body.ok,true);
+  assert.equal((await call('field','open',req)).status,404);
+  assert.equal((await call('field','list',{manageFolders:true})).body.candidates.length,0);
+  assert.equal((await call('safety','list',{manageFolders:true})).body.candidates.length,1);
+  assert.equal((await call('safety','folder_create',{...folder,folderRevision:2})).body.ok,true);
+  assert.equal((await call('field','open',req)).body.poster,null);
+  for(const kind of ['policy','objectives']){
+   const r=await call('field','open',{...req,kind,includePoster:true});
+   assert.equal(Buffer.from(r.body.poster.pdf,'base64').toString(),kind==='policy'?'%PDF-1':'%PDF-2');
+  }
   const settings={year:2027,date:'2027-01-01',revision:1};
   assert.equal((await call('field','list')).body.sites.length,1);
   assert.equal((await call('worker','list')).body.sites.length,1);

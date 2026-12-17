@@ -1,5 +1,3 @@
-.risk-panel .org-document-card[data-risk-kind=initial]{border-top:4px solid #c76d46!important;background:linear-gradient(140deg,#fff5ec,#fff)!important}
-.risk-panel .org-document-card[data-risk-kind=regular]{border-top:4px solid #3283b4!important}
 .risk-period{display:flex;align-items:center;gap:12px;margin:14px 0}.risk-period select{min-width:110px}
 .risk-editor{min-width:0;color:#23445f}.risk-editor h3{margin:0;font-size:20px}.risk-editor h4{margin:0 0 12px}
 .risk-editor label{display:grid;gap:6px;font-size:14px;color:#35556c;min-width:0}

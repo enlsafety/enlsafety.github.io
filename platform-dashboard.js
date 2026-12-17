@@ -461,7 +461,7 @@
     if(trainingGroup){const selected=!!documentMenuItems().find(m=>m.key==='training')?.children?.some(m=>m.key===selectedFeature);trainingGroup.classList.toggle('has-active',selected);if(selected)trainingGroup.open=true;}
     const selectedMenu=boards[active]?'boards':['home','support','safetyCard','schedule'].includes(active)?active:'feature:'+selectedFeature;
     host.querySelectorAll('.hub-sidebar nav [data-hub]').forEach(b=>{
-      const selected=b.dataset.hub===selectedMenu;b.classList.toggle('on',selected);
+      const selected=b.dataset.hub===selectedMenu&&(selectedMenu!=='feature:incident'||!!b.closest('.hub-document-menus')===(active==='document:incident'));b.classList.toggle('on',selected);
       if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
     });
     const signature=JSON.stringify([active,opened.map(k=>[k,tabTitle(k)])]);
@@ -514,7 +514,7 @@
     else if(host.nextElementSibling!==view)view.before(host);
     host.querySelector('.hub-support').hidden=active!=='support';
     const preview=host.querySelector('.hub-module-preview');
-    preview.hidden=Object.hasOwn(builtins,active)||['incident','system','history','notices','approvals','organization','risk','policy'].includes(active);
+    preview.hidden=active==='document:incident'||Object.hasOwn(builtins,active)||['incident','system','history','notices','approvals','organization','risk','policy'].includes(active);
     for(const panel of host.querySelectorAll('[data-list-workspace]'))panel.hidden=panel.dataset.listWorkspace!==active;
     if(!preview.hidden){
       preview.querySelector('h2').textContent=tabTitle(active);
@@ -578,6 +578,7 @@
     if(!saved&&(key==='history'||key==='recent'))window.enlRequestHistory?.(historyScope);
     go(saved?.route||native[key]||'platform-tool');
     if(saved){if(key==='safetyCard')safetyCards.remember();return;}
+    if(key==='document:incident')incidentDocuments();
     if(key==='organization')org.open();
     if(key==='policy')policy.open();
     if(key==='risk')risk.open();
@@ -597,6 +598,10 @@
     if(key==='recent'&&!window.enlHistoryAvailable?.(u))return false;
     const token=++request;
     if(key===active&&!fromMenu){host.classList.remove('hub-menu-open');return true;}
+    if(key==='document:incident'&&(!documentInfo(key)||!window.enlDocumentWorkspace||!await allowed('incident'))){
+      if(!closing)return false;
+      key='home';
+    }
     if(!Object.hasOwn(builtins,key)&&!documentInfo(key)&&!(await allowed(key))){
       if(!closing)return false;
       key='home';
@@ -619,6 +624,7 @@
   }
   function discardTabState(key){
     retainedTabs.delete(key);
+    if(key==='document:incident')host.querySelector('[data-list-workspace="document:incident"]')?.remove();
     if(key==='organization')org?.leave();
     if(key==='policy')policy?.leave();
     if(key==='risk')risk?.leave();
@@ -790,7 +796,7 @@
         const available=moduleAvailable(module);
         b.disabled=!!sidebarDraft||!available;
         if(!available){b.classList.add('is-unimplemented');b.querySelector('span').append(document.createTextNode(' (구현중)'));b.setAttribute('aria-disabled','true');}
-        if(!b.disabled)b.onclick=()=>selectMenu(item.key);
+        if(!b.disabled)b.onclick=()=>selectMenu(item.key==='incident'?'document:incident':item.key);
         parent.append(row);
       };
       for(const item of numbered){
@@ -811,6 +817,48 @@
   function favoriteChoices(){return [...items().filter(m=>moduleAvailable(m)&&!catalog?.omitted?.includes(m.key)&&(m.key!=='system'||admin)).map(m=>({key:m.key,title:featureName(m)})),{key:'bulletins',title:'공지사항'},{key:'schedule',title:'전체 일정'}]}
   function paintFavorites(){const box=host.querySelector('.hub-favorites>div'),choices=favoriteChoices();box.replaceChildren();for(const key of content.favorites){const x=choices.find(v=>v.key===key);if(!x)continue;const b=document.createElement('button');b.type='button';b.innerHTML=menuPictogram(key)+'<span>'+safe(x.title)+'</span>';b.onclick=()=>selectMenu(key);box.append(b)}if(!box.children.length)box.innerHTML='<p>자주 쓰는 메뉴를 추가하세요.</p>'}
   function favorites(){const d=dialog(host,'즐겨찾기 설정'),box=d.querySelector('.hub-dialog-body');box.innerHTML='<form class="hub-form">'+favoriteChoices().map(x=>'<label class="hub-check"><input type="checkbox" name="favorite" value="'+x.key+'" '+(content.favorites.includes(x.key)?'checked':'')+'>'+safe(x.title)+'</label>').join('')+'<button type="submit">저장</button><p role="status"></p></form>';box.querySelector('form').onsubmit=async ev=>{ev.preventDefault();const form=ev.currentTarget,b=form.querySelector('button');b.disabled=true;try{const favorites=Array.from(form.querySelectorAll(':checked'),x=>x.value);await api({action:'platform_hub_favorites',favorites});if(!sameUser())return;content.favorites=favorites;paintFavorites();d.close()}catch{form.querySelector('[role=status]').textContent='저장하지 못했습니다. 다시 시도해 주세요.'}finally{b.disabled=false}}}
+  // The document menu is a scoped index. Editing and review remain in the incident module.
+  function incidentDocuments(preferred){
+    host.querySelector('[data-list-workspace="document:incident"]')?.remove();
+    const panel=document.createElement('section'),header=document.createElement('div');
+    panel.className='hub-tool-panel org-panel';panel.dataset.listWorkspace='document:incident';
+    header.className='org-page-title';
+    const title=document.createElement('h2'),link=document.createElement('button');
+    title.textContent='사고관리';link.type='button';link.textContent='사고관리 열기';
+    link.onclick=()=>selectTab('incident');header.append(title,link);host.append(panel);
+    const restricted=['field','worker'].includes(u.role);
+    const sites=new Map();
+    function addSite(id,name){
+      if(!id||id==='site-hq'||(restricted&&(!u.siteId||String(id)!==String(u.siteId))))return;
+      if(!sites.has(id))sites.set(id,{site_id:id,site_name:name||'사업장',reports:[]});
+      return sites.get(id);
+    }
+    for(const site of data.sites||[])addSite(site.id,site.name);
+    for(const report of scopedIncidents())addSite(report.siteId,siteById(report.siteId)?.name)?.reports.push(report);
+    const rows=[...sites.values()];
+    const complete=i=>i.status==='closed'||(i.status==='approved'&&i.corrective?.status==='approved');
+    for(const site of rows){
+      site.reports.sort((a,b)=>String(b.occurredAt||'').localeCompare(String(a.occurredAt||'')));
+      site.remaining=site.reports.filter(r=>!complete(r)).length;
+      site.workLabel=site.remaining?'진행 중 '+site.remaining+'건':site.reports.length?'확인 완료 '+site.reports.length+'건':'등록 없음';
+    }
+    let selected=sites.has(preferred)?preferred:null;
+    const view=window.enlDocumentWorkspace(panel,{title:header,intro:'사업장을 선택하면 사고보고서를 최신순으로 확인할 수 있습니다.',
+      summary:()=> '진행 중인 사고 '+rows.reduce((sum,s)=>sum+s.remaining,0)+'건',
+      state:s=>s.remaining?'progress':s.reports.length?'approved':'none',
+      describe:s=>s.reports.map(i=>({key:i.id,label:(i.eventType?i.eventType+' ':'')+'사고보고서',
+        schedule:i.occurredAt?new Date(i.occurredAt).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul'}):'',
+        description:complete(i)?(i.status==='closed'?'종결':'확인 완료'):'진행 중',state:complete(i)?'approved':'progress',statusLabel:complete(i)?(i.status==='closed'?'종결':'확인 완료'):'진행 중'})),
+      onDocument:(_,id)=>openIncident(id),
+      onFolder(id,force){
+        selected=force||selected!==id?id:null;
+        panel.dataset.selected=selected||'';view.paintRail(rows,selected);
+        if(selected)view.paintDocuments(sites.get(selected));else view.paintSites(rows);
+      }
+    });
+    panel.dataset.selected=selected||'';view.paintRail(rows,selected);
+    if(selected)view.paintDocuments(sites.get(selected));else view.paintSites(rows);
+  }
   function scopedIncidents(){return (data.incidents||[]).filter(i=>!i.bulkInvalidation?.active&&(!['field','worker'].includes(u.role)||String(i.siteId)===String(u.siteId)))}
   function approvals(){const m=entry('incident');if(!m||m.enabled===false||m.state!=='live'||m.canEnter===false)return [];return scopedIncidents().filter(i=>i.status!=='closed'&&(u.role==='safety'?!!window.enlSafetyWork?.(i)?.report||i.corrective?.status==='submitted':u.role==='executive'?window.ENLExecutiveApproval?.canDecide(i.executiveApproval,u.id):false)).sort((a,b)=>(Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0))}
   async function openIncident(id){if(!await allowed('incident'))return;const i=scopedIncidents().find(x=>x.id===id);if(!i){status.textContent='현재 조회할 수 없는 사고입니다.';return}host.querySelectorAll('dialog[open]').forEach(d=>d.close());if(window.enlOpenIncidentReview)window.enlOpenIncidentReview(id,u.role==='safety',u);else if(typeof openIncidentModal==='function')openIncidentModal(id,u.role==='safety',u);else go('incidents');}
@@ -1182,7 +1230,15 @@
     }
   }
   const workEvents=['enl-incidents-pulled','enl-incident-saved','enl-report-view-saved'];
-  const refresh=()=>{if(sameUser())paintApprovals();else for(const event of workEvents)window.removeEventListener(event,refresh);};
+  const refresh=event=>{
+    if(!sameUser()){for(const name of workEvents)window.removeEventListener(name,refresh);return;}
+    paintApprovals();
+    const panel=host.querySelector('[data-list-workspace="document:incident"]');
+    if(panel&&event.type!=='enl-report-view-saved'&&moduleAvailable(entry('incident'))){
+      incidentDocuments(panel.dataset.selected);
+      host.querySelector('[data-list-workspace="document:incident"]').hidden=active!=='document:incident';
+    }
+  };
   for(const event of workEvents)window.addEventListener(event,refresh);
   if(!window.enlHistoryAvailable)window.addEventListener('enl-history-ready',()=>{if(sameUser())loadRecent()},{once:true});
   const openBannerNotice=id=>{if(sameUser()&&active==='home')readContent({id,kind:'notice'})};

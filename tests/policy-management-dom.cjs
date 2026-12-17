@@ -16,15 +16,19 @@ async function waitFor(fn){for(let i=0;i<200;i++){if(fn())return;await tick();}a
    w.enlPrepareDocumentPhoto=async()=>({base64:photo});
    w.HTMLElement.prototype.scrollTo=function(){};
    w.eval(fs.readFileSync('document-photo-viewer.js','utf8'));
-   w.eval(fs.readFileSync('document-photo-viewer.js','utf8'));
+   w.HTMLCanvasElement.prototype.getContext=()=>({drawImage(){}});
+   w.enlLoadDocumentPdf=async()=>({getDocument:({data})=>{
+    assert.equal(Buffer.from(data).toString(),kind==='policy'?'%PDF-1':'%PDF-2');
+    return {promise:Promise.resolve({getPage:async()=>({getViewport:()=>({width:595,height:842}),render:()=>({promise:Promise.resolve()})})}),destroy:async()=>{}};
+   }});
    w.eval(fs.readFileSync('policy-management.js','utf8'));
    const api=async body=>{const r=await f.call(role,body);if(!r.body.ok)throw Error(r.body.message);return r.body;};
    const ui=w.enlPolicyManagement(w.document.getElementById('app'),{role},api,()=>true);
    ui.catalog({enabled:true,state:'live',canEnter:true});await ui.open();
    const d=w.document;
-   d.querySelector('.policy-folder[data-site-id="qa-site"]').click();
+   d.querySelector('.org-folder[data-site-id="qa-site"]').click();
    d.querySelectorAll('.policy-document-card')[kind==='policy'?0:1].click();
-   await waitFor(()=>d.querySelector('.policy-poster'));
+   await waitFor(()=>d.querySelector('.policy-poster canvas'));
    return {w,d,ui};
   }
   const button=(d,text)=>[...d.querySelectorAll('button')].find(b=>b.textContent.replace(/^✓ /,'')===text);
@@ -34,12 +38,15 @@ async function waitFor(fn){for(let i=0;i<200;i++){if(fn())return;await tick();}a
    assert.equal(button(d,'출력물 사진 제출').disabled,role!=='field');
    assert.equal(button(d,'확인완료').disabled,true);
    assert.equal(d.querySelectorAll('.policy-flow-steps [data-action-state=required]').length,role==='field'?2:0);
-   assert.equal(d.querySelectorAll('.policy-rail .policy-document-dot').length,['field','worker'].includes(role)?3:4);
-   assert.equal(d.querySelector('.policy-document-layout').firstChild.className,'policy-review-panel');
-   w.print=()=>{assert.ok(d.querySelector('#enl-policy-print-page svg'));const ids=[...d.querySelectorAll('svg filter')].map(n=>n.id);assert.equal(new Set(ids).size,ids.length,'screen and print filter IDs must be distinct');w.dispatchEvent(new w.Event('afterprint'));};
+   assert.equal(d.querySelectorAll('.org-submenu .org-document-dot').length,2);
+   assert.equal(d.querySelector('.policy-document-layout').firstChild.classList.contains('org-workflow'),true);
+   assert.equal(d.querySelector('[data-folder-action=rename]').disabled,true);
+   w.print=()=>{assert.ok(d.querySelector('#enl-policy-print-page canvas'));w.dispatchEvent(new w.Event('afterprint'));};
    button(d,'출력하기').click();assert.equal(d.querySelector('#enl-policy-print-page'),null);
   }
   let state=await open('field');
+  button(state.d,'게시 완료 · 사진 제출로 이동').click();
+  assert.equal(state.d.querySelector('[aria-current=step]').dataset.step,'2');
   const input=state.d.querySelector('input[type=file]');
   Object.defineProperty(input,'files',{value:[new state.w.File(['qa'],'evidence.jpg',{type:'image/jpeg'})]});
   input.dispatchEvent(new state.w.Event('change'));
@@ -74,19 +81,18 @@ async function waitFor(fn){for(let i=0;i<200;i++){if(fn())return;await tick();}a
   await waitFor(()=>state.d.querySelector('.policy-document-heading').textContent.includes('최신화 완료'));
   assert.equal(button(state.d,'확인완료').disabled,true);
   assert.equal(state.d.querySelectorAll('.policy-flow-steps [data-action-state=required]').length,0);
-  assert.equal(state.d.querySelectorAll('.policy-rail-child')[0].querySelector('.policy-document-dot.is-approved')?.textContent,'✓','approved policy shows green check');
-  assert.ok(state.d.querySelectorAll('.policy-rail-child')[1].querySelector('.policy-document-dot'),'objectives remain incomplete');
+  assert.equal(state.d.querySelectorAll('.policy-rail-child')[0].querySelector('.org-document-dot.is-approved')?.textContent,'✓','approved policy shows green check');
+  assert.ok(state.d.querySelectorAll('.policy-rail-child')[1].querySelector('.org-document-dot'),'objectives remain incomplete');
   button(state.d,'전체 수정').click();
   let form=state.d.querySelector('dialog form');form.elements.year.value='2027';form.elements.date.value='2027-01-01';
   form.dispatchEvent(new state.w.Event('submit',{cancelable:true}));
-  await waitFor(()=>!state.d.querySelector('dialog')&&state.d.querySelector('.policy-poster')?.textContent.includes('2027. 01. 01'));
+  await waitFor(()=>!state.d.querySelector('dialog')&&state.d.querySelector('.policy-document-heading')?.textContent.includes('2027. 01. 01'));
   assert.ok(!state.d.querySelector('.policy-proof-photo'));
   for(const kind of ['policy','objectives']){
    state=await open('safety',kind);
-   assert.ok(state.d.querySelector('.policy-poster').textContent.includes('2027'));
-   const images=[...state.d.querySelectorAll('.policy-poster svg image')];assert.equal(images.length,2);
-   for(const im of images)assert.ok(im.getAttribute('href').startsWith('data:image/png;base64,'));
-   if(process.env.POLICY_QA_OUTPUT){fs.mkdirSync(process.env.POLICY_QA_OUTPUT,{recursive:true});fs.writeFileSync(process.env.POLICY_QA_OUTPUT+'/'+kind+'.svg',state.d.querySelector('.policy-poster').innerHTML);}
+   assert.ok(state.d.querySelector('.policy-document-heading').textContent.includes('2027'));
+   assert.ok(state.d.querySelector('.policy-poster canvas'));
+   assert.ok(button(state.d,'원본 PDF 저장'));
   }
   console.log('PASS policy DOM: role controls, print cleanup, field upload, approval checkbox, global dates and original poster artwork');
  }finally{dom?.window.close();await f.db.close();}

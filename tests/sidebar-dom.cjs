@@ -42,6 +42,17 @@ for(const m of config.modules)if(documentNames[m.key])m.displayName=documentName
   const disabled=nav.querySelector('[data-hub="feature:policy"]'),workspace=hub.dataset.workspace;assert.ok(disabled.disabled);disabled.click();assert.equal(hub.dataset.workspace,workspace,'disabled menu cannot navigate');
   d.querySelector('.hub-mobile-menu').click();assert.equal(hub.classList.contains('hub-menu-open'),true);d.querySelector('.hub-sidebar-backdrop').click();assert.equal(hub.classList.contains('hub-menu-open'),false);
   assert.ok(d.querySelector('.topbar .enl-system-mark'),'approved app icon retained');assert.ok(d.querySelector('.hub-inquiry'),'support retained');assert.deepEqual(errors,[]);
+  await w.enlIncidentPullNow(false);
+  d.querySelector('.hub-document-menus [data-hub="feature:incident"]').click();
+  await until(()=>hub.dataset.workspace==='document:incident'&&d.querySelector('.org-site-card'),'incident document index');
+  const incidentPanel=d.querySelector('[data-list-workspace="document:incident"]');
+  assert.equal(incidentPanel.querySelector('[data-folder-action]'),null);
+  if(role==='field')assert.equal(incidentPanel.querySelectorAll('.org-site-card').length,1);
+  incidentPanel.querySelector('.org-site-card[data-site-id="qa-site"]').click();
+  let viewed=null;w.enlOpenIncidentReview=id=>{viewed=id};
+  incidentPanel.querySelector('.org-document-card[data-doc="qa-incident"]').click();
+  await until(()=>viewed==='qa-incident','review through existing permission gate');
+  assert.deepEqual(errors,[]);
   console.log('PASS sidebar '+role+': menu identity, collapse/reopen, selected state, mobile drawer, admin controls and app branding');
  }catch(e){console.error(e);throw e;}finally{windows.push(w);}
 }})().then(()=>{for(const w of windows)w.close();process.exit(0);}).catch(e=>{console.error(e);process.exit(1)});

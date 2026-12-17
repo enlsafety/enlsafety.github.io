@@ -5,7 +5,6 @@
   const defaults = () => ({lead:'',supervisor:'',teams:['코스관리','스프링쿨러','서무','기타'].map(name => ({name,regular:0,daily:0}))});
   const documents={chart:'01. 조직도',appointment:'02. 관리감독자 임명장',certificate:'03. 관리감독자 교육수료증',evaluation:'04. 관리감독자 업무수행평가표'};
   const documentSchedules={chart:'인원 변동 시',appointment:'관리감독자 임명 시',certificate:'임명일 기준 매 1년 이내',evaluation:'매 반기 1회'};
-  const selectPrompt='사업장 목록이나 좌측 폴더에서 조회할 내용을 선택하세요.';
   const stages={empty:'미작성',draft:'출력물 제출 전',pending:'안전관리자 확인 대기',approved:'반기 확인완료'};
   const periodName = p => p.slice(0,4)+'년 '+(p.endsWith('1')?'상반기':'하반기');
   const when = d => new Date(d).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
@@ -82,7 +81,7 @@
   }
   function controller(host,u,api,sameUser) {
     let panel, sequence=0, listRequest=0, allowed=false, busy=false, dirty=false, pending=0, approvalPending=null, approvalTotal=0, approvalProgress=0, shownRevision, refreshTimer, shownPeriod, shownSite, shownDoc, template;
-    let main,rail,railBody,folders=[],available=[],listingPeriod,managerForm;
+    let main,rail,railBody,folders=[],available=[],listingPeriod;
     const admin=u.role==='safety',evidence=window.enlDocumentEvidence;
     const onScreen=()=>sameUser()&&host.dataset.workspace==='organization';
     function siteWork(site){return evidence.aggregate(['chart','appointment','certificate'].map(key=>documentState(site,key)));}
@@ -91,13 +90,6 @@
     }
     function documentState(site,key){return site.documentStates?.[key]||(key==='chart'?site.state:'empty');}
     function incomplete(site){return ['chart','appointment','certificate'].some(key=>!evidence.complete(u.role,documentState(site,key)));}
-    function documentBadge(node,site,key){
-      if(key==='evaluation'||site.active===false)return;
-      const state=documentState(site,key),approved=evidence.complete(u.role,state),label=key==='certificate'?(approved?'안전관리자 승인 완료':state==='pending'?'안전관리자 승인 대기':'교육수료증 미제출'):evidence.label(u.role,state),progress=!approved&&state!=='empty';
-      const dot=el('span',approved?'✓':null,approved?'org-document-dot is-approved':progress?'org-document-dot is-progress':'org-document-dot');
-      dot.setAttribute('role','img');dot.setAttribute('aria-label',label);dot.title=label;
-      node.setAttribute('aria-description',label);node.append(dot);
-    }
     function badges(){
       for(const node of host.querySelectorAll('[data-module="organization"],[data-hub="feature:organization"]')){
         if(node.closest('.hub-document-menus')){node.querySelector('.org-dot')?.remove();continue;}
@@ -128,7 +120,7 @@
     function refresh(options={}){
       if(!allowed||!sameUser()||document.hidden)return;
       return readList(false,options.fresh===true).then(result=>{
-        if(onScreen()&&railBody&&!managerForm&&!busy){
+        if(onScreen()&&railBody&&!view?.managing&&!busy){
           folders=result.sites;listingPeriod=result.period;paintRail();
           if(!shownDoc){
             const selected=folders.find(s=>s.site_id===shownSite);
@@ -157,7 +149,7 @@
       if(allowed){if(!wasAllowed){refresh();schedule()}}else{pending=0;approvalPending=null;clearTimeout(refreshTimer);}
     }
     function canLeave(){return !busy&&(!dirty||confirm('저장하지 않은 서류 변경사항이 있어요. 화면을 이동할까요?'))}
-    function leave(){sequence++;dirty=false;shownPeriod=null;shownSite=null;shownDoc=null;main=null;railBody=null;managerForm=null;panel?.replaceChildren()}
+    function leave(){sequence++;dirty=false;shownPeriod=null;shownSite=null;shownDoc=null;main=null;railBody=null;view=null;panel?.replaceChildren()}
     function status(text){const p=el('p',text,'org-status');p.setAttribute('role','status');return p}
     function failure(err,retry,target=panel){
       target.replaceChildren(status('자료를 불러오지 못했습니다. 연결 상태를 확인해 주세요.'),button('다시 불러오기',retry));
@@ -165,43 +157,16 @@
     function documentBack(site){
       return button('← 서류 목록으로',()=>selectFolder(site.site_id,true),'org-back');
     }
-    function paintSites(){
-      if(!main)return;
-      const heading=el('div',null,'org-page-title');
-      heading.append(el('h3','사업장 목록'),el('p','사업장을 선택하면 조직도, 임명장, 관리감독자 교육수료증, 업무수행평가표 메뉴로 이동합니다.','org-status'));
-      const grid=el('div',null,'org-site-grid');
-      const collator=new Intl.Collator('ko-KR',{numeric:true,sensitivity:'base'});
-      for(const site of [...folders].sort((a,b)=>collator.compare(a.folder_name||a.site_name,b.folder_name||b.site_name))){
-        const card=button('',()=>selectFolder(site.site_id,true),'org-site-card');
-        const name=el('strong',site.folder_name||site.site_name);
-        const state=siteWork(site);
-        card.dataset.status=site.active===false?'closed':state;
-        const condition=site.active===false?'종료':evidence.status(state);
-        const small=el('span',condition,'org-state '+workState(site,state));
-        card.append(name,small);card.setAttribute('aria-label',(site.folder_name||site.site_name)+' 서류 메뉴 열기');
-        grid.append(card);
-      }
-      main.replaceChildren(heading,grid);
-      if(!folders.length)main.append(status('조회 가능한 사업장 폴더가 없습니다.'));
-    }
-    function paintDocuments(site){
-      if(!main)return;
-      const back=button('← 사업장 목록',()=>selectFolder(null,true),'org-back');
-      const head=el('div',null,'org-page-title');
-      head.append(el('h3',site.folder_name||site.site_name),
-        el('p','조회할 서류를 선택하세요.','org-status'));
-      const grid=el('div',null,'org-document-grid');
+    let view;
+    function paintSites(){if(main)view.paintSites(folders)}
+    function paintDocuments(site){if(main)view.paintDocuments(site)}
+    function describe(site){
       const subtitles={chart:'안전보건 조직 및 인원 현황',appointment:'관리감독자별 임명장 작성, 출력 및 확인',certificate:'수료증 출력물 사진과 수료일 등록, 임명일 기준 교육기한 확인',evaluation:'업무수행평가표 메뉴 (작성 기능 준비 중)'};
-      for(const [key,label] of Object.entries(documents)){
-        const card=button('',key==='evaluation'?null:()=>selectDocument(site,key),'org-document-card');card.disabled=key==='evaluation';
-        card.dataset.doc=key;
-        const heading=el('div',null,'org-document-heading');
-        heading.append(el('strong',label+(key==='evaluation'?' (구현중)':'')),el('span',documentSchedules[key],'org-document-schedule'));
-        card.append(heading,el('span',subtitles[key],'org-status'));
-        documentBadge(card,site,key);
-        grid.append(card);
-      }
-      main.replaceChildren(back,head,grid);
+      return Object.entries(documents).map(([key,label])=>{
+        const disabled=key==='evaluation',state=documentState(site,key);
+        const statusLabel=key==='certificate'?(state==='approved'?'안전관리자 승인 완료':state==='pending'?'안전관리자 승인 대기':'교육수료증 미제출'):evidence.label(u.role,state);
+        return {key,label:label+(disabled?' (구현중)':''),disabled,state,statusLabel,schedule:documentSchedules[key],description:subtitles[key]};
+      });
     }
     function selectFolder(siteId,force=false){
       if(!canLeave())return;
@@ -233,117 +198,31 @@
       }
       main.replaceChildren(back,el('h2',site.site_name+' / '+documents[key]),el('p',documentSchedules[key],'org-document-schedule'),status('해당 서류의 작성 기능은 준비 중입니다.'));
     }
-    function paintRail(){
-      if(!railBody)return;
-      const count=folders.filter(s=>s.active!==false&&incomplete(s)).length;
-      rail.querySelector('summary').textContent='사업장 폴더 ('+folders.length+')';
-      rail.querySelector('.org-summary').textContent='서류 승인 미완료 '+count+'곳';
-      const scroll=railBody.scrollTop;
-      const focus=railBody.contains(document.activeElement)?document.activeElement.dataset:null;
-      panel.querySelectorAll('[data-needs-site]').forEach(b=>{b.disabled=!admin||!shownSite});
-      railBody.replaceChildren();
-      for(const s of folders){
-        const expanded=s.site_id===shownSite;
-        const b=button('',()=>selectFolder(s.site_id),'org-folder');
-        b.dataset.siteId=s.site_id;
-        b.setAttribute('aria-expanded',String(expanded));
-        const work=siteWork(s);
-        b.dataset.status=s.active===false?'closed':work;
-        const state=s.active===false?'종료':evidence.status(work);
-        b.append(el('span',s.folder_name||s.site_name),el('small',state,'org-state '+workState(s,work)));
-        railBody.append(b);
-        if(expanded){
-          const children=el('div',null,'org-submenu');
-          children.setAttribute('role','group');children.setAttribute('aria-label',s.folder_name||s.site_name);
-          for(const [key,label] of Object.entries(documents)){
-            const sub=button(label+(key==='evaluation'?' (구현중)':''),key==='evaluation'?null:()=>selectDocument(s,key));sub.disabled=key==='evaluation';
-            sub.dataset.doc=key;sub.dataset.owner=s.site_id;sub.title=documentSchedules[key];
-            documentBadge(sub,s,key);
-            if(shownDoc===key)sub.setAttribute('aria-current','page');
-            children.append(sub);
-          }
-          railBody.append(children);
+    function paintRail(){if(railBody)view.paintRail(folders,shownSite,shownDoc)}
+    function closeManager(){view?.closeManager()}
+    function manage(action,mobile){
+      view.manage(action,mobile,{site:folders.find(s=>s.site_id===shownSite),candidates:available,canLeave,
+        async save(selected,name){
+          busy=true;
+          try{
+            await api({action:'platform_org_folder_'+action,siteId:selected.site_id,name,folderRevision:selected.folder_revision});
+            listFlights.clear();dirty=false;
+          }finally{busy=false}
+          if(onScreen())await open(action==='delete'?null:selected.site_id);
         }
-      }
-      if(focus){
-        const next=Array.from(railBody.querySelectorAll('button')).find(b=>focus.doc?
-          b.dataset.doc===focus.doc&&b.dataset.owner===focus.owner:b.dataset.siteId===focus.siteId);
-        next?.focus({preventScroll:true});
-      }
-      railBody.scrollTop=scroll;
-    }
-    function closeManager(){managerForm?.remove();managerForm=null;}
-    async function manage(action,mobile=false){
-      if(!admin||busy)return;
-      closeManager();
-      const site=folders.find(s=>s.site_id===shownSite);
-      if(action!=='create'&&!site)return;
-      const form=el('form',null,'org-manage');managerForm=form;
-      const name=el('input'), sites=el('select'), note=status('');
-      const submit=el('button',action==='delete'?'폴더 삭제':'저장','org-primary');
-      submit.type='submit';name.required=true;name.maxLength=72;
-      const label=(title,control)=>{const l=el('label',title);l.append(control);form.append(l)};
-      if(action==='create'){
-        label('연결할 사업장',sites);
-        for(const s of available)sites.add(new Option(s.site_name,s.site_id));
-        sites.onchange=()=>{name.value=sites.selectedOptions[0]?.text||''};sites.onchange();
-      }
-      if(action!=='delete'){
-        label('폴더 이름',name);
-        if(site&&action==='rename')name.value=site.folder_name||site.site_name;
-      }else form.append(el('p','「'+(site.folder_name||site.site_name)+'」 폴더를 목록에서 삭제할까요? 같은 사업장의 폴더를 다시 만들면 저장 이력을 볼 수 있습니다.'));
-      if(action==='create'&&!available.length){submit.disabled=true;note.textContent='등록된 모든 사업장에 폴더가 있습니다.';}
-      form.append(submit,button('취소',closeManager),note);(mobile?panel.querySelector('.org-mobile-management .org-manage-tools'):rail.querySelector('.org-manage-tools')).after(form);
-      form.onsubmit=async ev=>{
-        ev.preventDefault();if(busy||!canLeave())return;
-        const selected=action==='create'?available.find(s=>s.site_id===sites.value):site;
-        if(!selected)return;
-        busy=true;form.inert=true;
-        try{
-          await api({action:'platform_org_folder_'+action,siteId:selected.site_id,name:name.value,folderRevision:selected.folder_revision});
-          listFlights.clear();dirty=false;busy=false;closeManager();if(onScreen())await open(action==='delete'?null:selected.site_id);
-        }catch(err){note.textContent=err.message==='folder_changed'?'다른 사용자가 폴더를 변경했습니다. 메뉴를 다시 열어 주세요.':'폴더를 변경하지 못했습니다. 다시 시도해 주세요.';}
-        finally{busy=false;form.inert=false;}
-      };
+      });
     }
     async function open(preferred){
       if(!panel){panel=el('section',null,'hub-tool-panel org-panel');panel.dataset.listWorkspace='organization';host.append(panel)}
       panel.hidden=false;dirty=false;shownPeriod=null;shownSite=null;shownDoc=null;shownRevision=undefined;closeManager();
       const token=++sequence;
-      const layout=el('div',null,'org-workspace');
-      rail=el('details',null,'org-rail');rail.open=true;
-      rail.append(el('summary','사업장 폴더'),el('p','','org-summary'));
-      railBody=el('nav',null,'org-rail-list');railBody.setAttribute('aria-label','사업장별 서류');
-      railBody.append(status('사업장 폴더를 불러오는 중입니다.'));
-      rail.append(railBody);main=el('div',null,'org-main');main.append(status(selectPrompt));layout.append(rail,main);
-      panel.replaceChildren(el('h2','안전보건조직'),layout);
+      view=window.enlDocumentWorkspace(panel,{title:'안전보건조직',admin,onManage:manage,onFolder:selectFolder,onDocument:selectDocument,
+        describe,state:siteWork,intro:'사업장을 선택하면 조직도, 임명장, 관리감독자 교육수료증, 업무수행평가표 메뉴로 이동합니다.'});
+      ({main,rail,railBody}=view);
       try{
         const result=await readList(admin);
         if(!sameUser()||token!==sequence)return;
         folders=result.sites;available=result.candidates||[];listingPeriod=shownPeriod=result.period;
-        {
-          const tools=el('div',null,'org-manage-tools');
-          const mobile=el('details',null,'org-mobile-management'), mobileTools=el('div',null,'org-manage-tools');
-          mobile.append(el('summary','폴더 관리'),mobileTools);
-          layout.before(mobile);
-          tools.setAttribute('role','group');tools.setAttribute('aria-label','사업장 폴더 관리');
-          for(const [key,title,path] of [
-            ['create','생성','M3 8h10M8 3v10'],
-            ['rename','수정','m3 10-.5 3.5 3.5-.5 7.5-7.5-3-3L3 10Zm6-6 3 3'],
-            ['delete','삭제','M2.5 4.5h11M6 4.5v-2h4v2m-6 0 .7 9h6.6l.7-9M7 7v4m2-4v4']
-          ]){
-            const b=button(title,()=>manage(key));b.setAttribute('aria-label','폴더 '+title);b.dataset.folderAction=key;
-            const icon=document.createElementNS(ns,'svg'),stroke=document.createElementNS(ns,'path');
-            icon.setAttribute('viewBox','0 0 16 16');icon.setAttribute('aria-hidden','true');stroke.setAttribute('d',path);
-            icon.append(stroke);b.prepend(icon);tools.append(b);b.disabled=!admin;
-            if(key!=='create')b.dataset.needsSite='';
-            const mobileButton=button(title,()=>manage(key,true));
-            mobileButton.setAttribute('aria-label','폴더 '+title);mobileButton.dataset.mobileFolderAction=key;
-            if(key!=='create')mobileButton.dataset.needsSite='';
-            mobileTools.append(mobileButton);mobileButton.disabled=!admin;
-          }
-          railBody.before(tools);
-        }
         shownSite=folders.find(s=>s.site_id===preferred)?.site_id||null;
         paintRail();
         if(shownSite){const selected=folders.find(s=>s.site_id===shownSite);if(selected)paintDocuments(selected);else paintSites();}

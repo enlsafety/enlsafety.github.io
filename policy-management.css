@@ -1,9 +1,5 @@
 /* E&L CEO policy: keep the same calm card/rail interaction as organization. */
 .policy-panel{min-width:0;color:#203d57}
-.policy-panel button,.policy-panel input{font:inherit}
-.policy-panel button{border:1px solid #bdd4e3;border-radius:8px;padding:9px 13px;background:white;color:#214e71;cursor:pointer}
-.policy-panel button:disabled{opacity:.55;cursor:default}
-.policy-panel button:not(:disabled):hover{background:#edf7fe;border-color:#74a7c9}
 .policy-panel .policy-main-action{background:#1e5d91;color:#fff;border-color:#1e5d91}
 .policy-panel .policy-main-action:not(:disabled):hover{background:#174b75}
 .policy-panel-head,.policy-document-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:0 0 16px}
@@ -12,36 +8,12 @@
 .policy-top-actions,.policy-doc-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .policy-message,.policy-help{font-size:13px;line-height:1.65;color:#536f85;margin:4px 0 10px}
 .policy-help{margin-top:14px}
-.policy-workspace{display:grid;grid-template-columns:clamp(170px,16vw,240px) minmax(0,1fr);align-items:start;border:1px solid #d8e4ed;border-radius:10px;overflow:hidden}
-.policy-rail{background:#f4f8fb;border-right:1px solid #d8e4ed;min-width:0;padding:12px 8px;max-height:78vh;overflow-y:auto}
-.policy-rail h3{font-size:15px;margin:5px 8px 12px}
-.policy-panel .policy-folder{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:3px;width:100%;background:transparent;border:0;border-radius:6px;padding:10px 8px;white-space:normal}
-.policy-panel .policy-folder strong{font-size:13px;line-height:1.35}
-.policy-panel .policy-folder[aria-current=page]{background:#dcebf7;color:#103c60}
-.policy-panel .policy-rail-child{display:block;text-align:left;margin-left:15px;width:calc(100% - 15px);font-size:12px;border:0;background:transparent;padding:7px 6px;min-height:34px}
-.policy-panel .policy-rail-child[aria-current=page]{background:#cfe5f5;font-weight:700}
-.policy-main{min-width:0;padding:18px}
-.policy-page-title{margin:0 0 18px}
 .policy-page-title h3,.policy-document-heading h3{font-size:20px;line-height:1.4}
-.policy-site-grid,.policy-document-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,235px),1fr));gap:12px}
-#app .policy-panel .policy-site-card,#app .policy-panel .policy-document-card{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:12px;min-height:109px;min-width:0;padding:17px;text-align:left;border:1px solid #c8dceb;border-radius:12px;background:linear-gradient(180deg,#fff,#f7fbfe);white-space:normal;overflow-wrap:anywhere}
-#app .policy-panel .policy-document-card{min-height:135px}
-#app .policy-panel :is(.policy-site-card,.policy-document-card):hover{border-color:#5197bf;background:#ebf6fd;box-shadow:0 4px 12px rgba(28,71,103,.08)}
-.policy-site-card strong,.policy-document-card strong{font-size:16px;line-height:1.4;color:#193f62}
-.policy-panel .policy-back{display:block;margin:0 0 16px;padding:8px 12px;border:0;background:#eaf4fc;color:#265f87}
-.policy-badge{display:inline-block;font-size:12px;line-height:1.5;font-weight:600;color:#556f83}
-.policy-badge.is-approved{color:#147342}
-.policy-badge.is-pending{color:#a96312}
-.policy-badge.is-rejected{color:#b5333e}
-.policy-badge.is-approved::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:6px}
 .policy-document-heading{margin-bottom:16px}
-.policy-document-layout{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:16px}
 .policy-paper-panel{background:#edf3f7;padding:12px;border-radius:10px;min-width:0}
 .policy-poster{width:100%;max-width:790px;aspect-ratio:827/1169;margin:0 auto;background:white;box-shadow:0 2px 9px rgba(20,61,93,.14)}
-.policy-poster>svg{display:block;width:100%;height:100%;overflow:visible}
+.policy-poster>canvas{display:block;width:100%;height:100%;overflow:visible}
 .policy-review-panel{min-width:0;border:1px solid #d8e4ed;background:#fff;border-radius:12px;padding:16px;position:static}
-.policy-review-panel h4{margin:0 0 12px;font-size:17px;color:#214e71}
-.policy-review-panel .policy-badge{margin-bottom:12px}
 .policy-review-panel .policy-proof-photo{display:block;max-width:100%;width:100%;max-height:280px;object-fit:contain;border:1px solid #d6e1e8;background:#f7fbfd;border-radius:8px}
 .policy-panel .policy-proof-open{display:block;width:100%;padding:0;overflow:hidden;cursor:zoom-in;background:#f7fbfd}
 .policy-proof-open>span{display:block;padding:9px;font-size:14px;font-weight:700}
@@ -63,37 +35,28 @@
 .policy-dialog-actions button{min-height:43px;padding:8px 13px;border-radius:8px;border:1px solid #bdd4e3;background:white;color:#214e71}
 .policy-dialog-actions button[type=submit]{background:#1e5d91;color:#fff}
 .policy-print-page{display:none}
-@media(max-width:1100px){.policy-document-layout{grid-template-columns:minmax(0,1fr)}.policy-review-panel{position:static}}
 @media(max-width:750px){
- .policy-workspace{grid-template-columns:minmax(0,1fr)}
- .policy-rail{display:none}
- .policy-main{padding:12px;min-width:0}
  .policy-panel-head{padding:4px 2px}
- .policy-site-grid,.policy-document-grid{grid-template-columns:minmax(0,1fr);gap:9px}
- #app .policy-panel .policy-site-card{min-height:78px;padding:13px}
- #app .policy-panel .policy-document-card{min-height:100px;padding:14px}
  .policy-paper-panel{padding:3px}
  .policy-document-heading h3{font-size:17px}
  .policy-review-panel{padding:12px}
- .policy-panel button{min-height:44px}
 }
 @media print{
  html:has(>body>#enl-policy-print-page),body:has(>#enl-policy-print-page){margin:0!important;padding:0!important;display:block!important;width:210mm!important;height:297mm!important;min-height:0!important;overflow:visible!important;background:#fff!important}
  body:has(>#enl-policy-print-page)>:not(#enl-policy-print-page){display:none!important}
  #enl-policy-print-page{display:block!important;position:absolute;inset:0;width:210mm;height:297mm;margin:0;padding:0;overflow:hidden;print-color-adjust:exact;-webkit-print-color-adjust:exact}
  #enl-policy-print-page .policy-poster{width:210mm;height:297mm;max-width:none;aspect-ratio:auto;margin:0;box-shadow:none;break-inside:avoid}
- #enl-policy-print-page .policy-poster>svg{width:100%;height:100%;display:block}
+ #enl-policy-print-page .policy-poster>canvas{width:100%;height:100%;display:block}
 }
-/* Use the same numbered workflow as organization above the fixed document. */
-.policy-flow-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px}
-.policy-review-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
-.policy-panel .policy-review-panel{background:#f7fbfe}
-.policy-panel :is(.policy-folder,.policy-rail-child,.policy-site-card,.policy-document-card){position:relative;padding-right:30px!important}
-.policy-document-dot{position:absolute;width:9px;height:9px;border-radius:50%;background:#d73740;right:12px;top:20px;pointer-events:none}
-.policy-rail-child>.policy-document-dot{right:8px;top:50%;transform:translateY(-50%)}
 .policy-review-panel>.policy-message{margin:6px 0;padding:8px 10px;background:#e6f1fa;border-radius:7px}
-@media(max-width:600px){.policy-flow-steps{grid-template-columns:minmax(0,1fr);gap:8px}.policy-review-head .org-flow-legend{font-size:11px}}
-
-.policy-document-dot.is-approved{width:14px;height:16px;border-radius:0;background:none;box-shadow:none;color:#198348;font-size:17px;line-height:16px;font-weight:800;text-align:center}
-
-.policy-badge.is-approved::before{content:"✓";width:14px;height:16px;line-height:16px;background:none;border-radius:0;font-size:17px;font-weight:800}
+.policy-review-panel .policy-message:empty{display:none}
+.policy-review-panel .policy-dialog-warning{font-size:14px;line-height:1.5;color:#78370c}
+.policy-review-panel .org-flow-step[hidden]{display:none!important}
+.policy-document-layout .policy-paper-panel{align-self:start}
+.policy-review-panel .org-flow-step button{white-space:normal;overflow-wrap:anywhere}
+.policy-panel .policy-doc-actions button{min-height:42px}
+.policy-panel .policy-doc-actions,.policy-panel .policy-top-actions{max-width:100%}
+.policy-panel .policy-doc-actions button:disabled{opacity:.55}
+@media screen{
+  .policy-document-layout:has(.org-next) :is(.policy-poster,.policy-proof-open,.policy-dialog-warning){position:relative;z-index:2}
+}
