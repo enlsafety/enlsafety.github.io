@@ -16,6 +16,7 @@ const {tab,noOverflow}=require('./field-entry-table-browser.cjs');
     const reply=json=>route.fulfill({json:{ok:true,...json}});
     if(b.action==='lookup')return reply({options:[{kind:'site',accountKey:'site:qa-worker',siteId,affiliationLabel:site_name,accessRole:'worker',requiresPassword:true,workerOnly:true,passwordOnly:true,name}]});
     if(b.action==='login_site')return reply({person,deviceSession:'a'.repeat(64),expiresAt:new Date(Date.now()+900000).toISOString(),passwordPolicy:{initial:true}});
+    if(b.action==='password_change_self')return reply({deviceSession:'b'.repeat(64),expiresAt:new Date(Date.now()+900000).toISOString(),passwordPolicy:{initial:false}});
     if(b.action==='worker_list')return reply({person,rows});
     if(b.action==='worker_sign'){Object.assign(rows[0],{signed_at:now,signed_name:name});return reply(rows[0])}
     if(b.action==='sign_targets')return reply({sites:[{site_id:siteId,site_name}],site:siteId,people:[{id:'qa-worker',name}],requests:[]});
@@ -42,6 +43,11 @@ const {tab,noOverflow}=require('./field-entry-table-browser.cjs');
      assert.equal(await p.locator('.ws-primary').count(),0);
      await p.evaluate(()=>{currentView='incidents';renderShell(currentUser());renderCurrentView(currentUser())});
      await p.waitForSelector('#workerPortal');await p.reload();await p.waitForSelector('#workerPortal summary');
+     await p.click('[data-password]');await p.waitForSelector('dialog[open] #enl420Current');
+     await noOverflow(p);await p.fill('#enl420Current','1234');await p.fill('#enl420New','new5678');await p.fill('#enl420New2','new5678');
+     await p.click('#enl420SelfForm [type=submit]');await p.waitForSelector('#enl420Current',{state:'hidden'});
+     assert.ok(calls.find(b=>b.action==='password_change_self')?.deviceSession);
+     assert.equal(await p.locator('#workerInitial').count(),0);
      await p.click('#logoutBtn');await p.waitForSelector('#loginName411');
      assert.equal(calls.find(b=>b.action==='device_logout')?.actor.role,'worker');
     }else{

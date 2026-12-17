@@ -54,7 +54,7 @@
       <div class="enl420-note">변경한 비밀번호는 모든 기기에서 사용합니다.</div><p role="status" aria-live="polite"></p>
       <div class="enl420-actions"><button type="button" data-close>${annual?'다음에':initial?'닫기':'취소'}</button><button type="submit" class="primary">비밀번호 변경</button></div></form>`;
     let dialog=null;
-    if(automatic){
+    if(automatic||u.role==='worker'){
       dialog=document.createElement('dialog');dialog.className='enl420-device-dialog';dialog.setAttribute('aria-labelledby','enl420PwTitle');dialog.innerHTML=html;
       document.body.append(dialog);dialog.onclose=()=>dialog.remove();
       dialog.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>dialog.close());
