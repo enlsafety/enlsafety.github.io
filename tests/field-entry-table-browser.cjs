@@ -31,7 +31,7 @@ async function tab(browser,width,role,dataset=cases,seedSession=true){
     }
     // Never forward a request to the real service, including reports, mail and push.
     const action=req.method()==='POST'?req.postDataJSON()?.action:'';
-    const data={ok:true,epoch:1,incidents:dataset,sites,metrics:dataset,inquiries:[],count:0,users:[actor],readers:[]};
+    const data={ok:true,drafts:[],epoch:1,incidents:dataset,sites,metrics:dataset,inquiries:[],count:0,users:[actor],readers:[]};
     if(action==='export_snapshot')data.incident=dataset.find(i=>i.id===req.postDataJSON().incidentId);
     if(action==='export_completed')data.generated=true;
     if(action==='final_document'){data.incident=cases[2];data.documentNumber='검수-2026-001';}

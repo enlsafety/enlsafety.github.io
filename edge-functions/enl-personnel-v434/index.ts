@@ -1,10 +1,10 @@
-import { hasHealth as Deno } from "../_shared/device-runtime.ts";
+import { hasHealth as Deno, isAllowedOrigin } from "../_shared/device-runtime.ts";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import postgres from "npm:postgres@3.4.5";
 
 const ORIGIN="https://enlsafety.github.io";
 const CLIENT="incident-report-v2";
-const VERSION="4.7.2-personnel-proof";
+const VERSION="4.8.13-personnel-r230";
 const FIELD_TITLES=["현장소장","파트장","서무"];
 const cors={"Access-Control-Allow-Origin":ORIGIN,"Access-Control-Allow-Headers":"content-type, x-enl-app","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"};
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:cors});
@@ -19,7 +19,7 @@ const sha256=async(v:string)=>{const b=await crypto.subtle.digest("SHA-256",new 
 Deno.serve(async(req:Request)=>{
   if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
   if(req.method!=="POST")return json({ok:false,message:"method_not_allowed"},405);
-  const origin=req.headers.get("origin")||"";if(origin&&origin!==ORIGIN)return json({ok:false,message:"origin_not_allowed"},403);
+  const origin=req.headers.get("origin")||"";if(!isAllowedOrigin(origin))return json({ok:false,message:"origin_not_allowed"},403);
   if(req.headers.get("x-enl-app")!==CLIENT)return json({ok:false,message:"invalid_client"},403);
   const dbUrl=Deno.env.get("SUPABASE_DB_URL")||"";if(!dbUrl)return json({ok:false,message:"server_not_configured"},500);
   let body:any={};try{body=await req.json()}catch{return json({ok:false,message:"invalid_json"},400)}
@@ -82,8 +82,31 @@ Deno.serve(async(req:Request)=>{
     if(action==="personnel_pull"){
       const siteId=clean(body.siteId),v=await verifiedActor();if(!siteId)return json({ok:false,message:"site_required"},400);
       if(!(v?.role==="safety"||(v?.role==="field"&&v.siteId===siteId)))return json({ok:false,message:"forbidden"},403);
-      const rows=await sql`select personnel_id,site_id,name,job_title,access_role,phone,email,push_enabled,email_enabled,active,created_at,updated_at,updated_by_name,updated_by_role,updated_by_position,case when ${v.role}='safety' then array(select d.duty from private.enl_duty_assignments d where d.source='site' and d.account_id=p.personnel_id::text and d.ended_at is null order by d.duty) else '{}'::text[] end as duties from public.enl_site_personnel p where site_id=${siteId} order by active desc,case when job_title='현장소장' then 0 when job_title='파트장' then 1 when job_title='서무' then 2 else 3 end,name`;
+      const rows=await sql`select personnel_id,site_id,name,job_title,access_role,phone,employment_type,email,push_enabled,email_enabled,active,created_at,updated_at,updated_by_name,updated_by_role,updated_by_position,case when ${v.role}='safety' then array(select d.duty from private.enl_duty_assignments d where d.source='site' and d.account_id=p.personnel_id::text and d.ended_at is null order by d.duty) else '{}'::text[] end as duties from public.enl_site_personnel p where site_id=${siteId} order by active desc,case when job_title='현장소장' then 0 when job_title='파트장' then 1 when job_title='서무' then 2 else 3 end,name`;
       return json({ok:true,personnel:rows,counts:await counts(siteId)});
+    }
+
+    function changed(row:any,expected:unknown){
+      const stamp=(x:any)=>x==null?null:new Date(x).getTime();
+      return stamp(row.updated_at)!==stamp(expected);
+    }
+    if(action==="personnel_retire"){
+      const siteId=clean(body.siteId),id=clean(body.personnelId),v=await verifiedActor();
+      if(!siteId||!id)return json({ok:false,message:'invalid_personnel'},400);
+      if(!(v?.role==='safety'||(v?.role==='field'&&v.siteId===siteId)))return json({ok:false,message:'forbidden'},403);
+      await sql`select site_id from public.enl_site_master where site_id=${siteId} for update`;
+      const [prev]=await sql`select * from public.enl_site_personnel where site_id=${siteId} and personnel_id::text=${id} for update`;
+      if(!prev)return json({ok:false,message:'person_not_found'},404);
+      if(v.role==='field'&&(prev.access_role!=='worker'||isFieldTitle(prev.job_title)||id===v.id))
+        return json({ok:false,message:'manager_edit_safety_only'},403);
+      if(prev.active!==true||body.expectedUpdatedAt===undefined||changed(prev,body.expectedUpdatedAt))
+        return json({ok:false,message:'person_changed'},409);
+      await clearMasterIfOwned(prev);
+      const [saved]=await sql`update public.enl_site_personnel set active=false,updated_at=${now},updated_by_id=${v.id},
+        updated_by_name=${v.name},updated_by_role=${v.role},updated_by_position=${v.position}
+        where personnel_id=${prev.personnel_id} and site_id=${siteId} returning *`;
+      await audit(saved,prev,v,'retire');
+      return json({ok:true,siteId,retiredId:id,counts:await counts(siteId)});
     }
 
     if(action==="personnel_upsert"){
@@ -94,12 +117,15 @@ Deno.serve(async(req:Request)=>{
       await sql`select site_id from public.enl_site_master where site_id=${siteId} for update`;
       const list=await sql`select * from public.enl_site_personnel where site_id=${siteId}`;
       const prev=targetId?list.find((x:any)=>String(x.personnel_id)===targetId):null;const email=hasEmail?clean(p.email).toLowerCase():clean(prev?.email),pushEnabled=hasPush?p.pushEnabled!==false:prev?.push_enabled!==false,emailEnabled=hasMail?p.emailEnabled!==false:prev?.email_enabled!==false;
+      const employment=p.employmentType===undefined?(prev?.employment_type??null):(clean(p.employmentType)||null);
+      if(employment!==null&&!['상용직','일용직'].includes(employment))return json({ok:false,message:"invalid_employment_type"},400);
       if(targetId&&!prev)return json({ok:false,message:"person_not_found"},404);
       if(v.role==="field"){
         if(p.duties!==undefined)return json({ok:false,message:"forbidden"},403);
         if(prev&&(clean(prev.access_role)!=="worker"||isFieldTitle(prev.job_title)))return json({ok:false,message:"manager_edit_safety_only"},403);
         if(requestedRole!=="worker"||isFieldTitle(requestedTitle))return json({ok:false,message:"role_change_safety_only"},403);
       }
+      if(prev&&p.expectedUpdatedAt!==undefined&&changed(prev,p.expectedUpdatedAt))return json({ok:false,message:'person_changed'},409);
       if(!targetId){
         const same=list.filter((x:any)=>x.active!==false&&norm(stripTitle(x.name))===norm(name));
         if(same.some((x:any)=>clean(x.access_role)==="field"||isFieldTitle(x.job_title)))return json({ok:false,message:"manager_name_conflict"},409);
@@ -133,8 +159,8 @@ Deno.serve(async(req:Request)=>{
         }
       }
       let rows:any[];
-      if(prev)rows=await sql`update public.enl_site_personnel set name=${name},job_title=${jobTitle},access_role=${accessRole},phone=${phone},email=${email},push_enabled=${pushEnabled},email_enabled=${emailEnabled},active=${active},pin_hash=${accessRole==="field"?pinHash:null},updated_at=${now},updated_by_id=${v.id},updated_by_name=${v.name},updated_by_role=${v.role},updated_by_position=${v.position},source=${prev.source||"app-v434"} where personnel_id=${prev.personnel_id} returning *,private.enl_assign_duties('site',personnel_id::text,site_id,${p.duties===undefined?null:sql.json(p.duties)}::jsonb,${v.id}) as duty_saved`;
-      else rows=await sql`insert into public.enl_site_personnel(site_id,name,job_title,access_role,phone,email,push_enabled,email_enabled,active,pin_hash,source,created_at,updated_at,updated_by_id,updated_by_name,updated_by_role,updated_by_position) values(${siteId},${name},${jobTitle},${accessRole},${phone},${email},${pushEnabled},${emailEnabled},${active},${accessRole==="field"?pinHash:null},'app-v434',${now},${now},${v.id},${v.name},${v.role},${v.position}) returning *,private.enl_assign_duties('site',personnel_id::text,site_id,${p.duties===undefined?null:sql.json(p.duties)}::jsonb,${v.id}) as duty_saved`;
+      if(prev)rows=await sql`update public.enl_site_personnel set name=${name},job_title=${jobTitle},access_role=${accessRole},phone=${phone},employment_type=${employment},email=${email},push_enabled=${pushEnabled},email_enabled=${emailEnabled},active=${active},pin_hash=${accessRole==="field"?pinHash:null},updated_at=${now},updated_by_id=${v.id},updated_by_name=${v.name},updated_by_role=${v.role},updated_by_position=${v.position},source=${prev.source||"app-v434"} where personnel_id=${prev.personnel_id} returning *,private.enl_assign_duties('site',personnel_id::text,site_id,${p.duties===undefined?null:sql.json(p.duties)}::jsonb,${v.id}) as duty_saved`;
+      else rows=await sql`insert into public.enl_site_personnel(site_id,name,job_title,access_role,phone,employment_type,email,push_enabled,email_enabled,active,pin_hash,source,created_at,updated_at,updated_by_id,updated_by_name,updated_by_role,updated_by_position) values(${siteId},${name},${jobTitle},${accessRole},${phone},${employment},${email},${pushEnabled},${emailEnabled},${active},${accessRole==="field"?pinHash:null},'app-v434',${now},${now},${v.id},${v.name},${v.role},${v.position}) returning *,private.enl_assign_duties('site',personnel_id::text,site_id,${p.duties===undefined?null:sql.json(p.duties)}::jsonb,${v.id}) as duty_saved`;
       const saved=rows[0];await audit(saved,prev,v,!prev?"create":prev.active&&!active?"retire":!prev.active&&active?"reactivate":"update");await syncMaster(saved);
       return json({ok:true,person:{...saved,pin_hash:undefined},counts:await counts(siteId)});
     }
@@ -155,5 +181,5 @@ Deno.serve(async(req:Request)=>{
 
     return json({ok:false,message:"invalid_action"},400);
   }
-  try{return ["personnel_upsert","personnel_delete"].includes(action)?await connection.begin(handle):await handle(connection)}catch(e:any){return json({ok:false,message:"request_failed"},500)}finally{await connection.end({timeout:1}).catch(()=>{})}
+  try{return ["personnel_upsert","personnel_delete","personnel_retire"].includes(action)?await connection.begin(handle):await handle(connection)}catch(e:any){return json({ok:false,message:"request_failed"},500)}finally{await connection.end({timeout:1}).catch(()=>{})}
 });

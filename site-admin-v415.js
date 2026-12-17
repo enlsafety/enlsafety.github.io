@@ -67,7 +67,7 @@
       .registration-page h2{margin:0 0 8px;font-size:22px;color:#173b66}
       .registration-page p{color:#516b83;font-size:14px;line-height:1.55}
       .registration-page label{display:grid;gap:6px;max-width:450px;font-weight:700;margin-top:20px}
-      .registration-page select,.registration-actions button{width:100%;min-height:46px;padding:10px;border-radius:8px;border:1px solid #98b6cd;font:inherit}
+      .registration-page #registrationSite,.registration-actions button{width:100%;min-height:46px;padding:10px;border-radius:8px;border:1px solid #98b6cd;font:inherit}
       .registration-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:10px;margin-top:18px;max-width:840px}
       .registration-page .registration-actions button{background:#164f80;color:white;font-size:15px;font-weight:700}
       .registration-page .registration-actions button:hover{background:#0d3a62}
@@ -135,11 +135,11 @@
     installCss();
     const page=document.createElement('section');
     page.className='sa415 registration-page';
-    page.innerHTML='<section class="panel"><h2>근무자 등록</h2><p>소속을 선택하고 등록할 근무자 유형을 선택하세요.</p><div data-registration role="status">접근 권한을 확인하고 있습니다.</div></section>';
+    page.innerHTML='<section class="panel"><h2>근무자 등록</h2><p>소속을 선택하면 근무자를 등록하고 기존 명단을 관리할 수 있습니다.</p><div data-registration role="status">접근 권한을 확인하고 있습니다.</div></section><section class="panel" data-roster hidden></section>';
     root.replaceChildren(page);
     const resume=window.enlTakeUpdateLocation?.(u,'personnel');
     const box=page.querySelector('[data-registration]');
-    const live=()=>page.isConnected&&currentView==='personnel'&&currentUser()?.id===u.id&&currentUser()?.role==='safety';
+    const live=()=>window.enlPersonnelUI.mounted(page)&&currentUser()?.id===u.id&&currentUser()?.role==='safety';
     try{
       await siteApi({action:'platform_enter',key:'system',actor:actor(u)});
       if(!live())return;
@@ -153,14 +153,30 @@
         const button=document.createElement('button');button.type='button';button.className='sa415-primary';button.textContent=label;
         button.onclick=()=>{if(live())run()};actions.append(button);
       };
+      const rosterPage=page.querySelector('[data-roster]');
       select.onchange=()=>{
         actions.replaceChildren();
-        if(select.value==='hq'){add('본사 사용자 등록',()=>window.openUserModal(null,u));return;}
+        const list=document.createElement('div');
+        rosterPage.replaceChildren(list);rosterPage.hidden=!select.value;
+        if(select.value==='hq'){
+          add('본사 사용자 등록',()=>window.openUserModal(null,u));
+          list.innerHTML='<div class="pm434-title"><h3>본사 사용자 명단</h3></div><div class="sa415-hq" id="registrationHqList">명단을 불러오는 중입니다.</div>';
+          window.enlSyncHqUsers(u,list.lastElementChild).then(users=>{
+            if(!users&&list.isConnected&&!list.querySelector('.sa415-hq-row'))list.lastElementChild.textContent='본사 사용자 명단을 불러오지 못했습니다.';
+          });
+          return;
+        }
         const site=options.find(s=>s.site_id===select.value);
         if(!site)return;
-        const start=type=>{
-          stateFor(site.site_id).selectedId=type;
-          openModal('<div class="modal-head"><h2>'+escx(site.site_name)+' · 근무자 등록</h2><button class="x" data-close>×</button></div><div class="sa415-people" id="sa415People" data-registration-mode="'+type+'"><p>근무자 명단을 불러오는 중입니다.</p></div>');
+        const current=()=>live()&&rosterPage.contains(list)&&select.value===site.site_id;
+        const reload=window.enlPersonnelUI.roster(list,u,site.site_id,{
+          live:current,edit:person=>start('edit',person.personnel_id)
+        });
+        const start=(type,id)=>{
+          if(!current())return;
+          stateFor(site.site_id).selectedId=id||type;
+          openModal('<div class="modal-head"><h2>'+escx(site.site_name)+(id?' · 정보 수정':' · 근무자 등록')+'</h2><button class="x" data-close>×</button></div><div class="sa415-people" id="sa415People" data-registration-mode="'+type+'"><p>근무자 명단을 불러오는 중입니다.</p></div>');
+          document.getElementById('sa415People').refreshRoster=()=>{if(current())reload()};
           loadPeople(site,u);
         };
         add('일반근로자 등록',()=>start('new-worker'));
@@ -270,7 +286,7 @@
     if(!person)return '';
     const position=FIELD_TITLES.includes(text(person.job_title))?text(person.job_title):'일반근로자';
     const fieldRole=FIELD_TITLES.includes(position);
-    return `<form id="sa415PersonForm" class="sa415-person-edit"><h4>${creating?'근무자 기본정보':escx(person.name)+' 정보 수정'}</h4><div class="sa415-grid"><label><span>이름 *</span><input id="sa415PersonName" value="${escx(person.name)}" required></label><label><span>직책 *</span><select id="sa415PersonPosition" required><option ${position==='일반근로자'?'selected':''}>일반근로자</option>${FIELD_TITLES.map(x=>`<option ${position===x?'selected':''}>${x}</option>`).join('')}</select></label><label><span>전화번호</span><input id="sa415PersonPhone" inputmode="tel" value="${escx(person.phone||'')}" placeholder="010-0000-0000"></label><label><span>이메일</span><input id="sa415PersonEmail" type="email" value="${escx(person.email||'')}" placeholder="name@company.com"></label><label><span>앱 푸시 알림</span><select id="sa415PersonPush"><option value="1" ${person.push_enabled!==false?'selected':''}>ON</option><option value="0" ${person.push_enabled===false?'selected':''}>OFF</option></select></label><label><span>이메일 알림</span><select id="sa415PersonMail"><option value="1" ${person.email_enabled!==false?'selected':''}>ON</option><option value="0" ${person.email_enabled===false?'selected':''}>OFF</option></select></label><label><span>근무상태</span><select id="sa415PersonActive"><option value="1" ${person.active!==false?'selected':''}>근무중</option><option value="0" ${person.active===false?'selected':''}>퇴사</option></select></label></div><div id="sa415PasswordBox" style="${fieldRole?'':'display:none'};margin-top:9px"><label><span>${creating?'초기 로그인 비밀번호 *':'새 로그인 비밀번호'}</span><input id="sa415PersonPassword" type="password" autocomplete="new-password" ${creating?'minlength="4" required placeholder="4자 이상 입력"':'placeholder="변경할 때만 입력"'}></label><p class="sa415-note">현장소장·파트장·서무만 비밀번호 로그인을 사용합니다. ${creating?'신규 관리자가 사용할 초기 비밀번호를 입력해 주세요.':'기존 담당자는 비워두면 현재 비밀번호가 유지되고, 일반근로자를 처음 승격할 때 비워두면 등록 전화번호 뒷 4자리가 초기 비밀번호가 됩니다.'}</p></div><div class="sa415-person-actions"><button type="button" id="sa415PersonCancel">취소</button><button type="submit" class="primary">${creating?'관리자 등록':'정보 저장'}</button></div></form>`;
+    return `<form id="sa415PersonForm" class="sa415-person-edit"><h4>${creating?'근무자 기본정보':escx(person.name)+' 정보 수정'}</h4><div class="sa415-grid"><label><span>이름 *</span><input id="sa415PersonName" value="${escx(person.name)}" required></label><label><span>직책 *</span><select id="sa415PersonPosition" required><option ${position==='일반근로자'?'selected':''}>일반근로자</option>${FIELD_TITLES.map(x=>`<option ${position===x?'selected':''}>${x}</option>`).join('')}</select></label><label><span>전화번호</span><input id="sa415PersonPhone" inputmode="tel" value="${escx(person.phone||'')}" placeholder="010-0000-0000"></label>${window.enlPersonnelUI.employmentSelect('sa415Employment',person.employment_type)}<label><span>이메일</span><input id="sa415PersonEmail" type="email" value="${escx(person.email||'')}" placeholder="name@company.com"></label><label><span>앱 푸시 알림</span><select id="sa415PersonPush"><option value="1" ${person.push_enabled!==false?'selected':''}>ON</option><option value="0" ${person.push_enabled===false?'selected':''}>OFF</option></select></label><label><span>이메일 알림</span><select id="sa415PersonMail"><option value="1" ${person.email_enabled!==false?'selected':''}>ON</option><option value="0" ${person.email_enabled===false?'selected':''}>OFF</option></select></label><label><span>근무상태</span><select id="sa415PersonActive"><option value="1" ${person.active!==false?'selected':''}>근무중</option><option value="0" ${person.active===false?'selected':''}>퇴사</option></select></label></div><div id="sa415PasswordBox" style="${fieldRole?'':'display:none'};margin-top:9px"><label><span>${creating?'초기 로그인 비밀번호 *':'새 로그인 비밀번호'}</span><input id="sa415PersonPassword" type="password" autocomplete="new-password" ${creating?'minlength="4" required placeholder="4자 이상 입력"':'placeholder="변경할 때만 입력"'}></label><p class="sa415-note">현장소장·파트장·서무만 비밀번호 로그인을 사용합니다. ${creating?'신규 관리자가 사용할 초기 비밀번호를 입력해 주세요.':'기존 담당자는 비워두면 현재 비밀번호가 유지되고, 일반근로자를 처음 승격할 때 비워두면 등록 전화번호 뒷 4자리가 초기 비밀번호가 됩니다.'}</p></div><div class="sa415-person-actions"><button type="button" id="sa415PersonCancel">취소</button><button type="submit" class="primary">${creating?'관리자 등록':'정보 저장'}</button></div></form>`;
   }
 
   function renderPeople(site,u){
@@ -289,30 +305,31 @@
 
     if(registration){
       if(registration==='batch'){
-        box.innerHTML='<div class="sa415-add"><textarea id="sa415NewNames" aria-label="일반근로자 이름" placeholder="한 줄에 한 명씩 또는 쉼표로 구분해 입력 (최대 50명)"></textarea><button type="button" id="sa415AddWorkers">일반근로자 등록</button></div><p role="status"></p>';
+        box.innerHTML=window.enlPersonnelUI.employmentSelect('sa415BatchEmployment')+'<div class="sa415-add"><textarea id="sa415NewNames" aria-label="일반근로자 이름" placeholder="한 줄에 한 명씩 또는 쉼표로 구분해 입력 (최대 50명)"></textarea><button type="button" id="sa415AddWorkers">일반근로자 등록</button></div><p role="status"></p>';
         const input=box.querySelector('textarea'),button=box.querySelector('button'),status=box.querySelector('p');
         button.onclick=async()=>{
           if(button.disabled)return;
           const names=[...new Set(input.value.split(/[\n,]/).map(x=>x.trim()).filter(Boolean))];
           if(!names.length||names.length>50){status.textContent='이름을 1명 이상 50명 이하로 입력해 주세요.';return;}
-          button.disabled=input.disabled=true;
+          const type=box.querySelector('#sa415BatchEmployment');
+          button.disabled=input.disabled=type.disabled=true;
           let saved=0;
           try{
             for(const name of names){
               if(!box.isConnected||currentUser()?.id!==u.id||currentView!=='personnel')return;
-              await authApi({action:'personnel_upsert',actor:actor(u),siteId:site.site_id,person:{siteId:site.site_id,name,jobTitle:'일반근로자',accessRole:'worker',phone:'',active:true}});
+              await authApi({action:'personnel_upsert',actor:actor(u),siteId:site.site_id,person:{siteId:site.site_id,name,jobTitle:'일반근로자',accessRole:'worker',phone:'',active:true,employmentType:type.value}});
               saved++;input.value=names.slice(saved).join('\n');
             }
             status.textContent=saved+'명 등록 완료';
           }catch{status.textContent=saved+'명 등록 완료. 남은 이름과 중복 여부를 확인해 주세요.';}
-          finally{button.disabled=input.disabled=false;}
+          finally{button.disabled=input.disabled=type.disabled=false;if(saved)box.refreshRoster?.();}
         };
         return;
       }
-      if(!creating)return;
-      box.innerHTML=editorHtml(selected,true);
+      if(!selected){box.textContent='근무자 정보가 변경되었습니다. 명단을 다시 확인해 주세요.';box.refreshRoster?.();return;}
+      box.innerHTML=editorHtml(selected,creating);
     }else{
-    box.innerHTML=`<div class="sa415-people-head"><div><h3>5. 현장 근무자·관리자</h3><p>일반근로자, 현장소장, 파트장, 서무를 한 목록에서 관리합니다. 한 페이지에 10명씩 표시합니다.</p></div><b>전체 ${all.length}명</b></div><div class="sa415-person-tools"><input id="sa415PersonSearch" value="${escx(state.query)}" placeholder="이름, 직책, 전화번호, 이메일 검색"><button type="button" id="sa415PersonSearchBtn">검색</button></div><div class="sa415-person-list">${rows.map(p=>`<div class="sa415-person ${p.active===false?'inactive':''}"><div><b>${escx(p.name)}</b><small>${p.active===false?'퇴사':'근무중'} · ${p.access_role==='field'?'현장관리':'일반근로자'}</small></div><div class="position">${escx(p.job_title||'일반근로자')}${p.duties?.length?'<small class="sa415-duty-label">('+escx(window.enlDutyNames(p.duties).join(', '))+')</small>':''}</div><div class="phone">${escx(text(p.phone)||'전화번호 미등록')}<span class="${!p.email?'email-missing':p.email_enabled===false?'email-off':'email-on'}">${escx(!p.email?'이메일 미등록':(p.email_enabled===false?'이메일 OFF · ':'이메일 ON · ')+p.email)}</span></div><div class="sa415-row-actions"><button type="button" data-sa415-person="${escx(p.personnel_id)}">정보 수정</button></div></div>`).join('')||'<div class="sa415-empty">등록된 근무자가 없습니다.</div>'}</div><div class="sa415-page">${Array.from({length:pages},(_,i)=>i+1).slice(Math.max(0,state.page-3),Math.max(0,state.page-3)+5).map(p=>`<button type="button" data-sa415-person-page="${p}" class="${p===state.page?'on':''}">${p}</button>`).join('')}</div>${editorHtml(selected,creating)}`;
+    box.innerHTML=`<div class="sa415-people-head"><div><h3>5. 현장 근무자·관리자</h3><p>일반근로자, 현장소장, 파트장, 서무를 한 목록에서 관리합니다. 한 페이지에 10명씩 표시합니다.</p></div><b>전체 ${all.length}명</b></div><div class="sa415-person-tools"><input id="sa415PersonSearch" value="${escx(state.query)}" placeholder="이름, 직책, 전화번호, 이메일 검색"><button type="button" id="sa415PersonSearchBtn">검색</button></div><div class="sa415-person-list">${rows.map(p=>`<div class="sa415-person ${p.active===false?'inactive':''}"><div><b>${escx(p.name)}</b><small>${p.active===false?'퇴사':'근무중'} · ${p.access_role==='field'?'현장관리':'일반근로자'} · ${escx(p.employment_type||'미지정')}</small></div><div class="position">${escx(p.job_title||'일반근로자')}${p.duties?.length?'<small class="sa415-duty-label">('+escx(window.enlDutyNames(p.duties).join(', '))+')</small>':''}</div><div class="phone">${escx(window.enlPersonnelUI.formatPhone(p.phone)||'전화번호 미등록')}<span class="${!p.email?'email-missing':p.email_enabled===false?'email-off':'email-on'}">${escx(!p.email?'이메일 미등록':(p.email_enabled===false?'이메일 OFF · ':'이메일 ON · ')+p.email)}</span></div><div class="sa415-row-actions"><button type="button" data-sa415-person="${escx(p.personnel_id)}">정보 수정</button></div></div>`).join('')||'<div class="sa415-empty">등록된 근무자가 없습니다.</div>'}</div><div class="sa415-page">${Array.from({length:pages},(_,i)=>i+1).slice(Math.max(0,state.page-3),Math.max(0,state.page-3)+5).map(p=>`<button type="button" data-sa415-person-page="${p}" class="${p===state.page?'on':''}">${p}</button>`).join('')}</div>${editorHtml(selected,creating)}`;
 
     const search=()=>{state.query=document.getElementById('sa415PersonSearch').value;state.page=1;state.selectedId='';renderPeople(site,u);};
     document.getElementById('sa415PersonSearchBtn').onclick=search;
@@ -332,6 +349,7 @@
     }
     const form=box.querySelector('#sa415PersonForm');
     if(!form)return;
+    window.enlPersonnelUI.bindPhone(form.querySelector('#sa415PersonPhone'));
     const duties=window.enlDutyEditor?.(form,'site',selected.personnel_id);
     const positionSelect=document.getElementById('sa415PersonPosition');
     const passwordBox=document.getElementById('sa415PasswordBox');
@@ -350,7 +368,7 @@
       ev.preventDefault();
       const name=value('sa415PersonName');
       const position=value('sa415PersonPosition');
-      const phone=value('sa415PersonPhone');
+      const phone=value('sa415PersonPhone'),employmentType=value('sa415Employment');
       const email=value('sa415PersonEmail');
       const pushEnabled=value('sa415PersonPush')!=='0';
       const emailEnabled=value('sa415PersonMail')!=='0';
@@ -358,15 +376,17 @@
       const accessRole=FIELD_TITLES.includes(position)?'field':'worker';
       const rawPassword=document.getElementById('sa415PersonPassword')?.value||'';
       const submit=form.querySelector('button[type="submit"]');if(submit.disabled)return;
-      const holder=creating&&active?all.find(x=>x.active!==false&&x.access_role==='field'&&x.job_title===position):null;
+      if(!creating&&selected.active!==false&&!active&&!window.enlPersonnelUI.confirmRetire(selected.name,selected.access_role==='field'))return;
+      const holder=active&&accessRole==='field'?all.find(x=>x.personnel_id!==selected.personnel_id&&x.active!==false&&x.access_role==='field'&&x.job_title===position):null;
       if(holder&&!confirm(holder.name+'님의 '+position+' 권한이 일반근로자로 변경됩니다. 새 관리자를 등록할까요?'))return;
       submit.disabled=true;
       try{
         const passwordHash=rawPassword?await sha256(rawPassword):'';
-        await authApi({action:'personnel_upsert',actor:actor(u),siteId:site.site_id,person:{...duties?.(),...(creating?{expectedHolder:String(holder?.personnel_id||'')}:{personnelId:selected.personnel_id}),siteId:site.site_id,name,jobTitle:position,accessRole,phone,email,pushEnabled,emailEnabled,active,passwordHash}});
+        await authApi({action:'personnel_upsert',actor:actor(u),siteId:site.site_id,person:{...duties?.(),...(creating?{expectedHolder:String(holder?.personnel_id||'')}:{personnelId:selected.personnel_id,expectedUpdatedAt:selected.updated_at??null}),siteId:site.site_id,name,jobTitle:position,accessRole,phone,employmentType,email,pushEnabled,emailEnabled,active,passwordHash}});
         state.selectedId='';if(creating){state.page=1;state.query='';}
-        if(creating){
-          if(box.isConnected){closeModal();alert('근무자를 등록했습니다.');}
+        if(registration){
+          box.refreshRoster?.();
+          if(box.isConnected){closeModal();alert(creating?'근무자를 등록했습니다.':'근무자 정보가 저장되었습니다.');}
           return;
         }
         await loadSites(u);
@@ -376,7 +396,8 @@
       }catch(err){
         submit.disabled=false;
         const message=err?.message;
-        if(message==='holder_changed')alert('담당자가 변경되었습니다. 사업장을 다시 열어 확인해 주세요.');
+        if(message==='person_changed'){box.refreshRoster?.();alert('근무자 정보가 변경되었습니다. 수정 창을 닫고 최신 명단을 확인해 주세요.');}
+        else if(message==='holder_changed')alert('담당자가 변경되었습니다. 사업장을 다시 열어 확인해 주세요.');
         else if(['duplicate_personnel','manager_name_conflict'].includes(message))alert('같은 이름이 이미 등록되어 있습니다. 기존 인원의 정보 수정을 확인해 주세요.');
         else if(message==='manager_phone_required')alert('현장관리 직책은 전화번호를 등록하거나 새 비밀번호를 입력해 주세요.');
         else if(message==='invalid_position')alert('현장관리 직책을 다시 선택해 주세요.');
