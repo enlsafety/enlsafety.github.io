@@ -93,7 +93,7 @@
       requireValue(rows.length+excluded.length<1500,'한 번에 최대 1,500행까지 확인할 수 있습니다.');
       const reason=computed.size?'수식·오류 셀 확인':!(/^(01_)?이앤엘$/).test(company)?'다른 법인':
         !/^B\d+_/i.test(department)?'본사·현장 외 부서':
-        !/^매니저(?:\(계\)(?:\d{1,2}\/\d{1,2})?)?$/.test(title)?'관리자·기타 직책':'';
+        !/^(?:매니저(?:\(계\)(?:\d{1,2}\/\d{1,2})?)?|일반근로자|과장|소장|현장소장|파트장|서무)$/.test(title)?'직책 확인':'';
       if(reason)excluded.push({row,state:'excluded',name,department,reason});
       else rows.push({row,name,department,company,title,email,phone});
     }
@@ -105,15 +105,15 @@
     const root=document.createElement('section');
     root.className='panel staff-import';
     root.innerHTML=`<h3>사원명부로 일괄 갱신</h3>
-      <p>전체 사업장 대상 · 소속 선택과 관계없이 명부의 부서명으로 배정합니다.</p>
+      <p>B03_파인힐스는 파인힐스에 배정합니다. 기존 사업장이 없으면 반영할 때 사업장부터 생성합니다.</p>
       <button type="button" data-drop data-attachment-input="staffWorkbook">사원명부(.xlsx)를 여기에 놓거나 눌러서 선택</button>
       <input type="file" id="staffWorkbook" hidden accept=".xlsx">
       <p>용평·버치힐은 공동 명단에 등록한 뒤 해당 현장의 정보 수정에서 소속을 확정합니다. 알펜시아는 한 명단으로 관리합니다.</p>
-      <p>이앤엘 현장 매니저(계약직 포함)만 반영합니다. 새 계정의 초기 비밀번호는 휴대폰 끝 4자리입니다. 기존 비밀번호와 고용형태는 유지하며, 명부에 없는 사람은 퇴사 처리하지 않습니다.</p>
+      <p>소장·파트장·서무는 현장관리자, 매니저·과장은 일반근로자로 등록하고 소속·휴대폰을 갱신합니다. 기존 관리자 직책은 유지합니다. 새 계정의 초기 비밀번호는 휴대폰 끝 4자리입니다. 기존 비밀번호와 고용형태는 유지하며, 명부에 없는 사람은 퇴사 처리하지 않습니다.</p>
       <div role="status" data-status></div>
       <div data-preview hidden>
         <div class="staff-bar"><strong data-summary></strong><select aria-label="반영 구분" data-filter></select></div>
-        <div data-lines></div>
+        <p data-sites hidden></p><div data-lines></div>
         <p data-note></p>
         <div class="staff-bar"><button type="button" data-clear>닫기</button><button type="button" data-apply></button></div>
       </div>`;
@@ -124,7 +124,7 @@
     const siteNames=new Map(sites.map(s=>[s.site_id,s.site_name]));
     siteNames.set('shared','용평·버치힐 (소속 미정)');
     siteNames.set('s15','알펜시아');siteNames.set('s16','알펜시아');
-    let fileName='',data=null,token='',items=[],busy=false,done=false;
+    let newSites=[],fileName='',data=null,token='',items=[],busy=false,done=false;
     function lock(value){
       busy=value;
       root.setAttribute('aria-busy',String(value));
@@ -144,7 +144,7 @@
         el.className='staff-line';el.dataset.state=item.state;
         function cell(str){const c=document.createElement('span');c.textContent=str;el.append(c);return c}
         cell(item.row+'행 · '+(item.name||'이름 없음'));
-        cell(siteNames.get(item.site)||item.department);
+        cell((item.newSite?'[신규 사업장] ':'')+(item.siteName||siteNames.get(item.site)||item.department.replace(/^B\d+_/i,''))+(item.jobTitle?' · '+item.jobTitle:''));
         cell(item.phone?window.enlPersonnelUI.formatPhone(item.phone):'—');
         cell((done&&item.state==='create'?'신규 등록 완료':done&&item.state==='update'?item.reason+' 반영 완료':item.reason)+(item.warning?' · '+item.warning:''));
         fragment.append(el);
@@ -161,9 +161,14 @@
       q('[data-summary]').textContent='신규 '+n.create+'명 · 수정 '+n.update+'명 · 동일 '+n.same+'명 · 보류 '+n.check+'명 · 대상 외 '+n.excluded+'명';
       const count=n.create+n.update;
       apply.textContent=count+'명 반영';apply.disabled=!count;apply.hidden=done;
-      const warnings=items.filter(i=>i.warning&&['create','update'].includes(i.state)).length;
+      const siteInfo=q('[data-sites]');
+      siteInfo.hidden=!newSites.length;
+      siteInfo.textContent=(done?'생성 완료 ':'신규 사업장 ')+newSites.length+'곳 · '+newSites.map(s=>s.site_name).join(', ')+(done?'':' · 사업장명과 소속을 확인해 주세요.');
+      const duplicates=items.filter(i=>i.warning?.includes('별도 계정')).length;
+      const warnings=items.filter(i=>i.warning==='회사 이메일 미반영'&&['create','update'].includes(i.state)).length;
       q('[data-note]').textContent=done?'갱신이 끝났습니다. 보류·대상 외 행은 변경하지 않았습니다.':
-        '전체 명부에서 신규·수정만 반영합니다. 필터로 숨긴 행도 포함됩니다.'+
+        '신규·수정만 반영합니다. 사업장 이동 시 이전 사업장 접근이 종료되고 대표 연락처는 안전관리카드에도 반영됩니다. 필터로 숨긴 행도 포함됩니다.'+
+        (duplicates?' 같은 번호를 사용하는 '+duplicates+'명은 별도 계정으로 등록합니다.':'')+
         (warnings?' 회사 이메일 형식이 맞지 않는 '+warnings+'명은 이메일을 제외합니다.':'')+
         (items.some(i=>i.site==='shared')?' 용평·버치힐 공동 명단은 소속 확정 후 로그인이 가능합니다.':'');
       preview.hidden=false;
@@ -179,7 +184,7 @@
         const source=byRow.get(info.row);
         return {...source,...info};
       }).concat(data.excluded).sort((a,b)=>order.indexOf(a.state)-order.indexOf(b.state)||a.row-b.row);
-      token=res.token;
+      token=res.token;newSites=res.newSites||[];
       lock(false);status.textContent=fileName+' · 반영 전 미리보기';
       summary();
     }
@@ -213,7 +218,7 @@
         if(!live())return;
         lock(false);summary();
         status.textContent='반영 완료 · 신규 '+res.created+'명 · 수정 '+res.updated+'명'+(res.shared?' · 공동 명단 '+res.shared+'명 포함':'');
-        refresh();
+        refresh(res.newSites||[]);
       }catch(e){
         if(done||!live())return;
         token='';lock(false);apply.textContent='명단 다시 확인';

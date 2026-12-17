@@ -4,7 +4,7 @@ import postgres from "npm:postgres@3.4.5";
 
 const ORIGIN="https://enlsafety.github.io";
 const CLIENT="incident-report-v2";
-const VERSION="4.8.13-personnel-r233";
+const VERSION="4.8.13-personnel-r237";
 const sharedSite=(id:string)=>id==="s24"||id==="s25";
 const alp=(id:string)=>id==="s15"||id==="s16";
 const FIELD_TITLES=["현장소장","파트장","서무"];
@@ -106,22 +106,21 @@ Deno.serve(async(req:Request)=>{
       if(rows.some((r:any)=>!Number.isSafeInteger(r.row)||r.row<1||Object.values(r).some(x=>String(x).length>160||String(x).includes("\u0000")))||
         new Set(rows.map((r:any)=>r.row)).size!==rows.length)return json({ok:false,message:"invalid_roster"},400);
 
-      // Serialize final changes with individual personnel edits. Preview never writes.
-      if(commit)await sql`select site_id from public.enl_site_master where active order by site_id for update`;
-      const sites=await sql`select site_id,site_name from public.enl_site_master where active and site_id<>'site-hq'`;
-      if(commit)await sql`select personnel_id from public.enl_site_personnel order by personnel_id for update`;
-      if(commit)await sql`select id from private.enl_shared_roster order by id for update`;
+      // Lock in the same order as an individual edit. A stale preview cannot create
+      // a second site or redirect someone to a different account.
+      if(commit)await sql`lock table public.enl_site_master,public.enl_site_personnel,private.enl_shared_roster in share row exclusive mode`;
+      const sites=await sql`select site_id,site_name,active,manager_name,manager_phone,part_name,part_phone,clerk_name,clerk_phone
+        from public.enl_site_master order by site_id`;
       const intake=await sql`select id as personnel_id,'shared' as site_id,name,phone,email,updated_at,true as active,'worker' as access_role from private.enl_shared_roster`;
-      const people=await sql`select personnel_id,site_id,name,phone,email,access_role,job_title,active,updated_at from public.enl_site_personnel`;
+      const people=await sql`select personnel_id,site_id,name,phone,email,access_role,job_title,active,updated_at from public.enl_site_personnel order by personnel_id`;
       const hq=await sql`select name,email from public.enl_hq_users`;
       const mail=(s:any)=>clean(s).toLowerCase();
-      const siteKey=(s:any)=>norm(s).replace(/(cc|gc)$/,'');
+      const siteKey=(s:any)=>norm(s).normalize('NFKC').replace(/(cc|gc)$/,'');
       const counts=new Map<string,number>();
       function keys(r:any){
         return ["n:"+norm(r.name),r.phone&&"p:"+r.phone,r.email&&"e:"+r.email].filter(Boolean);
       }
       for(const r of rows)for(const k of keys(r))counts.set(k,(counts.get(k)||0)+1);
-      // Resolve identities once per file rather than rescanning the entire directory for each line.
       const directory=new Map<string,any[]>(),protectedKeys=new Set<string>();
       for(const p of hq){
         protectedKeys.add('n:'+norm(p.name));
@@ -134,15 +133,19 @@ Deno.serve(async(req:Request)=>{
           directory.get(k)!.push(p);
         }
       }
-      const changes:any[]=[];
+      const changes:any[]=[],newSites:any[]=[];
+      const siteName=(sid:string)=>sid==="shared"?"용평·버치힐 (소속 미정)":alp(sid)?"알펜시아":sites.find((s:any)=>s.site_id===sid)?.site_name;
+      const nextSite=()=> "s"+String(1+Math.max(0,...sites.map((s:any)=>/^s\d{1,8}$/.test(s.site_id)?Number(s.site_id.slice(1)):0))).padStart(2,'0');
       const result=rows.map((r:any)=>{
         const info:any={row:r.row};
         const skip=(reason:string)=>({...info,state:"check",reason});
-        if(!/^(01_)?이앤엘$/.test(r.company)||!/^B\d+_/i.test(r.department)||!/^매니저(?:\(계\)(?:\d{1,2}\/\d{1,2})?)?$/.test(r.title))
+        const manager=r.title==="소장"?"현장소장":isFieldTitle(r.title)?r.title:"";
+        if(!/^(01_)?이앤엘$/.test(r.company)||!/^B\d+_/i.test(r.department)||
+           (!manager&&!/^(?:매니저(?:\(계\)(?:\d{1,2}\/\d{1,2})?)?|일반근로자|과장)$/.test(r.title)))
           return skip("법인·부서·직책 확인");
         if(!r.name||r.name.length>50||stripTitle(r.name)!==r.name||/[\x00-\x1f<>]/.test(r.name))return skip("이름 확인");
         if(!r.phone)return skip("휴대폰 번호 확인");
-        if(keys(r).some(k=>counts.get(k)!>1))return skip("파일 내 이름·전화번호·이메일 중복");
+        if(keys(r).some(k=>!k.startsWith("p:")&&(counts.get(k)||0)>1))return skip("파일 내 이름·이메일 중복");
         const email=/^[a-z0-9_+-]+(?:\.[a-z0-9_+-]+)*@enlife\.co\.kr$/.test(r.email)?r.email:"";
         if(!email)info.warning="회사 이메일 미반영";
         const sameName=(p:any)=>norm(stripTitle(p.name))===norm(r.name);
@@ -150,32 +153,79 @@ Deno.serve(async(req:Request)=>{
         const samePhone=(p:any)=>mobile(p.phone)===r.phone;
         const identityKeys=keys({...r,email});
         if(identityKeys.some(k=>protectedKeys.has(k)))return skip("본사 계정 확인");
-        const matches=[...new Set(identityKeys.flatMap(k=>directory.get(k)||[]))];
-        const prev=matches[0];
-        if(matches.length>1)return skip("기존 계정 중복 확인");
-        if(prev){
-          if(prev.access_role!=="worker"||isFieldTitle(prev.job_title)||!prev.active)return skip("관리자·퇴사자 보호");
-          if(!sameName(prev)||(!samePhone(prev)&&!sameEmail(prev))||(email&&mail(prev.email)&&!sameEmail(prev)))
-            return skip("기존 이름·연락처 불일치");
+        const linked=[...new Set(identityKeys.flatMap(k=>directory.get(k)||[]))];
+        // A shared number is not an account key. Never merge two different names on phone alone.
+        const sharedPhone=(counts.get("p:"+r.phone)||0)>1||linked.some(p=>samePhone(p)&&!sameName(p));
+        const matches=linked.filter(p=>sameName(p)||sameEmail(p));
+        if(sharedPhone){
+          if(!email||(!matches.length&&manager)||linked.some(p=>p.site_id==="shared"&&!sameName(p)))
+            return skip("공용 번호 · 본인 확인 필요");
+          if(!matches.length)info.warning="전화번호 중복 · 별도 계정 생성";
         }
-        const dep=siteKey(r.department.replace(/^B\d+_/i,""));
+        const active=matches.filter(p=>p.active);
+        if(matches.length&&!active.length)return skip("퇴사 계정 확인");
+        if(matches.some(p=>!sameName(p)||(!samePhone(p)&&!sameEmail(p))||
+            (email&&mail(p.email)&&!sameEmail(p))||(!p.active&&sameEmail(p))))return skip("기존 이름·연락처 불일치");
+        const prev=active[0];
+        const raw=clean(r.department.replace(/^B\d+_/i,"")),dep=siteKey(raw);
+        if(!dep||raw.length>80||/[\x00-\x1f<>_]/.test(raw)||/^(본사|미정|미지정|기타부서|없음|-+)$/.test(dep))return skip("사업장명 확인");
         const joint=dep==="용평,버치힐",alpine=dep==="알펜시아";
         const candidates=sites.filter((s:any)=>joint?sharedSite(s.site_id):alpine?alp(s.site_id):siteKey(s.site_name)===dep);
-        const allowed=candidates.map((s:any)=>s.site_id);
-        if(candidates.length!==(joint||alpine?2:1))return skip("사업장 확인");
-        const site=prev?.site_id||(joint?"shared":alpine?"s15":candidates[0].site_id);
-        if(!(joint&&site==="shared")&&!allowed.includes(site))return skip("소속 불일치");
-        info.site=site;
+        if(candidates.some((s:any)=>!s.active||s.site_id==='site-hq'))return skip("비활성 또는 본사 사업장 확인");
+        if((joint||alpine)?candidates.length!==2:candidates.length>1)return skip("사업장 중복·공동 소속 확인");
+        if(!joint&&/[,/·]/.test(raw)&&!candidates.length)return skip("복수 사업장 확인");
+        const existingManager=prev?.access_role==='field';
+        if(active.length>1&&(!(joint||alpine)||!existingManager||
+          active.some(p=>p.access_role!=='field'||p.job_title!==prev.job_title||!sameEmail(p)||!candidates.some((s:any)=>s.site_id===p.site_id))))
+          return skip("겸임 또는 기존 계정 중복 확인");
+        if(prev&&manager&&!existingManager)return skip("관리자 권한 변경 확인");
+        if(existingManager&&!isFieldTitle(prev.job_title))return skip("관리자 직책 확인");
+        const title=existingManager?prev.job_title:manager||"일반근로자";
+        const role=isFieldTitle(title)?"field":"worker";
+        info.jobTitle=title;
+        if(existingManager&&title!==manager)info.warning="기존 "+title+" 유지";
+        if(joint&&sharedPhone&&!prev)return skip("공동 명단 전화번호 중복 확인");
+        if(joint&&(!prev||!sharedSite(prev.site_id))&&role==='field')return skip("관리자 소속을 용평 또는 버치힐로 지정");
+        if(joint&&prev&&prev.site_id!=='shared'&&!sharedSite(prev.site_id))return skip("이동할 사업장을 용평 또는 버치힐로 지정");
+        if(prev?.site_id==='shared'&&!joint)return skip("공동 명단에서 소속 먼저 확정");
+        let target=candidates[0];
+        if(!target){
+          target={site_id:nextSite(),site_name:raw,active:true};
+          newSites.push(target);sites.push(target);
+        }
+        const targetId=joint?'shared':alpine?'s15':target.site_id;
         const phone=r.phone.replace(/^(\d{3})(\d{3,4})(\d{4})$/,"$1-$2-$3");
-        const addPhone=prev&&!samePhone(prev),addMail=prev&&!mail(prev.email)&&!!email;
-        if(prev&&!addPhone&&!addMail)return {...info,state:"same",reason:"변경 없음"};
-        changes.push({id:prev?.personnel_id||null,stamp:prev?.updated_at||null,site,name:prev?.name||r.name,phone,
-          email:prev?.email||email});
-        return {...info,state:prev?"update":"create",reason:prev?[addPhone?"전화번호":"",addMail?"이메일 추가":""].filter(Boolean).join(" · "):"신규 등록"};
+        const reasons=new Set<string>();
+        for(const old of (prev?active:[null])){
+          const site=old&&(joint||alpine)&&candidates.some((s:any)=>s.site_id===old.site_id)?old.site_id:targetId;
+          info.site=site;
+          info.siteName=joint&&active.length>1?"용평·버치힐 (겸임)":siteName(site);
+          info.newSite=newSites.includes(target);
+          const moved=old&&old.site_id!==site,addPhone=old&&!samePhone(old),addMail=old&&!mail(old.email)&&!!email;
+          if(old&&!moved&&!addPhone&&!addMail)continue;
+          if(moved)reasons.add((siteName(old.site_id)||old.site_id)+" → "+siteName(site));
+          if(addPhone)reasons.add("전화번호 변경");
+          if(addMail)reasons.add("이메일 추가");
+          changes.push({id:old?.personnel_id||null,stamp:old?.updated_at||null,from:old?.site_id||null,site,
+            name:old?.name||r.name,phone,email:old?.email||email,role,title});
+        }
+        if(!prev)return {...info,state:"create",reason:"신규 등록"};
+        return reasons.size?{...info,state:"update",reason:[...reasons].join(" · ")}:{...info,state:"same",reason:"변경 없음"};
       });
-      const token=await sha256(JSON.stringify([v.id,rows,result,changes]));
-      if(!commit)return json({ok:true,result,token});
+      const affected=new Set<string>();
+      for(const c of changes.filter(c=>c.role==="field")){
+        affected.add(c.site);if(c.from)affected.add(c.from);
+      }
+      const contactScope=sites.filter((s:any)=>affected.has(s.site_id));
+      const token=await sha256(JSON.stringify([v.id,rows,result,newSites,changes,contactScope]));
+      if(!commit)return json({ok:true,result,token,newSites});
       if(!changes.length||token!==body.token)return json({ok:false,message:"roster_changed"},409);
+      for(const site of newSites){
+        const [created]=await sql`insert into public.enl_site_master(site_id,site_name,active,source,needs_verification,updated_by_id,updated_by_name,updated_by_role,updated_by_position)
+          values(${site.site_id},${site.site_name},true,'roster-xlsx',true,${v.id},${v.name},${v.role},${v.position}) returning *`;
+        await sql`insert into public.enl_site_audit(site_id,action,editor_id,editor_name,editor_role,editor_position,after_payload)
+          values(${site.site_id},'create',${v.id},${v.name},${v.role},${v.position},${sql.json(created)}::jsonb)`;
+      }
       const inserts=changes.filter(c=>!c.id&&c.site!=="shared"),updates=changes.filter(c=>c.id&&c.site!=="shared");
       const shared=changes.filter(c=>c.site==="shared");
       if(shared.length){
@@ -190,9 +240,9 @@ Deno.serve(async(req:Request)=>{
         const [done]=await sql`with added as (
           insert into public.enl_site_personnel(site_id,name,job_title,access_role,phone,email,active,pin_hash,source,
             created_at,updated_at,updated_by_id,updated_by_name,updated_by_role,updated_by_position)
-          select x.site,x.name,'일반근로자','worker',x.phone,x.email,true,x.proof,'roster-xlsx',
+          select x.site,x.name,x.title,x.role,x.phone,x.email,true,x.proof,'roster-xlsx',
             ${now},${now},${v.id},${v.name},${v.role},${v.position}
-          from jsonb_to_recordset(${sql.json(prepared)}::jsonb) as x(site text,name text,phone text,email text,proof text) returning *
+          from jsonb_to_recordset(${sql.json(prepared)}::jsonb) as x(site text,name text,title text,role text,phone text,email text,proof text) returning *
         ), logged as (
           insert into public.enl_personnel_audit(personnel_id,site_id,action,editor_id,editor_name,editor_role,editor_position,changed_at,after_payload)
           select personnel_id,site_id,'create',${v.id},${v.name},${v.role},${v.position},${now},to_jsonb(a)-'pin_hash' from added a returning 1
@@ -201,12 +251,12 @@ Deno.serve(async(req:Request)=>{
       }
       if(updates.length){
         const [done]=await sql`with prior as (
-          select p.personnel_id,to_jsonb(p)-'pin_hash' as snapshot,x.phone,x.email
+          select p.personnel_id,to_jsonb(p)-'pin_hash' as snapshot,x.phone,x.email,x.site
           from public.enl_site_personnel p join jsonb_to_recordset(${sql.json(updates)}::jsonb)
-          as x(id text,site text,phone text,email text) on p.personnel_id::text=x.id and p.site_id=x.site
-          where p.active and p.access_role='worker'
+          as x(id text,site text,"from" text,phone text,email text,role text) on p.personnel_id::text=x.id and p.site_id=x."from"
+          where p.active and p.access_role=x.role
         ), edited as (
-          update public.enl_site_personnel p set phone=x.phone,email=x.email,updated_at=${now},
+          update public.enl_site_personnel p set site_id=x.site,phone=x.phone,email=x.email,updated_at=${now},
             updated_by_id=${v.id},updated_by_name=${v.name},updated_by_role=${v.role},updated_by_position=${v.position}
           from prior x where p.personnel_id=x.personnel_id
           returning p.personnel_id,p.site_id,x.snapshot,to_jsonb(p)-'pin_hash' as updated
@@ -216,7 +266,46 @@ Deno.serve(async(req:Request)=>{
         ) select count(*) as n from logged`;
         if(Number(done.n)!==updates.length)throw Error("update_count");
       }
-      return json({ok:true,created:changes.filter(c=>!c.id).length,updated:changes.filter(c=>c.id).length,shared:shared.length});
+      // Keep all managers as individual accounts. Never overwrite another primary
+      // contact when two people hold the same position.
+      for(const sid of [...affected].sort()){
+        const [before]=await sql`select * from public.enl_site_master where site_id=${sid} for update`;
+        const contacts=await sql`select name,job_title,phone from public.enl_site_personnel
+          where site_id=${sid} and active and access_role='field'`;
+        const next={...before},patch:Record<string,string>={};
+        for(const [title,key,line] of [["현장소장","manager","14"],["파트장","part","15"],["서무","clerk","16"]]){
+          const touched=changes.filter(c=>c.role==="field"&&c.title===title&&(c.site===sid||c.from===sid));
+          if(!touched.length)continue;
+          const name=norm(stripTitle(before[key+'_name']));
+          if(name&&!touched.some(c=>norm(stripTitle(c.name))===name))continue;
+          const group=contacts.filter((p:any)=>p.job_title===title);
+          const owner=group.find((p:any)=>norm(stripTitle(p.name))===name)||(group.length===1?group[0]:null);
+          if(!name&&!owner)continue;
+          patch['D'+line]=next[key+'_name']=stripTitle(owner?.name);
+          patch['F'+line]=next[key+'_phone']=clean(owner?.phone);
+        }
+        if(!Object.keys(patch).length)continue;
+        // The source of the current contact fields may be a versioned site card.
+        // Append only those fields, preserving the original revision and notes.
+        if(before.safety_card_profile?._source==='safety_card'){
+          const [doc]=await sql`select revision,template_version,content from private.enl_safety_cards
+            where site_id=${sid} order by revision desc limit 1`;
+          if(doc?.content?.authority!=='card-v1')throw Error("card_changed");
+          const content=doc.content;
+          content.masterValues={...content.masterValues,...patch};
+          for(const k of Object.keys(patch))if(content.overrides)delete content.overrides[k];
+          await sql`insert into private.enl_safety_cards(site_id,revision,template_version,content,source,actor_id,actor_name)
+            values(${sid},${doc.revision+1},${doc.template_version},${sql.json(content)}::jsonb,'edit',${v.id},${v.name})`;
+        }
+        const [after]=await sql`update public.enl_site_master set manager_name=${next.manager_name??null},manager_phone=${next.manager_phone??null},
+          part_name=${next.part_name??null},part_phone=${next.part_phone??null},clerk_name=${next.clerk_name??null},clerk_phone=${next.clerk_phone??null},
+          updated_at=${now},updated_by_id=${v.id},updated_by_name=${v.name},updated_by_role=${v.role},updated_by_position=${v.position}
+          where site_id=${sid} returning *`;
+        await sql`insert into public.enl_site_audit(site_id,action,editor_id,editor_name,editor_role,editor_position,before_payload,after_payload)
+          values(${sid},'update',${v.id},${v.name},${v.role},${v.position},${sql.json(before)}::jsonb,${sql.json(after)}::jsonb)`;
+      }
+      return json({ok:true,created:result.filter((r:any)=>r.state==="create").length,
+        updated:result.filter((r:any)=>r.state==="update").length,shared:shared.length,newSites});
     }
 
     if(action==="personnel_pull"){

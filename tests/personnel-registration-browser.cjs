@@ -46,10 +46,10 @@ function fixtureBook(){
     if(b?.action==='platform_catalog')return send({revision:1,modules:[{key:'incident',state:'live'}],services:[{key:'system',state:'live'}]});
     if(b?.action==='platform_duties')return send({duties:[]});
     if(b?.action==='personnel_import'){
-      assert.ok(admin);assert.equal(b.rows.length,1);assert.equal(b.rows[0].phone,'010-0000-0034');
+      assert.ok(admin);assert.equal(b.rows.length,2);assert.equal(b.rows[1].title,'소장');assert.equal(b.rows[0].phone,'010-0000-0034');
       assert.ok(!JSON.stringify(b).includes('9999'));imports.push(b.mode);
-      if(b.mode==='preview')return send({token:'qa-preview',result:[{row:6,site:'s01',state:'create',reason:'신규 등록'}]});
-      assert.equal(b.token,'qa-preview');return send({created:1,updated:0});
+      if(b.mode==='preview')return send({token:'qa-preview',newSites:[{site_id:'s98',site_name:'신설현장'}],result:[{row:6,site:'s01',state:'create',reason:'신규 등록'},{row:7,site:'s98',siteName:'신설현장',newSite:true,state:'create',jobTitle:'현장소장',reason:'신규 등록'}]});
+      assert.equal(b.token,'qa-preview');return send({created:2,updated:0,newSites:[{site_id:'s98',site_name:'신설현장'}]});
     }
     if(b?.action==='personnel_pull'){
       if(b.siteId==='s02'){await new Promise(r=>setTimeout(r,320));return send({personnel:[{...people[0],name:'다른 현장'}]})}
@@ -109,12 +109,12 @@ function fixtureBook(){
        for(const type of ['dragenter','dragover','drop'])el.dispatchEvent(new DragEvent(type,{dataTransfer:dt,bubbles:true,cancelable:true}));
      },file.toString('base64'));
    }else await box.locator('input').setInputFiles({name:'qa.xlsx',mimeType:'application/octet-stream',buffer:file});
-   await box.locator('[data-state=create]').waitFor();
-   assert.equal(await box.locator('[data-state=excluded]').count(),1);
+   await box.locator('[data-state=create]').first().waitFor();
+   assert.equal(await box.locator('[data-state=create]').count(),2);assert.match(await box.locator('[data-sites]').innerText(),/신설현장/);
    assert.deepEqual(imports,['preview']);await noOverflow(p);
    await box.locator('[data-apply]').click();
    await box.getByText(/반영 완료/).waitFor();
-   assert.deepEqual(imports,['preview','apply']);
+   assert.deepEqual(imports,['preview','apply']);assert.equal(await p.locator('#registrationSite option[value=s98]').count(),1);
    await box.locator('[data-clear]').click();
   }
   const search=body.locator('input[type=search]');

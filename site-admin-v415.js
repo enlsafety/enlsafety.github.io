@@ -191,7 +191,17 @@
         add('일반근로자 일괄 등록',()=>start('batch'));
         add('근로자 서명 요청',()=>window.enlRequestWorkerSignatures(u,site.site_id));
       };
-      window.enlRosterImport(page,u,options,live,()=>{if(select.value&&select.value!=='hq')select.onchange()});
+      window.enlRosterImport(page,u,options,live,created=>{
+        if(!live())return;
+        for(const row of created){
+          if(options.some(s=>s.site_id===row.site_id))continue;
+          options.push(row);
+          sites.push(row);
+          const before=[...select.options].slice(2).find(o=>row.site_name.localeCompare(o.text,'ko',{numeric:true})<0);
+          select.add(new Option(row.site_name,row.site_id),before||null);
+        }
+        if(select.value&&select.value!=='hq')select.onchange();
+      });
       if(combined&&resume?.site==='s16')resume.site='s15';
       if(resume?.site&&[...select.options].some(o=>o.value===resume.site)){select.value=resume.site;select.onchange();}
     }catch{if(live())box.textContent='근무자 등록 권한과 사업장 목록을 확인할 수 없습니다. 다시 열어 주세요.';}
