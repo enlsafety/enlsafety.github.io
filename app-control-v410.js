@@ -59,7 +59,7 @@
       return j;
     }finally{if(timer)clearTimeout(timer)}
   }
-  let checkingGlobal=false,manualCheck=false,pendingUpdate=null,deferredBuild='',checkStatus='확인 전';
+  let applyingUpdate=false,checkingGlobal=false,manualCheck=false,pendingUpdate=null,deferredBuild='',checkStatus='확인 전';
   const localBuild='stable-'+CURRENT_BUILD.replaceAll('.','');
   const lastBuildKey='enl.lastAppliedBuild';
   let applied=false,firstVersion=false;
@@ -74,7 +74,7 @@
     localStorage.setItem(lastBuildKey,CURRENT_BUILD);
   }catch{}
   function showApplied(){
-    if(!(applied||firstVersion)||pendingUpdate||updateBusy()||!currentUser?.())return;
+    if(applyingUpdate||!(applied||firstVersion)||pendingUpdate||updateBusy()||!currentUser?.())return;
     const message=applied?'업데이트 완료':'현재 앱 버전';
     applied=firstVersion=false;
     const toast=document.createElement('div');
@@ -94,7 +94,7 @@
   }
   function refreshUpdateNotice(){
     const existing=document.getElementById('enlUpdateNotice');
-    if(!pendingUpdate||updateBusy()||deferredBuild===pendingUpdate.build){existing?.remove();return}
+    if(applyingUpdate||!pendingUpdate||updateBusy()||deferredBuild===pendingUpdate.build){existing?.remove();return}
     document.getElementById('enlUpdateApplied')?.remove();
     if(existing?.dataset.build===pendingUpdate.build)return;
     existing?.remove();
@@ -111,24 +111,37 @@
     panel.querySelector('[data-update-later]').onclick=later;
     panel.oncancel=event=>{event.preventDefault();later()};
     panel.querySelector('[data-update-now]').onclick=()=>{
-      if(!pendingUpdate||pendingUpdate.build!==panel.dataset.build||updateBusy()){refreshUpdateNotice();return}
+      if(applyingUpdate||!pendingUpdate||pendingUpdate.build!==panel.dataset.build||updateBusy()){refreshUpdateNotice();return}
       const target=pendingUpdate;
+      // Closing the dialog restores focus and can trigger a render before navigation commits.
+      applyingUpdate=true;
       panel.close();panel.remove();
-      const frame=document.querySelector('.app-shell')?.enlWorkspaceFrame;
-      if(frame?.canSwitchAccount&&!frame.canSwitchAccount()){
-        deferredBuild=target.build;refreshControls();return;
-      }
-      window.enlSaveBackgroundState?.(target.build);goLatest(target);
+      const allowRetry=()=>{
+        applyingUpdate=false;
+        deferredBuild=target.build;
+        checkStatus='새 버전 있음';
+        refreshControls();
+      };
+      try{
+        const frame=document.querySelector('.app-shell')?.enlWorkspaceFrame;
+        if(frame?.canSwitchAccount&&!frame.canSwitchAccount()){allowRetry();return}
+        window.enlSaveBackgroundState?.(target.build);
+        checkStatus='업데이트 중…';syncBuildLabel();
+        goLatest(target);
+        // If navigation stalls or is cancelled, offer a manual retry without reopening the dialog.
+        setTimeout(allowRetry,15000);
+      }catch{allowRetry()}
     };
     document.body.appendChild(panel);panel.showModal();
   }
   async function checkGlobalControl(manual=false){
-    if(document.visibilityState==='hidden')return false;
+    if(applyingUpdate||document.visibilityState==='hidden')return false;
     if(manual===true){manualCheck=true;checkStatus='확인 중…';syncBuildLabel();}
     if(checkingGlobal)return false;
     checkingGlobal=true;
     try{
       const target=newest(await latestMeta(8000));
+      if(applyingUpdate)return false;
       pendingUpdate=isNewer(target)?target:null;
       checkStatus=pendingUpdate?'새 버전 있음':target.build===localBuild?'최신 버전':'배포 확인 중';
       if(manualCheck&&pendingUpdate){
@@ -137,7 +150,7 @@
         else document.querySelector('#userChip[aria-expanded="true"]')?.click();
       }
       refreshControls();return !!pendingUpdate;
-    }catch(e){checkStatus='확인 실패 · 재시도';return false}
+    }catch(e){if(!applyingUpdate)checkStatus='확인 실패 · 재시도';return false}
     finally{checkingGlobal=manualCheck=false;syncBuildLabel()}
   }
 

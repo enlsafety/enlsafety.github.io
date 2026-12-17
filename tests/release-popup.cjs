@@ -19,7 +19,13 @@ async function test(role,mobile){
       return {ok:!!remote,status:remote?200:503,json:async()=>remote};
     };
     w.enlIncidentHasUnsavedChanges=()=>dirty;
-    w.eval(fs.readFileSync('app-control-v410.js','utf8'));
+    const navigations=[];
+    let retry;
+    const timeout=w.setTimeout.bind(w);
+    w.setTimeout=(fn,ms,...args)=>ms===15000?(retry=fn):timeout(fn,ms,...args);
+    // Keep the old document alive to exercise re-renders while the new page loads.
+    w.eval(fs.readFileSync('app-control-v410.js','utf8').replace('location.replace(u.toString())','window.navigate(u)'));
+    w.navigate=url=>navigations.push(url.searchParams.get('_latest'));
     const check=w.enlCheckLatestVersion;
     await check();
     assert.equal(notice(),null);
@@ -33,6 +39,26 @@ async function test(role,mobile){
     find('[data-update-later]').click();await check();assert.equal(notice(),null);
     await check(true);assert.ok(notice());
     assert.equal(d.querySelectorAll('#enlUpdateNotice').length,1);
+    const shell=find('#app');
+    shell.className='app-shell';
+    shell.enlWorkspaceFrame={canSwitchAccount:()=>false};
+    find('[data-update-now]').click();
+    assert.deepEqual(navigations,[]);
+    assert.equal(notice(),null);
+    shell.enlWorkspaceFrame.canSwitchAccount=()=>true;
+    await check(true);
+    const apply=find('[data-update-now]');
+    const inflight=check(true);
+    apply.click();apply.click();
+    shell.append(d.createElement('div'));
+    await inflight;
+    await check();await check(true);
+    assert.deepEqual(navigations,[remote.build]);
+    assert.equal(notice(),null,'no second prompt during navigation');
+    assert.equal(find('#enlUpdateApplied'),null,'no completion until the target document loads');
+    retry();await check();
+    assert.equal(notice(),null,'no automatic repeat after interrupted navigation');
+    await check(true);assert.ok(notice(),'manual retry available');
   }finally{w.close()}
 }
-(async()=>{await test('field',true);await test('safety',false);console.log('PASS release check, failure, draft protection, postpone and resume')})().catch(e=>{console.error(e);process.exitCode=1});
+(async()=>{await test('field',true);await test('safety',false);console.log('PASS release check, failure, draft protection, postpone, resume, single update prompt and interrupted navigation')})().catch(e=>{console.error(e);process.exitCode=1});
