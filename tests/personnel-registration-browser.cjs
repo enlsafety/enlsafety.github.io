@@ -4,12 +4,13 @@ const {tab,noOverflow}=require('./field-entry-table-browser.cjs');
 (async()=>{
  const browser=await chromium.launch(process.env.CHROME_EXE?{executablePath:process.env.CHROME_EXE}:{});
  try{
- for(const width of [1365,390,320])for(const role of ['safety','field']){
+ for(const width of [1365,1024,820,390,320])for(const role of ['safety','field']){
   const {p,c}=await tab(browser,width,role);
   const admin=role==='safety',errors=[];
-  const people=[{personnel_id:'chief',name:'검수 소장',access_role:'field',job_title:'현장소장',active:true},
+  const people=[{personnel_id:'sample-field',site_id:'s01',name:'검수 소장',access_role:'field',job_title:'현장소장',active:true},
     {personnel_id:'test',name:'검수 직원',access_role:'worker',job_title:'일반근로자',active:true,phone:'01000000000',updated_at:'2026-11-10T10:00:00.000Z'},
     {personnel_id:'old',name:'이전 직원',access_role:'worker',job_title:'일반근로자',employment_type:'일용직',active:false}];
+  people.push({personnel_id:'other',site_id:'s01',name:'이름이 아주 긴 검수 담당자',access_role:'field',job_title:'서무',active:true});
   let accept=false,retired=0;
   p.on('pageerror',e=>errors.push(e.stack));
   p.on('dialog',d=>d.type()==='confirm'&&!accept?d.dismiss():d.accept());
@@ -25,6 +26,12 @@ const {tab,noOverflow}=require('./field-entry-table-browser.cjs');
     if(b?.action==='personnel_upsert'){
       const x=b.person;assert.equal(x.siteId,'s01');
       let person=people.find(a=>a.personnel_id===x.personnelId);
+      if(x.selfEdit){
+        assert.equal(person,people[0]);assert.equal(role,'field');
+        assert.deepEqual(Object.keys(x).sort(),['employmentType','expectedUpdatedAt','name','personnelId','phone','selfEdit','siteId']);
+        Object.assign(person,{name:x.name,phone:x.phone,employment_type:x.employmentType});
+        return send({person});
+      }
       if(!person){person={personnel_id:'new'+people.length};people.push(person)}
       Object.assign(person,{name:x.name,active:x.active,phone:x.phone,employment_type:x.employmentType,access_role:x.accessRole,job_title:x.jobTitle});
       return send({person});
@@ -45,14 +52,36 @@ const {tab,noOverflow}=require('./field-entry-table-browser.cjs');
   }
   const body=p.locator('[data-roster]'),rows=body.locator('.pm434-row');
   await body.locator('[data-pm434-edit=test]').waitFor();await p.waitForTimeout(380);
-  assert.equal(await rows.count(),3);
-  assert.equal(await body.locator('[data-retire=chief]').count(),admin?1:0);
+  assert.equal(await rows.count(),4);
+  assert.equal(await body.locator('[data-retire=sample-field]').count(),admin?1:0);
   assert.equal(await body.locator('[data-retire=old]').count(),0);
   assert.match(await body.innerText(),/010-0000-0000/);
   await noOverflow(p);
+  assert.equal(await body.locator('[data-pm434-edit=other]').count(),admin?1:0);
+  assert.equal(await body.locator('[data-retire=other]').count(),admin?1:0);
+  const bounds=await rows.evaluateAll(rs=>rs.map(r=>[...r.children,r.querySelector('[data-pm434-edit]')].map(el=>{
+    if(!el)return null;
+    const {x,width}=el.getBoundingClientRect();return [x,width];
+  })));
+  for(const row of bounds)row.forEach((rect,i)=>{if(rect)assert.deepEqual(rect,bounds[1][i])});
   const search=body.locator('input[type=search]');
   await search.fill('0100000');assert.equal(await rows.count(),1);await search.fill('');
   if(process.env.SNAP)await p.screenshot({path:'../'+role+width+'.png',fullPage:true});
+  if(!admin){
+   const mine=body.locator('[data-pm434-edit=sample-field]');
+   await mine.click();
+   await p.getByText('본인 정보 수정',{exact:true}).waitFor();
+   assert.equal(await p.locator('#pm434Delete,#pm434Active').count(),0);
+   assert.equal(await p.locator('#pm434Form input[readonly]').inputValue(),'현장소장');
+   await p.fill('#pm434Name','새 소장');await p.fill('#pm434Phone','01022223333');
+   await p.selectOption('#pm434Employment','상용직');
+   await noOverflow(p);
+   await p.click('#pm434Form [type=submit]');
+   await rows.filter({hasText:'새 소장 (본인)'}).filter({hasText:'010-2222-3333'}).filter({hasText:'상용직'}).waitFor();
+   assert.equal(await p.evaluate(()=>currentUser().name),'새 소장');
+   assert.equal(await body.locator('[data-retire=sample-field]').count(),0);
+   await mine.click();await p.click('#pm434Cancel');
+  }
   await body.locator('[data-pm434-edit=test]').click();
   const prefix=admin?'#sa415Person':'#pm434';
   const phone=p.locator(prefix+'Phone');
@@ -71,7 +100,7 @@ const {tab,noOverflow}=require('./field-entry-table-browser.cjs');
   await body.locator('[data-retire=test]').click();assert.equal(retired,0);
   accept=true;await body.locator('[data-retire=test]').click();
   await body.locator('.pm434-row.inactive').filter({hasText:'이름 수정'}).waitFor();
-  assert.equal(retired,1);assert.equal(people.length,3);
+  assert.equal(retired,1);assert.equal(people.length,4);
   await body.locator('select').selectOption('off');assert.equal(await rows.count(),2);
   await body.locator('select').selectOption('all');
   if(admin){

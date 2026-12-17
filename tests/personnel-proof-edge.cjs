@@ -30,6 +30,26 @@ const {stripTypeScriptTypes}=require('node:module'),{PGlite}=require('@electric-
  const fieldCall=b=>call({...b,actor:field,actorPinHash:'qa-auth-field-proof-472'});
  const saveWorker=person=>fieldCall({action:'personnel_upsert',person});
  const roster=async()=> (await fieldCall({action:'personnel_pull',siteId:field.siteId})).body.personnel;
+ const me=(await roster()).find(p=>p.personnel_id===field.id);
+ const self={selfEdit:true,siteId:field.siteId,personnelId:field.id,name:'본인 검수',phone:'010-0000-7777',employmentType:'상용직',expectedUpdatedAt:me.updated_at};
+ const selfSave=extra=>saveWorker({...self,...extra});
+ for(const extra of [{active:false},{accessRole:'worker'},{jobTitle:'서무'},{passwordHash:'changed'},{email:'qa@example.invalid'},{duties:[]},{siteId:'other'},{personnelId:worker.personnelId},{selfEdit:false}]){
+  check((await selfSave(extra)).status===403,'protected self edit: '+Object.keys(extra)[0]);
+ }
+ check((await fieldCall({action:'personnel_delete',personnelId:field.id})).status===403,'cannot delete own account');
+ check((await selfSave({expectedUpdatedAt:undefined})).status===409,'self edit needs version');
+ check((await selfSave({name:worker.name})).status===409,'no duplicate names');
+ const updatedSelf=await selfSave({});
+ check(updatedSelf.status===200&&!('pin_hash' in updatedSelf.body.person),'self edit returns no credential');
+ const after=(await roster()).find(p=>p.personnel_id===field.id);
+ check(after.active&&after.job_title===me.job_title&&after.access_role==='field'&&after.name===self.name&&after.phone===self.phone&&after.employment_type===self.employmentType,'own role and login preserved after editing');
+ check((await selfSave({})).status===409,'stale self edit rejected');
+ const master=async()=> (await db.query('select manager_name,manager_phone from public.enl_site_master where site_id=$1',[field.siteId])).rows[0];
+ check((await master()).manager_phone===self.phone&&(await master()).manager_name===self.name,'primary contact kept in sync');
+ await db.query("update public.enl_site_master set manager_name='대표 소장' where site_id=$1",[field.siteId]);
+ check((await selfSave({phone:'010-0000-1111',expectedUpdatedAt:after.updated_at})).status===200&&(await master()).manager_name==='대표 소장','different primary contact protected');
+ const ownAudit=(await db.query('select editor_id,after_payload from public.enl_personnel_audit where personnel_id=$1 order by id',[field.id])).rows;
+ check(ownAudit.length===2&&ownAudit[0].editor_id===field.id&&ownAudit[0].after_payload.name===self.name,'self edits audited');
  const lookup=async()=> (await roster()).find(p=>p.personnel_id===worker.personnelId);
  check((await lookup()).employment_type===null,'old personnel remain unclassified');
  check((await saveWorker({...worker,employmentType:'wrong'})).status===400,'validate employment type');
@@ -62,6 +82,8 @@ const {stripTypeScriptTypes}=require('node:module'),{PGlite}=require('@electric-
  const registered=await managerCall(clerk);check(registered.status===200,'safety registers a new clerk with audit trigger enabled');
  check((await db.query('select clerk_name from public.enl_site_master where site_id=$1',[field.siteId])).rows[0].clerk_name===clerk.name,'new clerk is reflected in site master');
  const clerkId=registered.body.person.personnel_id;
+ const otherEdit=await call({action:'personnel_upsert',actor:{...field,id:clerkId},actorPinHash:clerk.passwordHash,person:{...self,personnelId:saved.body.person.personnel_id,expectedUpdatedAt:saved.body.person.updated_at}});
+ check(otherEdit.status===403,'clerk cannot modify another manager');
  const updated=await managerCall({...clerk,personnelId:clerkId,name:'QA 수정 서무'});check(updated.status===200,'safety updates clerk with audit trigger enabled');
  const audits=(await db.query('select before_payload,after_payload from public.enl_personnel_audit where personnel_id=$1 order by id',[clerkId])).rows;
  check(audits.length===2&&audits[0].before_payload===null&&audits[1].before_payload.name===clerk.name,'create and update snapshots remain intact');

@@ -14,6 +14,8 @@
   const ex=v=>typeof esc==='function'?esc(v):String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
   const actor=u=>{try{return window.enlCurrentActor?.()||{id:u?.id||u?.personnelId||u?.username||'',name:u?.name||'',role:roleNorm(u?.role),position:u?.position||u?.jobTitle||'',siteId:u?.siteId||''}}catch(e){return null}};
   const isFieldManager=u=>!!u&&u.role==='field'&&FIELD_TITLES.includes(text(u.position||u.jobTitle));
+  const ownManager=(u,p,siteId)=>isFieldManager(u)&&!!u.id&&siteId===u.siteId&&p?.site_id===siteId&&
+    p.active===true&&p.access_role==='field'&&FIELD_TITLES.includes(p.job_title)&&String(p.personnel_id)===String(u.id);
   let hqSyncing=false;
 
   async function callPersonnel(body,timeout=15000){
@@ -68,9 +70,9 @@
       .pm434{display:grid;gap:12px}.pm434-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}.pm434-head h2{margin:2px 0 5px;color:#173b66}.pm434-head p{margin:0;color:#6d8192}.pm434-back{min-height:42px;border:1px solid #bfd0dc;border-radius:9px;background:#fff;color:#315873;padding:0 12px;font-weight:900}
       .pm434-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.pm434-counts>div{padding:11px;border:1px solid #d8e4ec;border-radius:11px;background:#fff}.pm434-counts span{display:block;font-size:10px;color:#74889a}.pm434-counts b{display:block;margin-top:4px;color:#214a69;font-size:20px}
       .pm434-form{display:grid;gap:9px;padding:13px;border:1px solid #d7e4ed;border-radius:12px;background:#f9fcfe}.pm434-form h3{margin:0;color:#174d78}.pm434-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pm434-form label{display:grid;gap:5px}.pm434-form label span{font-size:12px;font-weight:900;color:#48647b}.pm434-form input,.pm434-form select{width:100%;min-height:44px;border:1.4px solid #c4d4df;border-radius:9px;padding:0 10px;background:#fff;font:inherit}.pm434-actions{display:flex;gap:7px;flex-wrap:wrap}.pm434-actions button{min-height:42px;border:1px solid #bdcbd7;border-radius:9px;background:#fff;padding:0 13px;font-weight:900}.pm434-actions .primary{background:#173b66;color:#fff;border-color:#173b66}.pm434-actions .danger,.pm434-delete{background:#fff0f0!important;color:#9b3636!important;border-color:#dfb6b6!important}.pm434-note{font-size:11px;line-height:1.5;color:#6f8394}
-      .pm434-list{display:grid;gap:7px}.pm434-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:8px;align-items:center;padding:10px;border:1px solid #dce6ed;border-radius:10px;background:#fff}.pm434-row b{color:#254761}.pm434-row small{display:block;margin-top:3px;color:#75899a}.pm434-row .role{font-size:12px;font-weight:900;color:#275a7f}.pm434-row .phone{font-size:12px;color:#566f84}.pm434-row button,.pm434-delete{min-height:36px;border:1px solid #bdcbd7;border-radius:8px;background:#fff;padding:0 10px;font-weight:850}.pm434-readonly{font-size:11px;color:#8393a0;font-weight:800}.sa415-person .pm434-delete{margin-left:5px}
+      .pm434-list{display:grid;grid-template-columns:minmax(0,1fr);gap:7px}.pm434-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 184px;gap:8px;align-items:center;padding:10px;border:1px solid #dce6ed;border-radius:10px;background:#fff}.pm434-row b{color:#254761}.pm434-row small{display:block;margin-top:3px;color:#75899a}.pm434-row .role{font-size:12px;font-weight:900;color:#275a7f}.pm434-row .phone{font-size:12px;color:#566f84}.pm434-row button,.pm434-delete{min-height:36px;border:1px solid #bdcbd7;border-radius:8px;background:#fff;padding:0 10px;font-weight:850}.pm434-readonly{font-size:11px;color:#8393a0;font-weight:800}.sa415-person .pm434-delete{margin-left:5px}
       #pm434Body{display:grid;gap:12px;min-width:0}
-      .pm434-title,.pm434-filter,.pm434-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+      .pm434-title,.pm434-filter{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
       .pm434-title{justify-content:space-between;margin-bottom:12px}
       .pm434-title h3{font-size:19px;color:#173b66;margin:0}
       .pm434-title p{font-size:13px;color:#46647e;margin:5px 0 0}
@@ -85,14 +87,17 @@
       .pm434-row.inactive small:first-of-type,.pm434-row [data-retire]{color:#a12b36}
       .pm434-row .role small:first-of-type{color:#496781}
       .pm434-row [data-retire]{border-color:#edbfc4;background:#fff6f6}
-      .pm434-controls{justify-content:flex-end}
-      .pm434-controls button{flex:none;width:auto;min-height:40px;font-size:14px}
+      .pm434-row>*{min-width:0}
+      .pm434-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:8px;min-height:40px}
+      .pm434-controls span{grid-column:1/-1;text-align:center;color:#526d83;font-size:14px}
+      .pm434-controls button{width:100%;min-width:0;min-height:40px;font-size:14px;padding-inline:4px}
+      .pm434-controls [data-retire]{grid-column:2}
       .pm434-controls [data-pm434-edit]{color:#154b78;background:#eff7ff;border-color:#a3c2dd}
       .pm434-row button:hover{filter:brightness(.96)}
       [data-roster] [data-note]:not(:empty){padding:10px 0;font-size:14px;color:#305375}
       [data-roster][hidden]{display:none}
       #sa415BatchEmployment{min-height:42px;border-radius:8px;border:1px solid #b6cddd;padding:8px;margin:0 10px;width:auto}
-      @media(max-width:820px){.pm434-row{grid-template-columns:1fr 1fr}.pm434-row .pm434-controls{grid-column:1/-1;justify-content:flex-start}.pm434-row .phone{grid-column:1/-1}}
+      @media(max-width:820px){.pm434-row{grid-template-columns:repeat(2,minmax(0,1fr))}.pm434-row .pm434-controls{grid-column:1/-1;width:min(100%,184px)}.pm434-row .phone{grid-column:1/-1}}
       @media(max-width:680px){.pm434-grid{grid-template-columns:1fr}}
       @media(max-width:430px){.pm434-counts>div{padding:9px 6px}.pm434-counts b{font-size:17px}}
     `;document.head.appendChild(s);
@@ -151,10 +156,11 @@
       list.replaceChildren();
       for(const p of rows){
         const inactive=p.active===false,manager=p.access_role!=='worker'||FIELD_TITLES.includes(p.job_title);
-        const canEdit=u.role==='safety'||(isFieldManager(u)&&!manager&&siteId===u.siteId);
+        const self=ownManager(u,p,siteId);
+        const canEdit=self||u.role==='safety'||(isFieldManager(u)&&!manager&&siteId===u.siteId);
         const row=document.createElement('div');
         row.className='pm434-row'+(inactive?' inactive':'');
-        row.innerHTML='<div><b>'+ex(p.name)+'</b><small>'+(inactive?'퇴사':'근무중')+'</small></div>'+
+        row.innerHTML='<div><b>'+ex(p.name)+(self?' (본인)':'')+'</b><small>'+(inactive?'퇴사':'근무중')+'</small></div>'+
           '<div class="role">'+ex(p.job_title||'일반근로자')+'<small>'+ex(p.employment_type||'미지정')+'</small></div>'+
           '<div class="phone">'+ex(formatPhone(p.phone)||'전화번호 미등록')+'</div><div class="pm434-controls"></div>';
         const controls=row.lastElementChild;
@@ -162,7 +168,7 @@
           const button=document.createElement('button');button.type='button';button.textContent='정보 수정';
           button.dataset.pm434Edit=p.personnel_id;
           button.onclick=()=>{if(valid()&&!saving)edit(p)};controls.append(button);
-          if(!inactive){
+          if(!inactive&&!self){
             const retire=document.createElement('button');retire.type='button';retire.textContent='퇴사 처리';
             retire.dataset.retire=p.personnel_id;
             retire.onclick=async()=>{
@@ -180,7 +186,7 @@
             };
             controls.append(retire);
           }
-        }else controls.textContent='관리자 계정';
+        }else controls.innerHTML='<span>관리자 계정</span>';
         list.append(row);
       }
       if(!rows.length)list.textContent=people.length?'조건에 맞는 근무자가 없습니다.':'등록된 근무자가 없습니다.';
@@ -213,16 +219,19 @@
     if(!isFieldManager(u))return;
     if(!root||!mounted(root))return;
     ensureCss();
-    root.innerHTML=`<section class="pm434"><section class="panel"><div class="pm434-head"><div><div class="ey">SITE PERSONNEL</div><h2>근무자 등록</h2><p>${ex(siteLabel(u.siteId))}의 일반근로자를 등록·수정·퇴사·삭제할 수 있습니다.</p></div><button type="button" class="pm434-back" id="pm434Back">← 현장 홈</button></div></section><div id="pm434Body"><section class="panel"><div class="empty compact">근무자 명단을 불러오는 중입니다.</div></section></div></section>`;
+    root.innerHTML=`<section class="pm434"><section class="panel"><div class="pm434-head"><div><div class="ey">SITE PERSONNEL</div><h2>근무자 등록</h2><p>${ex(siteLabel(u.siteId))}의 일반근로자를 관리하고 본인 정보를 수정할 수 있습니다.</p></div><button type="button" class="pm434-back" id="pm434Back">← 현장 홈</button></div></section><div id="pm434Body"><section class="panel"><div class="empty compact">근무자 명단을 불러오는 중입니다.</div></section></div></section>`;
     root.querySelector('#pm434Back').onclick=()=>window.enlFieldHome?.(u);
     root.firstElementChild.registrationOwner=JSON.stringify([u.id,u.role,u.siteId||'']);
     const body=root.querySelector('#pm434Body');
     const stillOpen=()=>mounted(body)&&currentUser()?.id===u.id&&currentUser()?.siteId===u.siteId&&isFieldManager(currentUser());
     try{
       const r=await window.enlAuthApi({action:'personnel_pull',actor:actor(u),siteId:u.siteId});
-      const list=Array.isArray(r.personnel)?r.personnel:[],c=r.counts||countsFrom(list),selected=list.find(p=>String(p.personnel_id)===String(selectedId)&&p.access_role==='worker')||null;
+      const list=Array.isArray(r.personnel)?r.personnel:[],c=r.counts||countsFrom(list),selected=list.find(p=>String(p.personnel_id)===String(selectedId)&&
+        ((p.access_role==='worker'&&!FIELD_TITLES.includes(p.job_title))||ownManager(u,p,u.siteId)))||null;
       if(!stillOpen())return;
-      body.innerHTML=`<div class="pm434-counts"><div><span>일반근로자</span><b>${Number(c.activeWorkers||0)}명</b></div><div><span>현장관리자</span><b>${Number(c.activeField||0)}명</b></div><div><span>퇴사자</span><b>${Number(c.inactiveTotal||0)}명</b></div></div><section class="panel"><form id="pm434Form" class="pm434-form"><h3>${selected?'일반근로자 정보 수정':'일반근로자 등록'}</h3><div class="pm434-grid"><label><span>이름 *</span><input id="pm434Name" value="${ex(selected?.name||'')}" required></label><label><span>전화번호</span><input id="pm434Phone" inputmode="tel" value="${ex(selected?.phone||'')}" placeholder="010-0000-0000"></label>${employmentSelect('pm434Employment',selected?.employment_type)}${selected?`<label><span>근무상태</span><select id="pm434Active"><option value="1" ${selected.active!==false?'selected':''}>근무중</option><option value="0" ${selected.active===false?'selected':''}>퇴사</option></select></label>`:''}</div><div class="pm434-note">현장소장·파트장·서무 계정은 이 화면에서 변경할 수 없습니다. 관리자 직책 변경은 안전관리자가 처리합니다.</div><div class="pm434-actions">${selected?'<button type="button" id="pm434Cancel">수정 취소</button><button type="button" class="danger" id="pm434Delete">잘못 등록한 근무자 삭제</button>':''}<button type="submit" class="primary">${selected?'정보 저장':'일반근로자 등록'}</button></div></form></section><section class="panel" data-roster></section>`;
+      const self=ownManager(u,selected,u.siteId);
+      if(selectedId&&!selected)alert('명단이 변경되어 수정할 수 없습니다. 다시 선택해 주세요.');
+      body.innerHTML=`<div class="pm434-counts"><div><span>일반근로자</span><b>${Number(c.activeWorkers||0)}명</b></div><div><span>현장관리자</span><b>${Number(c.activeField||0)}명</b></div><div><span>퇴사자</span><b>${Number(c.inactiveTotal||0)}명</b></div></div><section class="panel"><form id="pm434Form" class="pm434-form"><h3>${self?'본인 정보 수정':selected?'일반근로자 정보 수정':'일반근로자 등록'}</h3><div class="pm434-grid"><label><span>이름 *</span><input id="pm434Name" value="${ex(selected?.name||'')}" required></label><label><span>전화번호</span><input id="pm434Phone" inputmode="tel" value="${ex(selected?.phone||'')}" placeholder="010-0000-0000"></label>${employmentSelect('pm434Employment',selected?.employment_type)}${self?`<label><span>직책</span><input readonly value="${ex(selected.job_title)}"></label>`:selected?`<label><span>근무상태</span><select id="pm434Active"><option value="1" ${selected.active!==false?'selected':''}>근무중</option><option value="0" ${selected.active===false?'selected':''}>퇴사</option></select></label>`:''}</div><div class="pm434-note">${self?'본인의 이름·전화번호·고용형태만 수정할 수 있습니다. 직책 변경과 퇴사 처리는 안전관리자에게 요청해 주세요.':'명단에서 본인 이름 옆의 정보 수정을 눌러 내 정보를 변경할 수 있습니다.'}</div><div class="pm434-actions">${selected?'<button type="button" id="pm434Cancel">수정 취소</button>':''}${selected&&!self?'<button type="button" class="danger" id="pm434Delete">잘못 등록한 근무자 삭제</button>':''}<button type="submit" class="primary">${selected?'정보 저장':'일반근로자 등록'}</button></div></form></section><section class="panel" data-roster></section>`;
       const form=body.querySelector('#pm434Form');
       bindPhone(form.querySelector('#pm434Phone'));
       if(selected&&form.isConnected)form.scrollIntoView({block:'nearest'});
@@ -230,26 +239,40 @@
         live:stillOpen,initial:list,
         edit:p=>{
           if(form.querySelector('[data-worktab-edited]')&&!confirm('입력 중인 내용을 버리고 수정 화면을 열까요?'))return;
-          renderFieldPersonnel(u,p.personnel_id);
+          renderFieldPersonnel(u,p.personnel_id,root);
         },
         onChange:(people,retiredId)=>{
-          if(selected&&String(selected.personnel_id)===String(retiredId)){form.querySelector('#pm434Active').value='0';selected.active=false;selected.updated_at=people.find(p=>p.personnel_id===retiredId)?.updated_at;}
+          if(selected&&!self&&String(selected.personnel_id)===String(retiredId)){form.querySelector('#pm434Active').value='0';selected.active=false;selected.updated_at=people.find(p=>p.personnel_id===retiredId)?.updated_at;}
           const c=countsFrom(people);
           body.querySelectorAll('.pm434-counts b').forEach((el,i)=>el.textContent=[c.activeWorkers,c.activeField,c.inactiveTotal][i]+'명');
         }
       });
-      root.querySelector('#pm434Cancel')?.addEventListener('click',()=>renderFieldPersonnel(u,''));
+      root.querySelector('#pm434Cancel')?.addEventListener('click',()=>renderFieldPersonnel(u,'',root));
       root.querySelector('#pm434Form').onsubmit=async ev=>{
-        ev.preventDefault();const name=text(root.querySelector('#pm434Name')?.value),phone=text(root.querySelector('#pm434Phone')?.value),active=selected?(root.querySelector('#pm434Active')?.value!=='0'):true;if(!name)return;
+        ev.preventDefault();const name=text(root.querySelector('#pm434Name')?.value),phone=text(root.querySelector('#pm434Phone')?.value),active=selected&&!self?(root.querySelector('#pm434Active')?.value!=='0'):true;if(!name)return;
         if(selected&&selected.active!==false&&!active&&!confirmRetire(selected.name))return;
         const employmentType=form.querySelector('#pm434Employment').value;
         const submit=form.querySelector('[type=submit]');
         if(submit.disabled||!stillOpen())return;
         submit.disabled=true;
-        try{await window.enlAuthApi({action:'personnel_upsert',actor:actor(u),siteId:u.siteId,person:{personnelId:selected?.personnel_id||'',siteId:u.siteId,name,jobTitle:'일반근로자',accessRole:'worker',phone,active,employmentType,...(selected?{expectedUpdatedAt:selected.updated_at??null}:{})}});if(stillOpen())await renderFieldPersonnel(u,'',root);alert(selected?'근무자 정보가 저장되었습니다.':'일반근로자가 등록되었습니다.')}
-        catch(e){submit.disabled=false;const m=String(e?.message||'');if(m==='person_changed')alert('근무자 정보가 변경되었습니다. 명단을 다시 열어 확인해 주세요.');else if(m==='manager_name_conflict')alert('같은 이름의 현장소장·파트장·서무가 등록되어 있어 일반근로자로 추가할 수 없습니다.');else if(m==='duplicate_personnel')alert('같은 이름의 근무자가 이미 등록되어 있습니다. 기존 근무자 정보를 수정해 주세요.');else alert('근무자 정보를 저장하지 못했습니다.')}
+        try{
+          const person={personnelId:selected?.personnel_id||'',siteId:u.siteId,name,phone,employmentType,
+            ...(selected?{expectedUpdatedAt:selected.updated_at??null}:{}),
+            ...(self?{selfEdit:true}:{jobTitle:'일반근로자',accessRole:'worker',active})};
+          const res=await window.enlAuthApi({action:'personnel_upsert',actor:actor(u),siteId:u.siteId,person});
+          if(self&&ownManager(currentUser(),res.person,u.siteId)){
+            currentUser().name=res.person.name;
+            saveSession();
+            document.querySelectorAll('#userChip b,#userMenu .who b').forEach(el=>el.textContent=res.person.name);
+            const avatar=document.querySelector('#userChip .avatar');
+            if(avatar)avatar.textContent=res.person.name.slice(0,2);
+          }
+          if(stillOpen())await renderFieldPersonnel(u,'',root);
+          alert(self?'본인 정보가 저장되었습니다.':selected?'근무자 정보가 저장되었습니다.':'일반근로자가 등록되었습니다.');
+        }
+        catch(e){submit.disabled=false;const m=String(e?.message||'');if(m==='person_changed')alert('근무자 정보가 변경되었습니다. 명단을 다시 열어 확인해 주세요.');else if(m==='manager_name_conflict')alert('같은 이름의 현장소장·파트장·서무가 이미 등록되어 있습니다.');else if(m==='duplicate_personnel')alert('같은 이름의 근무자가 이미 등록되어 있습니다. 기존 근무자 정보를 수정해 주세요.');else alert('근무자 정보를 저장하지 못했습니다.')}
       };
-      root.querySelector('#pm434Delete')?.addEventListener('click',async()=>{if(!selected||!confirm(`${selected.name} 근무자 정보를 완전히 삭제할까요?\n잘못 등록한 정보일 때만 삭제해 주세요.`))return;try{await window.enlAuthApi({action:'personnel_delete',actor:actor(u),personnelId:selected.personnel_id});if(stillOpen())await renderFieldPersonnel(u,'',root);alert('근무자 정보가 삭제되었습니다.')}catch(e){alert('근무자 정보를 삭제하지 못했습니다.')}});
+      root.querySelector('#pm434Delete')?.addEventListener('click',async()=>{if(!selected||self||!confirm(`${selected.name} 근무자 정보를 완전히 삭제할까요?\n잘못 등록한 정보일 때만 삭제해 주세요.`))return;try{await window.enlAuthApi({action:'personnel_delete',actor:actor(u),personnelId:selected.personnel_id});if(stillOpen())await renderFieldPersonnel(u,'',root);alert('근무자 정보가 삭제되었습니다.')}catch(e){alert('근무자 정보를 삭제하지 못했습니다.')}});
     }catch(e){if(stillOpen())body.innerHTML='<section class="panel"><div class="empty">근무자 명단을 불러오지 못했습니다.</div></section>'}
   }
   window.enlCanRegisterPersonnel=u=>u?.role==='safety'||(isFieldManager(u)&&!!u.siteId);

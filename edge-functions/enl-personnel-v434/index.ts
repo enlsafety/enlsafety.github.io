@@ -4,7 +4,7 @@ import postgres from "npm:postgres@3.4.5";
 
 const ORIGIN="https://enlsafety.github.io";
 const CLIENT="incident-report-v2";
-const VERSION="4.8.13-personnel-r230";
+const VERSION="4.8.13-personnel-r231";
 const FIELD_TITLES=["현장소장","파트장","서무"];
 const cors={"Access-Control-Allow-Origin":ORIGIN,"Access-Control-Allow-Headers":"content-type, x-enl-app","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"};
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:cors});
@@ -114,13 +114,24 @@ Deno.serve(async(req:Request)=>{
       if(!siteId||!name)return json({ok:false,message:"invalid_personnel"},400);
       if(!(v?.role==="safety"||(v?.role==="field"&&v.siteId===siteId)))return json({ok:false,message:"forbidden"},403);
       if(p.duties!==undefined&&(!Array.isArray(p.duties)||p.duties.some((d:any)=>!['supervisor','safety','responsible','health'].includes(d))))return json({ok:false,message:'invalid_duty'},400);
-      await sql`select site_id from public.enl_site_master where site_id=${siteId} for update`;
+      const [master]=await sql`select site_id,manager_name,part_name,clerk_name from public.enl_site_master where site_id=${siteId} for update`;
+      const self=p.selfEdit===true;
+      if(self){
+        const allowed=['selfEdit','personnelId','siteId','name','phone','employmentType','expectedUpdatedAt'];
+        if(v.role!=="field"||targetId!==v.id||!master||Object.keys(p).some(k=>!allowed.includes(k)))
+          return json({ok:false,message:"forbidden"},403);
+        await sql`select personnel_id from public.enl_site_personnel where site_id=${siteId} and personnel_id::text=${targetId} for update`;
+      }
       const list=await sql`select * from public.enl_site_personnel where site_id=${siteId}`;
       const prev=targetId?list.find((x:any)=>String(x.personnel_id)===targetId):null;const email=hasEmail?clean(p.email).toLowerCase():clean(prev?.email),pushEnabled=hasPush?p.pushEnabled!==false:prev?.push_enabled!==false,emailEnabled=hasMail?p.emailEnabled!==false:prev?.email_enabled!==false;
       const employment=p.employmentType===undefined?(prev?.employment_type??null):(clean(p.employmentType)||null);
       if(employment!==null&&!['상용직','일용직'].includes(employment))return json({ok:false,message:"invalid_employment_type"},400);
       if(targetId&&!prev)return json({ok:false,message:"person_not_found"},404);
-      if(v.role==="field"){
+      if(self){
+        if(!prev||prev.active!==true||prev.access_role!=="field"||!isFieldTitle(prev.job_title)||!sameProof(clean(prev.pin_hash),clean(body.actorPinHash)))
+          return json({ok:false,message:"forbidden"},403);
+        if(p.expectedUpdatedAt===undefined)return json({ok:false,message:"person_changed"},409);
+      }else if(v.role==="field"){
         if(p.duties!==undefined)return json({ok:false,message:"forbidden"},403);
         if(prev&&(clean(prev.access_role)!=="worker"||isFieldTitle(prev.job_title)))return json({ok:false,message:"manager_edit_safety_only"},403);
         if(requestedRole!=="worker"||isFieldTitle(requestedTitle))return json({ok:false,message:"role_change_safety_only"},403);
@@ -137,6 +148,20 @@ Deno.serve(async(req:Request)=>{
       if(prev&&norm(name)!==norm(stripTitle(prev.name))){
         const collision=list.find((x:any)=>String(x.personnel_id)!==String(prev.personnel_id)&&x.active!==false&&norm(stripTitle(x.name))===norm(name));
         if(collision)return json({ok:false,message:(clean(collision.access_role)==="field"||isFieldTitle(collision.job_title))?"manager_name_conflict":"duplicate_personnel"},409);
+      }
+      if(self){
+        // Keep account status, role, login credentials, preferences and duty assignments untouched.
+        const [saved]=await sql`update public.enl_site_personnel set name=${name},phone=${phone},employment_type=${employment},
+          updated_at=${now},updated_by_id=${v.id},updated_by_name=${v.name},updated_by_role=${v.role},updated_by_position=${v.position}
+          where personnel_id=${prev.personnel_id} and site_id=${siteId} and active=true and access_role='field' returning *`;
+        if(!saved)return json({ok:false,message:"person_changed"},409);
+        await audit(saved,prev,v,"update");
+        // A second manager sharing the same title must not replace the primary contact.
+        const contact=prev.job_title==="현장소장"?master.manager_name:prev.job_title==="파트장"?master.part_name:master.clerk_name;
+        const shared=list.some((x:any)=>x.personnel_id!==prev.personnel_id&&x.active&&x.access_role==="field"&&x.job_title===prev.job_title);
+        if((name!==stripTitle(prev.name)||phone!==clean(prev.phone))&&
+           (norm(stripTitle(contact))===norm(stripTitle(prev.name))||(!clean(contact)&&!shared)))await syncMaster(saved);
+        return json({ok:true,person:{...saved,pin_hash:undefined},counts:await counts(siteId)});
       }
       if(!targetId&&active&&accessRole==="field"&&p.expectedHolder!==undefined){
         const holders=list.filter((x:any)=>x.active!==false&&x.access_role==="field"&&x.job_title===jobTitle);
