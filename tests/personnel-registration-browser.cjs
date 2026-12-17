@@ -1,12 +1,38 @@
 'use strict';
 const assert=require('node:assert/strict'),{chromium}=require('playwright');
 const {tab,noOverflow}=require('./field-entry-table-browser.cjs');
+// Synthetic XLSX built in memory, no operational roster data.
+function fixtureBook(){
+ const {crc32,deflateRawSync}=require('node:zlib');
+ const cells=[
+   ['구분','이름','법인명','부서명','직급/직책','이메일','전화번호','뒷자리'],
+   ['1','명부 검수','01_이앤엘','B01_가람','매니저(계)','qa@enlife.co.kr','010-0000-0034','9999'],
+   ['2','보호 검수','01_이앤엘','B01_가람','소장','','010-0000-0035','0035']
+ ];
+ const sheet=cells.map((values,i)=>'<row r="'+(i+5)+'">'+values.map((v,j)=>'<c r="'+String.fromCharCode(65+j)+(i+5)+'" t="inlineStr"><is><t>'+v+'</t></is></c>').join('')+'</row>').join('');
+ const parts={
+   'xl/workbook.xml':'<workbook xmlns:r="urn:rel"><sheets><sheet name="사원명부" r:id="r1"/></sheets></workbook>',
+   'xl/_rels/workbook.xml.rels':'<Relationships><Relationship Id="r1" Target="worksheets/sheet1.xml"/></Relationships>',
+   'xl/worksheets/sheet1.xml':'<worksheet><sheetData>'+sheet+'</sheetData></worksheet>'
+ };
+ const files=[],directory=[];let offset=0;
+ for(const [name,content] of Object.entries(parts)){
+   const raw=Buffer.from(content),data=deflateRawSync(raw),head=Buffer.alloc(30),entry=Buffer.alloc(46);
+   head.writeUInt32LE(0x04034b50);head.writeUInt16LE(20,4);head.writeUInt16LE(8,8);head.writeUInt32LE(crc32(raw),14);
+   head.writeUInt32LE(data.length,18);head.writeUInt32LE(raw.length,22);head.writeUInt16LE(name.length,26);
+   entry.writeUInt32LE(0x02014b50);head.copy(entry,6,4,30);entry.writeUInt32LE(offset,42);
+   files.push(head,Buffer.from(name),data);directory.push(entry,Buffer.from(name));offset+=30+name.length+data.length;
+ }
+ const end=Buffer.alloc(22),central=Buffer.concat(directory);
+ end.writeUInt32LE(0x06054b50);end.writeUInt16LE(3,8);end.writeUInt16LE(3,10);end.writeUInt32LE(central.length,12);end.writeUInt32LE(offset,16);
+ return Buffer.concat([...files,central,end]);
+}
 (async()=>{
  const browser=await chromium.launch(process.env.CHROME_EXE?{executablePath:process.env.CHROME_EXE}:{});
  try{
  for(const width of [1365,1024,820,390,320])for(const role of ['safety','field']){
   const {p,c}=await tab(browser,width,role);
-  const admin=role==='safety',errors=[];
+  const admin=role==='safety',errors=[],imports=[];
   const people=[{personnel_id:'sample-field',site_id:'s01',name:'검수 소장',access_role:'field',job_title:'현장소장',active:true},
     {personnel_id:'test',name:'검수 직원',access_role:'worker',job_title:'일반근로자',active:true,phone:'01000000000',updated_at:'2026-11-10T10:00:00.000Z'},
     {personnel_id:'old',name:'이전 직원',access_role:'worker',job_title:'일반근로자',employment_type:'일용직',active:false}];
@@ -19,6 +45,12 @@ const {tab,noOverflow}=require('./field-entry-table-browser.cjs');
     const send=data=>route.fulfill({json:{ok:true,...data}});
     if(b?.action==='platform_catalog')return send({revision:1,modules:[{key:'incident',state:'live'}],services:[{key:'system',state:'live'}]});
     if(b?.action==='platform_duties')return send({duties:[]});
+    if(b?.action==='personnel_import'){
+      assert.ok(admin);assert.equal(b.rows.length,1);assert.equal(b.rows[0].phone,'010-0000-0034');
+      assert.ok(!JSON.stringify(b).includes('9999'));imports.push(b.mode);
+      if(b.mode==='preview')return send({token:'qa-preview',result:[{row:6,site:'s01',state:'create',reason:'신규 등록'}]});
+      assert.equal(b.token,'qa-preview');return send({created:1,updated:0});
+    }
     if(b?.action==='personnel_pull'){
       if(b.siteId==='s02'){await new Promise(r=>setTimeout(r,320));return send({personnel:[{...people[0],name:'다른 현장'}]})}
       assert.equal(b.siteId,'s01');return send({personnel:people});
@@ -64,6 +96,27 @@ const {tab,noOverflow}=require('./field-entry-table-browser.cjs');
     const {x,width}=el.getBoundingClientRect();return [x,width];
   })));
   for(const row of bounds)row.forEach((rect,i)=>{if(rect)assert.deepEqual(rect,bounds[1][i])});
+  assert.equal(await p.locator('.staff-import').count(),admin?1:0);
+  if(admin&&(width===1365||width===320)){
+   const box=p.locator('.staff-import');
+   await box.locator('input').setInputFiles({name:'bad.xlsx',mimeType:'application/octet-stream',buffer:Buffer.from('bad')});
+   await box.locator('[data-status]').filter({hasText:'xlsx'}).waitFor();
+   assert.deepEqual(imports,[]);
+   const file=fixtureBook();
+   if(width===1365){
+     await box.locator('[data-drop]').evaluate((el,raw)=>{
+       const dt=new DataTransfer();dt.items.add(new File([Uint8Array.from(atob(raw),c=>c.charCodeAt(0))],'qa.xlsx'));
+       for(const type of ['dragenter','dragover','drop'])el.dispatchEvent(new DragEvent(type,{dataTransfer:dt,bubbles:true,cancelable:true}));
+     },file.toString('base64'));
+   }else await box.locator('input').setInputFiles({name:'qa.xlsx',mimeType:'application/octet-stream',buffer:file});
+   await box.locator('[data-state=create]').waitFor();
+   assert.equal(await box.locator('[data-state=excluded]').count(),1);
+   assert.deepEqual(imports,['preview']);await noOverflow(p);
+   await box.locator('[data-apply]').click();
+   await box.getByText(/반영 완료/).waitFor();
+   assert.deepEqual(imports,['preview','apply']);
+   await box.locator('[data-clear]').click();
+  }
   const search=body.locator('input[type=search]');
   await search.fill('0100000');assert.equal(await rows.count(),1);await search.fill('');
   if(process.env.SNAP)await p.screenshot({path:'../'+role+width+'.png',fullPage:true});

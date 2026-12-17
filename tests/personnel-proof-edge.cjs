@@ -1,8 +1,9 @@
 'use strict';
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
-const {stripTypeScriptTypes}=require('node:module'),{PGlite}=require('@electric-sql/pglite');
-(async()=>{const db=new PGlite();await db.exec(fs.readFileSync('tests/fixtures/login-proof-schema.sql','utf8'));await db.exec('create schema private;'+fs.readFileSync('supabase/migrations/20261104080927_platform_foundation.sql','utf8').split('create table private.enl_platform_catalog')[0]);let handler,passed=0;
- await db.exec('create role anon; create role authenticated;');
+const {stripTypeScriptTypes}=require('node:module');
+(async()=>{const {db,call:login,mailbox}=await require('./login-proof-edge.cjs').fixture(true);
+ await db.exec(fs.readFileSync('supabase/migrations/20261217043243_shared_roster_queue.sql','utf8'));
+ let handler,passed=0;
  for(const migration of ['20261110024000_redact_personnel_audit_credentials','20261120004518_personnel_audit_null_safe_redaction','20261217022610_site_personnel_employment_type'])await db.exec(fs.readFileSync('supabase/migrations/'+migration+'.sql','utf8'));
  const tag=require('./fixtures/personnel-json-sql.cjs').tag;const sql=tag(db);sql.begin=fn=>db.transaction(t=>fn(Object.assign(tag(t),{json:value=>({__jsonParameter:true,value})})));sql.json=value=>({__jsonParameter:true,value});sql.end=async()=>{};
  const ctx={isAllowedOrigin:v=>!v||['https://safety.enlife.co.kr','https://enlsafety.github.io'].includes(v),Deno:{env:{get:()=> 'isolated'},serve:h=>handler=h},postgres:()=>sql,Request,Response,TextEncoder,crypto};vm.createContext(ctx);
@@ -91,6 +92,73 @@ const {stripTypeScriptTypes}=require('node:module'),{PGlite}=require('@electric-
  check((await call({action:'personnel_delete',personnelId:clerkId,actor:safety,actorPasswordHash:'qa-auth-safety-proof-472'})).status===200,'safety deletes synthetic clerk with audit trigger enabled');
  const deletedAudit=(await db.query('select after_payload from public.enl_personnel_audit where personnel_id=$1 and action=$2',[clerkId,'delete'])).rows;
  check(deletedAudit.length===1&&deletedAudit[0].after_payload===null,'delete audit permits missing after snapshot');
+ const hash=pin=>require('node:crypto').createHash('sha256').update(pin).digest('hex');
+ const getWorker=async name=>(await db.query('select * from enl_site_personnel where name=$1',[name])).rows[0];
+ for(const [n,phone,proof] of [['현장 입력','010-1234-0012',hash('0012')],['번호 미입력','',null],['일반전화','02-333-4444',null],['오입력','0101234567',null]]){
+   const r=await call({action:'personnel_upsert',actor:{...field,id:saved.body.person.personnel_id},actorPinHash:person.passwordHash,person:{siteId:field.siteId,name:n,phone}});
+   check(r.status===200&&(await getWorker(n)).pin_hash===proof&&!('pin_hash' in r.body.person),'worker initial PIN '+n);
+ }
+ const bySafety=await managerCall({siteId:field.siteId,name:'안전 등록',phone:'01012340008'});
+ check(bySafety.status===200&&(await getWorker('안전 등록')).pin_hash===hash('0008'),'safety creates worker');
+ await managerCall({siteId:field.siteId,name:'안전 등록',personnelId:bySafety.body.person.personnel_id,phone:'01012345555'});
+ check((await getWorker('안전 등록')).pin_hash===hash('0008'),'phone edit never resets password');
+ await db.exec("update enl_site_master set site_name='검수GC';insert into enl_site_master(site_id,site_name,active) values ('s24','용평',true),('s25','버치힐',true),('s15','알펜시아 회원제',true),('s16','알펜시아700',true),('s80','기타',true)");
+ const entry={row:6,name:'명부 검수',company:'01_이앤엘',department:'B01_검수',title:'매니저(계)',phone:'01033330007',email:'qa1@enlife.co.kr'};
+ const upload=(rows,token)=>call({action:'personnel_import',mode:token?'apply':'preview',token,rows,actor:safety,actorPasswordHash:'qa-auth-safety-proof-472'});
+ const batch=[entry,{...entry,row:7,name:'배정 검수',department:'B22_용평,버치힐',email:'qa2@enlife.co.kr',phone:'01099991111'}];
+ check((await call({action:'personnel_import',mode:'preview',rows:batch,actor:{...field,id:saved.body.person.personnel_id},actorPinHash:person.passwordHash})).status===403,'field cannot upload');
+ const plan=await upload(batch);
+ check(plan.body.result[0].state==='create'&&plan.body.result[1].site==='shared'&&!(await getWorker(entry.name)),'dry run, group unresolved');
+ batch[1].phone='01099981111';
+ check((await upload(batch,plan.body.token)).status===409,'changed plan rejected');
+ const preview=await upload(batch);
+ const apply=await upload(batch,preview.body.token);
+ check(apply.body.created===2&&(await getWorker(entry.name)).pin_hash===hash('0007'),'import assigns PIN');
+ check((await upload(batch,preview.body.token)).status===409,'no replay');
+ check(!(await getWorker(batch[1].name))&&apply.body.shared===1,'pending workers get no access to either site yet');
+ const fieldAt=(siteId,body)=>call({siteId,...body,actor:{id:'manager-'+siteId,role:'field',siteId},actorPinHash:'proof-'+siteId});
+ for(const site of ['s24','s25','s15','s16','s80']){
+   await db.query("insert into enl_site_personnel(personnel_id,site_id,name,job_title,access_role,active,pin_hash) values($1,$2,$3,'서무','field',true,$4)",['manager-'+site,site,'서무'+site,'proof-'+site]);
+ }
+ const viewAt=async site=>(await fieldAt(site,{action:'personnel_pull',roster:true})).body.personnel;
+ const waiting=(await viewAt('s24')).find(x=>x.pending);
+ check(waiting&&(await viewAt('s25')).some(x=>x.personnel_id===waiting.personnel_id)&&!(await viewAt('s80')).some(x=>x.pending),'shared rows limited to the pair');
+ check((await upload(batch)).body.result.every(x=>x.state==='same'),'shared import idempotent');
+ const assign=(source,dest)=>fieldAt(source,{action:'personnel_upsert',person:{pendingId:waiting.personnel_id,siteId:source,destination:dest,expectedUpdatedAt:waiting.updated_at,accessRole:'worker',jobTitle:'일반근로자',name:waiting.name,phone:waiting.phone,employmentType:'일용직'}});
+ check((await assign('s80','s24')).status===400&&(await assign('s24','s80')).status===400,'out-of-scope assignments rejected');
+ check((await assign('s24','s25')).status===200&&(await assign('s25','s24')).status===409,'one clerk assigns only once');
+ const assigned=await getWorker(waiting.name);
+ check(assigned.site_id==='s25'&&assigned.employment_type==='일용직'&&assigned.pin_hash===hash('1111')&&!(await viewAt('s24')).some(x=>x.name===assigned.name),'assigned worker shown only at destination with initial password');
+ const alpine={...entry,name:'통합 검수',department:'B15_알펜시아',row:18,phone:'01044445556',email:'winter@enlife.co.kr'};
+ const alpinePlan=await upload([alpine]);
+ check((await upload([alpine],alpinePlan.body.token)).body.created===1,'single alpine registration');
+ for(const site of ['s15','s16']){
+   const list=await viewAt(site);
+   check(list.filter(x=>x.name===alpine.name).length===1&&list.every(x=>x.access_role==='worker'||x.site_id===site),'common worker roster keeps managers separate');
+ }
+ const winter=await getWorker(alpine.name);
+ check((await fieldAt('s16',{action:'personnel_upsert',person:{personnelId:winter.personnel_id,name:winter.name,phone:winter.phone,siteId:'s15',employmentType:'상용직'}})).status===200,'second site can edit common workers');
+ check((await fieldAt('s16',{action:'personnel_upsert',person:{personnelId:'manager-s15',name:'오류',siteId:'s15'}})).status===403,'cannot edit another manager');
+
+ check((await upload(batch)).body.result.every(x=>x.state==='same'),'re-import honors group membership');
+ entry.phone='010-3333-4321';
+ const again=await upload(batch);
+ check((await upload(batch,again.body.token)).body.updated===1,'update by matching work email');
+ const changed=await getWorker(entry.name);
+ check(changed.phone===entry.phone&&changed.pin_hash===hash('0007'),'import preserves PIN');
+ const signIn={action:'login_site',accountKey:'site:'+changed.personnel_id,name:changed.name,siteId:changed.site_id};
+ check((await login(signIn)).status===401,'password cannot be omitted');
+ check((await login({...signIn,passwordHash:hash('4321')})).status===401,'phone update cannot change login');
+ const first={...signIn,passwordHash:hash('0007')};
+ check((await login(first)).status===428&&mailbox.length===1,'initial PIN still requires verification');
+ const verified=await login({...first,deviceCode:mailbox[0].code});
+ check(verified.status===200&&verified.body.person.access_role==='worker'&&verified.body.passwordPolicy.initial,'worker signs in with initial reminder');
+ const logs=(await db.query('select after_payload from enl_personnel_audit where personnel_id=$1',[changed.personnel_id])).rows;
+ check(logs.length===2&&logs.every(l=>!('pin_hash' in l.after_payload)),'audit redacted');
+ for(const edit of [{name:'동명이인'},{email:'other@enlife.co.kr'},{phone:'010'},{title:'소장'},{company:'타사'},{department:'A02_본사'},{name:person.name,phone:'01044445555',email:''},{name:'QA 안전',phone:'01044445555',email:''}]){
+   check((await upload([{...entry,...edit}])).body.result[0].state==='check','protected or invalid rows');
+ }
+ check((await upload([entry,{...entry,row:12}])).body.result.every(x=>x.state==='check'),'duplicate rows excluded');
  console.log(JSON.stringify({suite:'personnel-proof-edge',passed,failed:0,productionWrites:0}));
  }finally{await db.close()}
 })().catch(e=>{console.error(e.message);process.exitCode=1});

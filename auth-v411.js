@@ -30,7 +30,7 @@
   window.enlCurrentActor=actor;
 
   function withActorProof(body){
-    if(!['email_gate_manage','email_gate_set','hq_list','hq_upsert','personnel_pull','personnel_upsert','personnel_retire','personnel_delete'].includes(body?.action))return body;
+    if(!['email_gate_manage','email_gate_set','hq_list','hq_upsert','personnel_import','personnel_pull','personnel_upsert','personnel_retire','personnel_delete'].includes(body?.action))return body;
     const u=currentUser?.(),id=String(body?.actor?.id||'');
     if(!id||String(u?.id||u?.personnelId||'')!==id)return body;
     let stored=null,local=null;
