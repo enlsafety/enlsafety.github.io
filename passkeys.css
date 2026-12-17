@@ -1,0 +1,37 @@
+.pk-login-row{grid-column:1/-1;grid-row:7;display:flex;gap:8px;align-items:center}
+#enlPkGuide{flex:none;font-size:14px;font-weight:750;min-height:48px;padding:6px 10px;background:white;color:#25577f;border:1px solid #b7cfe6;border-radius:13px;cursor:pointer}
+#enlPkGuide:hover{background:#f2f8fc}
+#enlPkLogin {display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:48px;padding:10px 12px;border:1.5px solid #86b7e8;border-radius:13px;color:#124e91;background:#eff7ff;font-size:17px;font-weight:800;cursor:pointer}
+#enlPkLogin:hover{background:#deeeff;border-color:#4287cb}
+.enl-pk{color:#193451;background:#fff;padding:0;border:1px solid #adc8e2;width:min(410px,92vw);max-height:90dvh;border-radius:20px;box-shadow:0 18px 72px #06294f42;overflow:auto;overscroll-behavior:contain;text-align:left;line-height:1.55}
+.enl-pk::backdrop{background:#0e274d88}
+.enl-pk .pk-head{display:flex;gap:12px;align-items:center;background:#eff7ff;padding:18px;border-bottom:1px solid #c6dbee}
+.enl-pk i{display:grid;place-items:center;flex:none;border-radius:14px;width:44px;height:44px;background:#155dc5;color:white}
+.enl-pk strong{display:block;font-size:19px;line-height:1.4}
+.enl-pk small{display:block;color:#475e77;overflow-wrap:anywhere;font-size:14px}
+.enl-pk .pk-main{padding:16px 20px 0;font-size:15px}
+.enl-pk p,.enl-pk h3{margin:0 0 14px;word-break:keep-all;overflow-wrap:anywhere}
+.enl-pk .pk-state{color:#0f59a3;font-weight:750}
+.enl-pk label{font-size:15px;font-weight:700}
+.enl-pk .pk-code,.enl-pk .pk-check{display:flex;align-items:center;gap:8px;margin-top:6px}
+.enl-pk .pk-check input{width:21px;height:21px;flex:none}
+.enl-pk .pk-code input{min-width:0;flex:1;width:100%;padding:0 10px;border:1px solid #89aacd;border-radius:10px;height:48px;font-size:17px}
+.enl-pk button{min-height:46px;border-radius:11px;background:#e9f3ff;border:1px solid #96bbe2;font-size:15px;font-weight:750;color:#115095;cursor:pointer;padding:8px}
+.enl-pk button:hover{filter:brightness(.94)}
+.enl-pk [data-close]{margin-left:auto;min-width:42px;border:none;font-size:25px;background:transparent}
+.enl-pk .pk-primary,.enl-pk .pk-remove{width:100%;margin-top:15px;color:#fff;background:#125cc7;border:0;font-size:16px}
+.enl-pk .pk-remove{color:#962930;background:#fff2f1;margin-top:8px}
+.enl-pk button:disabled{opacity:.48;cursor:default}
+.enl-pk output{display:block;text-align:center;letter-spacing:.14em;padding:14px;background:#eaf5ff;color:#074b98;border-radius:12px;font-size:32px;font-weight:800;margin-bottom:14px}
+.enl-pk [role=status]{padding:8px 20px 14px;color:#963027;font-size:14px}
+@media(max-width:410px){.enl-pk .pk-code{flex-direction:column;align-items:stretch}.enl-pk .pk-code input{flex:auto;box-sizing:border-box}}
+.enl-pk ol{list-style:decimal;margin:0;padding-left:20px}
+.enl-pk li{margin:0 0 12px;padding-left:3px;word-break:keep-all}
+.enl-pk li::marker{color:#0b5eb9;font-weight:800}
+@media(max-width:400px){
+ .enl-pk .pk-head{gap:9px;padding:15px}
+ .enl-pk strong{font-size:17px}
+ .enl-pk .pk-head i{width:36px;height:36px}
+ .safety-ui .login-v411 .login-remember>div{display:grid;grid-template-columns:1fr 1.13fr;gap:3px}
+ .safety-ui .login-v411 .login-remember>div label{font-size:12px;min-height:34px;gap:4px;padding:0}
+}

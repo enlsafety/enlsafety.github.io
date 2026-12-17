@@ -47,7 +47,7 @@
      <button data-account aria-expanded="false" aria-label="내 계정"><span class="wp-avatar"></span>
       <span><b>${esc(u.name)}</b><small data-name>일반근로자</small></span>${arrow}</button>
      <div class="wp-pop" hidden><b>${esc(u.name)}</b><small data-site></small>
-      <button data-password>비밀번호 변경</button><button id="logoutBtn">로그아웃</button></div>
+      <button data-pk>간편 로그인 등록</button><button data-password>비밀번호 변경</button><button id="logoutBtn">로그아웃</button></div>
     </div>
    </header>
    <div class="wp-tabs">
@@ -93,6 +93,7 @@
    else if(find.getAttribute('aria-expanded')==='true'){searchBox(false);find.focus()}
   });
   q('#logoutBtn').onclick=logout;
+  q('[data-pk]').onclick=()=>{profile(false);window.enlPasskeys.manage(u,()=>refresh.onclick())};
   q('[data-password]').onclick=()=>{profile(false);window.enlOpenSelfPasswordChange420('manual')};
   if(q('[data-change]'))q('[data-change]').onclick=q('[data-password]').onclick;
   let category='',signed=false,rows=[],person=null,loading=false;
@@ -144,22 +145,25 @@
    for(const r of visible){
     const box=document.createElement('details');box.dataset.kind=r.category;
     box.innerHTML=requestRow(r)+(signed?
-     `<p class="ws-done">${esc(r.signed_name)} 님 · ${time(r.signed_at)} 서명 완료</p>`:
+     `<p class="ws-done">${esc(r.signed_name)} 님 · ${time(r.signed_at)} ${r.passkey?'패스키 ':''}서명 완료</p>`:
      `<form><label class="ws-check"><input type="checkbox" required>위 내용을 읽고 본인이 직접 서명합니다.</label>
-      <label>서명자 이름<input name="signature" required autocomplete="off" placeholder="본인 이름을 입력하세요" maxlength="80"></label>
-      <button class="ws-primary">서명하기</button><p role="alert"></p></form>`);
+      ${person.passkey?'<p class="ws-meta">'+esc(person.name)+' 님의 패스키로 인증합니다.</p>':'<label>서명자 이름<input name="signature" required autocomplete="off" placeholder="본인 이름을 입력하세요" maxlength="80"></label>'}
+      <button class="ws-primary">${person.passkey?'패스키로 서명':'서명하기'}</button><p role="alert"></p></form>`);
     const form=box.querySelector('form');
     if(form)form.onsubmit=async e=>{
      e.preventDefault();if(!live()||loading)return;
-     const signature=form.elements.signature.value.trim(),alert=form.querySelector('[role=alert]');
+     const signature=person.passkey?person.name:form.elements.signature.value.trim(),alert=form.querySelector('[role=alert]');
      if(signature!==person.name){alert.textContent='계정에 등록된 본인 이름을 정확하게 입력해 주세요.';return}
      if(!confirm('「'+r.title+'」에 서명할까요? 서명 후에는 수정할 수 없습니다.'))return;
      loading=true;refresh.disabled=true;form.querySelector('button').disabled=true;
      try{
-      const saved=await api(u,'worker_sign',{id:r.id,digest:r.digest,signature,confirm:true});
+      const passkeyTicket=person.passkey?await window.enlPasskeys.sign(u,{id:r.id,digest:r.digest}):'';
       if(!live())return;
-      r.signed_at=saved.signed_at;r.signed_name=saved.signed_name;paint();note.textContent='서명했습니다. 서명 완료에서 다시 확인할 수 있습니다.';
-     }catch(err){alert.textContent=err.message==='not_pending'?'대기 중인 요청이 아닙니다. 새로고침해 주세요.':'서명 결과를 확인하지 못했습니다. 새로고침 후 확인해 주세요.'}
+      if(person.passkey&&!passkeyTicket)throw Error('passkey_required');
+      const saved=await api(u,'worker_sign',{id:r.id,digest:r.digest,signature,confirm:true,passkeyTicket});
+      if(!live())return;
+      r.passkey=saved.passkey;r.signed_at=saved.signed_at;r.signed_name=saved.signed_name;paint();note.textContent='서명했습니다. 서명 완료에서 다시 확인할 수 있습니다.';
+     }catch(err){alert.textContent=err.message==='not_pending'?'대기 중인 요청이 아닙니다. 새로고침해 주세요.':(person.passkey||err.message==='passkey_required')?window.enlPasskeys.message(err):'서명 결과를 확인하지 못했습니다. 새로고침 후 확인해 주세요.'}
      finally{loading=false;refresh.disabled=false;form.querySelector('button').disabled=false}
     };
     list.append(box);
@@ -175,7 +179,7 @@
    try{
     const result=await api(u,'worker_list');
     if(!live())return;
-    person=result.person;rows=result.rows;
+    person={...result.person,passkey:result.passkey};rows=result.rows;
     q('[data-name]').textContent='일반근로자 · '+person.site_name;
     q('[data-site]').textContent='일반근로자 · '+person.site_name;
     q('[data-location]').textContent=person.site_name+' · '+person.name+' 님';paint();
@@ -208,7 +212,7 @@
     for(const r of res.requests){
      const n=r.recipients.filter(x=>x.signed_at).length;
      const box=document.createElement('details');box.innerHTML=header(r,n+'/'+r.recipients.length+'명')+details(r)+
-      r.recipients.map(p=>`<p class="${p.signed_at?'ws-done':''}">${esc(p.signed_name||p.name)} · ${p.signed_at?time(p.signed_at)+' 서명 완료':'대기 중'}</p>`).join('');
+      r.recipients.map(p=>`<p class="${p.signed_at?'ws-done':''}">${esc(p.signed_name||p.name)} · ${p.signed_at?time(p.signed_at)+(p.passkey?' 패스키':'')+' 서명 완료':'대기 중'}</p>`).join('');
      history.append(box);
     }
     if(!res.people.length){work.insertAdjacentHTML('beforeend','<p>서명을 요청할 수 있는 근로자가 없습니다. 재직 상태와 비밀번호 설정을 확인해 주세요.</p>');return}

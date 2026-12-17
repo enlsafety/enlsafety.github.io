@@ -17,19 +17,29 @@ export async function workerActions(sql:any,b:any,verify:any,reply:any){
    const workerSite=siteKey(person.site_id);
    if(workerSite==='s15')person.site_name='알펜시아';
    if(action==='worker_list'){
-    const rows=await tx`select r.id,r.category,r.title,r.content,r.digest,r.created_at,r.author_name,a.signed_at,a.signed_name
+    const rows=await tx`select r.id,r.category,r.title,r.content,r.digest,r.created_at,r.author_name,a.signed_at,a.signed_name,exists(select 1 from private.enl_pk_receipts e where e.account_key='worker:'||a.worker_id and e.binding->>'id'=r.id::text and e.consumed_at is not null) as passkey
       from private.enl_signature_recipients a join private.enl_signature_requests r on r.id=a.request_id
       where a.worker_id=${actor.id} and r.site_id=${workerSite}
       order by a.signed_at is not null,r.created_at desc`;
-    return reply({ok:true,rows,person});
+    const [activeKey]=await tx`select 1 from private.enl_passkeys where account_key=${'worker:'+actor.id} and revoked_at is null`;
+    return reply({ok:true,rows,person,passkey:!!activeKey});
    }
    if(!uuid(b.id)||!b.digest||b.confirm!==true||b.signature!==person.name)return invalid();
+   const [pending]=await tx`select r.site_id,r.category,r.title,r.content from private.enl_signature_recipients a
+     join private.enl_signature_requests r on a.request_id=r.id where r.id=${b.id} and r.site_id=${workerSite}
+     and a.worker_id=${actor.id} and a.signed_at is null and r.digest=${b.digest} for update of a,r`;
+   if(!pending||await hashToken(JSON.stringify([b.id,pending.site_id,pending.category,pending.title,pending.content]))!==b.digest)
+    return reply({ok:false,message:'not_pending'},409);
+   const details=JSON.stringify({type:'worker',id:b.id,digest:b.digest,name:person.name});
+   const [auth]=await tx`select private.enl_pk_consume(${'worker:'+actor.id},${await hashToken(b.deviceSession||'')},
+     ${String(b.passkeyTicket||'')},${details}::text::jsonb) as receipt`;
+   if(auth.receipt==='deny')return reply({ok:false,message:'passkey_required'},403);
    const [saved]=await tx`update private.enl_signature_recipients a
      set signed_at=now(),signed_name=${person.name},signed_digest=r.digest
      from private.enl_signature_requests r where a.request_id=r.id and r.id=${b.id}
      and r.site_id=${workerSite} and a.worker_id=${actor.id} and a.signed_at is null and r.digest=${b.digest}
      returning a.signed_at,a.signed_name`;
-   return saved?reply({ok:true,...saved}):reply({ok:false,message:'not_pending'},409);
+   return saved?reply({ok:true,...saved,passkey:auth.receipt!=='legacy'}):reply({ok:false,message:'not_pending'},409);
   });
  }
  const staff=await verify();
@@ -46,7 +56,8 @@ export async function workerActions(sql:any,b:any,verify:any,reply:any){
     where (site_id=${site} or (${site}='s15' and site_id='s16')) and active and access_role='worker' and nullif(pin_hash,'') is not null
     and job_title not in ('현장소장','서무','파트장') order by name`;
   const requests=await sql`select r.id,r.title,r.category,r.content,r.created_at,r.author_name,
-    json_agg(json_build_object('name',a.assigned_name,'signed_at',a.signed_at,'signed_name',a.signed_name)
+    json_agg(json_build_object('name',a.assigned_name,'signed_at',a.signed_at,'signed_name',a.signed_name,
+      'passkey',exists(select 1 from private.enl_pk_receipts e where e.account_key='worker:'||a.worker_id and e.binding->>'id'=r.id::text and e.consumed_at is not null))
       order by a.assigned_name) as recipients
     from private.enl_signature_requests r join private.enl_signature_recipients a on r.id=a.request_id
     where r.site_id=${site} group by r.id order by r.created_at desc`;

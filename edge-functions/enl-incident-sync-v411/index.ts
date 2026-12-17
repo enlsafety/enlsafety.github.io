@@ -1,5 +1,5 @@
 import './incident-cause-model.js';
-import { hasHealth as Deno } from "../_shared/device-runtime.ts";
+import { hasHealth as Deno, isAllowedOrigin } from "../_shared/device-runtime.ts";
 import { formDraftRequest, consumeFormDraft } from "./form-drafts.ts";
 import { platformRequest, serviceAllowed } from "./platform-api.ts";
 import "./site-contract-v451.js";
@@ -201,7 +201,7 @@ function normalizeLifecycle(prev:any,next:any,actor:any,now:string){
 Deno.serve(async(req:Request)=>{
   if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
   if(req.method!=="POST")return json({ok:false,message:"method_not_allowed"},405);
-  const origin=req.headers.get("origin")||"";if(origin&&origin!==ORIGIN)return json({ok:false,message:"origin_not_allowed"},403);
+  const origin=req.headers.get("origin")||"";if(!isAllowedOrigin(origin))return json({ok:false,message:"origin_not_allowed"},403);
   if(req.headers.get("x-enl-app")!==APP)return json({ok:false,message:"invalid_client"},403);
   let body:any={};try{body=await req.json()}catch{return json({ok:false,message:"invalid_json"},400)}
   const action=clean(body.action);if(action==="health")return json({ok:true,version:VERSION});
@@ -478,8 +478,14 @@ Deno.serve(async(req:Request)=>{
         // therefore accept an older version within the SAME explicitly named round.
         const expected=versionOf(body.expectedVersion),current=versionOf(prev._syncVersion);
         if(body.expectedVersion===undefined||expected<1||expected>current||(expected!==current&&body.approvalRound!==ap.round)||(body.approvalRound!==undefined&&body.approvalRound!==ap.round))return json({ok:false,message:"enl_sync_conflict_version"},409);
+        const [proof]=await sql`select private.enl_pk_consume(${'hq:'+actor.id},${await sha256Hex(body.deviceSession||'')},
+          ${String(body.passkeyTicket||'')},jsonb_build_object('type','executive','id',incident_id,'round',${ap.round}::int,
+          'version',${current}::int,'decision',${decision}::text,'note',${note}::text,
+          'digest',encode(sha256(convert_to(payload::jsonb::text,'UTF8')),'hex'))) as receipt
+          from public.enl_incident_active where incident_id=${incidentId}`;
+        if(!proof||proof.receipt==='deny')return json({ok:false,message:'passkey_required'},403);
         const next=structuredClone(prev),a=next.executiveApproval;
-        const signature={id:actor.id,name:actor.name,position:actor.position,role:actor.role,at:now,note,decision};
+        const signature={id:actor.id,name:actor.name,position:actor.position,role:actor.role,at:now,note,decision,...(proof.receipt==='legacy'?{}:{authentication:'passkey'})};
         if(decision==='reject'){
           a.state='rejected';a.history=[...(a.history||[]),{round:a.round,requestedAt:a.requestedAt,mode:a.mode,stage:a.stage,finalApproverId:a.finalApproverId,finalRequestedAt:a.finalRequestedAt,roster:a.roster,signatures:a.signatures,rejection:signature}];a.rejection=signature;
           next.corrective.status='submitted';next.corrective.reviewNote=note;

@@ -86,7 +86,7 @@
   window.enlOpenSelfPasswordChange420=openSelfChange;
   function navigation(){
     const u=currentUser?.();if(u?.role==='worker'||!eligibleSelf(u)||!window.enlDeviceAuth.validFor(u))return;
-    if(document.hidden||document.querySelector('.enl420-device-dialog[open],#enl420SelfForm'))return;
+    if(document.hidden||document.querySelector('.enl420-device-dialog[open],.enl-pk[open],#enl420SelfForm'))return;
     const token=window.enlDeviceAuth.active()?.token;
     if(checkedSession===token&&Date.now()<checkAfter)return;
     checkedSession=token;checkAfter=Infinity;
@@ -94,7 +94,7 @@
       if(checkedSession!==token||window.enlDeviceAuth.active()?.token!==token)return;
       checkAfter=Date.parse(r.retryAt)||Date.now()+60000;
       if((r.reminder==='initial'||r.reminder==='annual')&&currentUser?.()&&accountKey(currentUser())===accountKey(u)
-        &&!document.querySelector('#enl420SelfForm'))openSelfChange(r.reminder);
+        &&!document.querySelector('.enl-pk[open],#enl420SelfForm'))openSelfChange(r.reminder);
     }).catch(()=>{if(checkedSession===token)checkAfter=Date.now()+60000});
   }
   document.addEventListener('visibilitychange',navigation);
@@ -121,6 +121,10 @@
 
   function injectProfile(){
     const u=currentUser?.(),menu=document.getElementById('userMenu'),logout=document.getElementById('logoutBtn');if(!u||!menu||!logout||!eligibleSelf(u))return;
+    if(!document.getElementById('enlPkManage')&&window.enlPasskeys){
+      const b=document.createElement('button');b.id='enlPkManage';b.type='button';b.textContent='간편 로그인 등록';
+      b.onclick=()=>{menu.classList.add('hide');window.enlPasskeys.manage(currentUser())};menu.insertBefore(b,logout);
+    }
     if(!document.getElementById('enlChangePassword420')){const b=document.createElement('button');b.id='enlChangePassword420';b.type='button';b.textContent='비밀번호 변경';b.onclick=()=>{menu.classList.add('hide');openSelfChange()};menu.insertBefore(b,logout)}
   }
 

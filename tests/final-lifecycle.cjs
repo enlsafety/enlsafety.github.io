@@ -35,6 +35,8 @@ async function fixture({hubNotices=false,fetchMock}={}){
  if(hubNotices){await db.exec("alter table enl_site_personnel add column email text,add column push_enabled boolean default true,add column email_enabled boolean default true,add column updated_by_id text,add column updated_by_name text,add column updated_by_role text;alter table enl_hq_users add column email text,add column push_enabled boolean default true,add column email_enabled boolean default true");
  await db.exec(read('supabase/migrations/20261104094909_hub_notification_settings.sql'));}
  await db.exec(`create trigger trg_enl_incident_optimistic_sync_guard before insert or update on enl_incident_shared for each row execute function enl_incident_optimistic_sync_guard();create trigger trg_enl_incident_push after insert or update on enl_incident_shared for each row execute function enl_incident_push_trigger();create trigger trg_enl_push_email_bridge after insert on enl_push_events for each row execute function enl_email_from_push_trigger();`);
+ await db.exec('alter table enl_hq_users add column if not exists email text; alter table enl_site_personnel add column if not exists email text;');
+ await db.exec(read('supabase/migrations/20261217070324_enl_passkeys.sql'));
  let handler,tx=null;
  // Match postgres.js lazy tagged templates, including nested parameterized fragments.
  const sql=(parts,...args)=>{
@@ -46,7 +48,7 @@ async function fixture({hubNotices=false,fetchMock}={}){
   }};
  };
  sql.json=JSON.stringify;sql.end=async()=>{};sql.begin=async f=>db.transaction(async t=>{tx=t;try{return await f(sql)}finally{tx=null}});
- const ctx={Deno:{env:{get:()=> 'isolated'},serve:h=>handler=h},postgres:()=>sql,Request,Response,URL,TextEncoder,crypto,structuredClone,console,atob,fetch:fetchMock};vm.createContext(ctx);
+ const ctx={isAllowedOrigin:origin=>!origin||['https://enlsafety.github.io','https://safety.enlife.co.kr'].includes(origin),Deno:{env:{get:()=> 'isolated'},serve:h=>handler=h},postgres:()=>sql,Request,Response,URL,TextEncoder,crypto,structuredClone,console,atob,fetch:fetchMock};vm.createContext(ctx);
  vm.runInContext(read('edge-functions/enl-incident-sync-v411/site-contract-v451.js'),ctx);
  vm.runInContext(read('executive-approval-v482.js'),ctx);
  vm.runInContext(read('safety-card-model.js'),ctx);
@@ -107,7 +109,23 @@ async function run(){const f=await fixture();await f.db.exec(read("supabase/migr
  r=await push('safety',x=>{x.corrective.status='rejected';x.corrective.reviewNote='사진 보완'});check(r.status===200,'action supplement request');
  r=await push('field',x=>{x.corrective.status='submitted';x.corrective.afterPhotos.push({name:'QA사진.png',mime:'image/png',path:'action/site-qa-site/QA.png'})});check(r.status===200,'action resubmission');
  r=await push('safety',x=>{x.corrective.status='approved';x.status='closed'});assert.equal(r.status,200,JSON.stringify(r));check(i.status==='approved'&&i.corrective.reviewedBy==='QA 안전','safety submits for executive approval');
- r=await f.call('executive',{action:'executive_decide',incidentId:i.id,decision:'approve',expectedVersion:i._syncVersion});assert.equal(r.status,200,JSON.stringify(r));i=(await f.call('safety',{action:'pull'})).body.incidents[0];check(i.status==='closed','executive closes');
+ const decision={action:'executive_decide',incidentId:i.id,decision:'approve',expectedVersion:i._syncVersion};
+ if(process.env.TEST_PASSKEY_APPROVAL==='1'){
+  const token='test-exec-session',digest=require('node:crypto').createHash('sha256').update(token).digest('hex');
+  await f.db.exec(`create table private.enl_device_sessions(token_hash text, account_key text,expires_at timestamptz);
+   insert into private.enl_passkeys(id,account_key,handle,pub,counter) values ('test-id','hq:qa-executive','test','test',0)`);
+  await f.db.query("insert into private.enl_device_sessions values($1,'hq:qa-executive',now()+interval '1 hour')",[digest]);
+  decision.deviceSession=token;
+  check((await f.call('executive',decision)).status===403,'registered executive must authenticate');
+  await f.db.query(`insert into private.enl_pk_receipts(id,account_key,cred,session_hash,binding,evidence)
+    select 'verified','hq:qa-executive','test-id',$1,jsonb_build_object('type','executive','id',incident_id,'round',$2::int,
+    'version',$3::int,'decision','approve','note','','digest',encode(sha256(convert_to(payload::jsonb::text,'UTF8')),'hex')),'{}'
+    from public.enl_incident_active where incident_id=$4`,[digest,i.executiveApproval.round,i._syncVersion,i.id]);
+  decision.passkeyTicket='verified';
+  check((await f.call('executive',{...decision,decision:'reject',note:'test'})).status===403,'receipt must match decision');
+  check((await f.call('executive',{...decision,deviceSession:'different'})).status===403,'receipt must match session');
+ }
+ r=await f.call('executive',decision);assert.equal(r.status,200,JSON.stringify(r));i=(await f.call('safety',{action:'pull'})).body.incidents[0];check(i.status==='closed','executive closes');
  const closed=structuredClone(i);
  check(await count("select count(*)::int n from enl_push_events where kind in ('action_approved','incident_closed') and user_id in ('qa-manager','qa-executive','qa-safety')")===1,'staff receives closure push');
  check(await count("select count(*)::int n from enl_email_events where kind in ('action_approved','incident_closed') and user_id in ('qa-manager','qa-executive','qa-safety')")===1,'staff receives closure email');

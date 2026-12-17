@@ -70,7 +70,7 @@
       .pm434{display:grid;gap:12px}.pm434-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}.pm434-head h2{margin:2px 0 5px;color:#173b66}.pm434-head p{margin:0;color:#6d8192}.pm434-back{min-height:42px;border:1px solid #bfd0dc;border-radius:9px;background:#fff;color:#315873;padding:0 12px;font-weight:900}
       .pm434-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.pm434-counts>div{padding:11px;border:1px solid #d8e4ec;border-radius:11px;background:#fff}.pm434-counts span{display:block;font-size:10px;color:#74889a}.pm434-counts b{display:block;margin-top:4px;color:#214a69;font-size:20px}
       .pm434-form{display:grid;gap:9px;padding:13px;border:1px solid #d7e4ed;border-radius:12px;background:#f9fcfe}.pm434-form h3{margin:0;color:#174d78}.pm434-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pm434-form label{display:grid;gap:5px}.pm434-form label span{font-size:12px;font-weight:900;color:#48647b}.pm434-form input,.pm434-form select{width:100%;min-height:44px;border:1.4px solid #c4d4df;border-radius:9px;padding:0 10px;background:#fff;font:inherit}.pm434-actions{display:flex;gap:7px;flex-wrap:wrap}.pm434-actions button{min-height:42px;border:1px solid #bdcbd7;border-radius:9px;background:#fff;padding:0 13px;font-weight:900}.pm434-actions .primary{background:#173b66;color:#fff;border-color:#173b66}.pm434-actions .danger,.pm434-delete{background:#fff0f0!important;color:#9b3636!important;border-color:#dfb6b6!important}.pm434-note{font-size:11px;line-height:1.5;color:#6f8394}
-      .pm434-list{display:grid;grid-template-columns:minmax(0,1fr);gap:7px}.pm434-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 184px;gap:8px;align-items:center;padding:10px;border:1px solid #dce6ed;border-radius:10px;background:#fff}.pm434-row b{color:#254761}.pm434-row small{display:block;margin-top:3px;color:#75899a}.pm434-row .role{font-size:12px;font-weight:900;color:#275a7f}.pm434-row .phone{font-size:12px;color:#566f84}.pm434-row button,.pm434-delete{min-height:36px;border:1px solid #bdcbd7;border-radius:8px;background:#fff;padding:0 10px;font-weight:850}.pm434-readonly{font-size:11px;color:#8393a0;font-weight:800}.sa415-person .pm434-delete{margin-left:5px}
+      .pm434-list{display:grid;grid-template-columns:minmax(0,1fr);gap:7px}.pm434-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 264px;gap:8px;align-items:center;padding:10px;border:1px solid #dce6ed;border-radius:10px;background:#fff}.pm434-row b{color:#254761}.pm434-row small{display:block;margin-top:3px;color:#75899a}.pm434-row .role{font-size:12px;font-weight:900;color:#275a7f}.pm434-row .phone{font-size:12px;color:#566f84}.pm434-row button,.pm434-delete{min-height:36px;border:1px solid #bdcbd7;border-radius:8px;background:#fff;padding:0 10px;font-weight:850}.pm434-readonly{font-size:11px;color:#8393a0;font-weight:800}.sa415-person .pm434-delete{margin-left:5px}
       #pm434Body{display:grid;gap:12px;min-width:0}
       .pm434-title,.pm434-filter{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
       .pm434-title{justify-content:space-between;margin-bottom:12px}
@@ -88,16 +88,17 @@
       .pm434-row .role small:first-of-type{color:#496781}
       .pm434-row [data-retire]{border-color:#edbfc4;background:#fff6f6}
       .pm434-row>*{min-width:0}
-      .pm434-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:8px;min-height:40px}
+      .pm434-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;gap:8px;min-height:40px}
+      .pm434-controls [data-pk-issue]{grid-column:3;color:#165aa1;background:#edf6ff;white-space:normal;line-height:1.25}
       .pm434-controls span{grid-column:1/-1;text-align:center;color:#526d83;font-size:14px}
       .pm434-controls button{width:100%;min-width:0;min-height:40px;font-size:14px;padding-inline:4px}
-      .pm434-controls [data-retire]{grid-column:2}
-      .pm434-controls [data-pm434-edit]{color:#154b78;background:#eff7ff;border-color:#a3c2dd}
+      .pm434-controls [data-retire]{grid-column:2;grid-row:1}
+      .pm434-controls [data-pm434-edit]{grid-column:1;grid-row:1;color:#154b78;background:#eff7ff;border-color:#a3c2dd}
       .pm434-row button:hover{filter:brightness(.96)}
       [data-roster] [data-note]:not(:empty){padding:10px 0;font-size:14px;color:#305375}
       [data-roster][hidden]{display:none}
       #sa415BatchEmployment{min-height:42px;border-radius:8px;border:1px solid #b6cddd;padding:8px;margin:0 10px;width:auto}
-      @media(max-width:820px){.pm434-row{grid-template-columns:repeat(2,minmax(0,1fr))}.pm434-row .pm434-controls{grid-column:1/-1;width:min(100%,184px)}.pm434-row .phone{grid-column:1/-1}}
+      @media(max-width:820px){.pm434-row{grid-template-columns:repeat(2,minmax(0,1fr))}.pm434-row .pm434-controls{grid-column:1/-1;width:min(100%,264px)}.pm434-row .phone{grid-column:1/-1}}
       @media(max-width:680px){.pm434-grid{grid-template-columns:1fr}}
       @media(max-width:430px){.pm434-counts>div{padding:9px 6px}.pm434-counts b{font-size:17px}}
     `;document.head.appendChild(s);
@@ -204,6 +205,12 @@
           const button=document.createElement('button');button.type='button';button.textContent='정보 수정';
           button.dataset.pm434Edit=p.personnel_id;
           button.onclick=()=>{if(valid()&&!saving){if(p.pending)assignShared(p,u,siteId,valid,reload);else edit(p)}};controls.append(button);
+          if(!manager&&!inactive&&!p.pending&&window.enlPasskeys){
+            const issue=document.createElement('button');issue.type='button';issue.dataset.pkIssue=p.personnel_id;
+            issue.textContent='등록 코드';issue.setAttribute('aria-label',p.name+' 간편 로그인 등록 코드 발급');
+            issue.onclick=()=>{if(valid()&&!saving)window.enlPasskeys.issue(u,p)};
+            controls.append(issue);
+          }
           if(!inactive&&!self&&!p.pending){
             const retire=document.createElement('button');retire.type='button';retire.textContent='퇴사 처리';
             retire.dataset.retire=p.personnel_id;
