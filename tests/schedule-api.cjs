@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs'),{fixture}=require('./final-lifecycle.cjs');
 (async()=>{const f=await fixture({hubNotices:true});try{
-for(const name of ['20261104234953_integrated_home_content.sql','20261109035645_board_publication_settings.sql','20261202150000_schedule_details.sql'])await f.db.exec(fs.readFileSync('supabase/migrations/'+name,'utf8'));
+for(const name of ['20261104234953_integrated_home_content.sql','20261109035645_board_publication_settings.sql','20261202150000_schedule_details.sql','20261217002000_schedule_leave.sql'])await f.db.exec(fs.readFileSync('supabase/migrations/'+name,'utf8'));
 const call=(who,action,extra={})=>f.call(who,{action,...extra});
 const base={kind:'event',title:'가상 현장방문',body:'검수 메모',siteId:'qa-site',startsAt:'2026-12-03T01:00:00Z',endsAt:'2026-12-03T02:00:00Z',eventDetails:{site:'가상 사업장',manager:'검수 담당',managerPhone:'000-0000-0000'}};
 let a=(await call('safety','platform_hub_save',base)).body.item;assert.ok(a.id);assert.equal(a.event_details.manager,'검수 담당');
@@ -34,5 +34,35 @@ assert.equal((await edit(revision,{completed:true})).body.item.event_details.com
 assert.equal((await edit(revision,{completed:false})).status,409);
 assert.equal((await edit(revision+1,{})).body.item.event_details.completed,true);
 assert.equal((await edit(revision+2,{completed:false})).body.item.event_details.completed,false);
+const leave={kind:'event',title:'부재',body:'',siteId:'',label:'info',startsAt:'2026-12-20T15:00:00Z',endsAt:'2026-12-21T14:59:00Z',leaveType:'오전 반차'};
+const saved=await call('safety','platform_hub_save',leave);
+assert.equal(saved.status,200,JSON.stringify(saved.body));
+const absence=saved.body.item;
+assert.equal(absence.event_details.trip,'absence');
+assert.equal((await call('safety','platform_hub_save',leave)).status,409);
+const own=(await call('safety','platform_schedule_list',range)).body.items.find(x=>x.id===absence.id);
+assert.equal(own.own_leave,leave.leaveType);
+for(const role of ['field','other','executive','manager']){
+ const list=await call(role,'platform_schedule_list',range);
+ const row=list.body.items.find(x=>x.id===absence.id);assert.equal(row.title,'부재');assert.ok(!('own_leave' in row));
+ const hub=await call(role,'platform_hub',{date:'2026-12-21'});
+ assert.ok(hub.body.events.some(x=>x.id===absence.id));assert.doesNotMatch(JSON.stringify([hub.body,list.body]),/연차|반차/);
+ assert.equal((await call(role,'platform_hub_save',leave)).status,403);
+}
+await f.db.exec("insert into public.enl_hq_users(user_id,name,role,position,department,active,password_hash) values('qa-other-safety','가상','safety','안전관리자','QA',true,'qa-proof')");
+f.actors.second={id:'qa-other-safety',role:'safety'};
+const otherView=await call('second','platform_schedule_list',range);
+assert.equal(otherView.status,200);assert.doesNotMatch(JSON.stringify(otherView.body),/연차|반차|own_leave/);
+assert.equal((await call('second','platform_hub_archive',{id:absence.id,revision:absence.revision})).status,403);
+const change={...leave,id:absence.id,revision:absence.revision,leaveType:'연차'};
+assert.equal((await call('safety','platform_hub_save',{...change,leaveType:undefined})).status,403);
+assert.equal((await call('safety','platform_hub_save',{...change,startsAt:'2026-12-21T03:00:00Z'})).status,400);
+assert.equal((await call('safety','platform_schedule_move',{changes:[{id:absence.id,revision:absence.revision,startsAt:base.startsAt}]})).status,409);
+assert.equal((await call('safety','platform_hub_save',change)).status,200);
+const updated=(await call('safety','platform_hub',{date:'2026-12-21'})).body.events.find(x=>x.id===absence.id);
+assert.equal(updated.own_leave,'연차');
+assert.equal((await call('safety','platform_hub_archive',{id:absence.id,revision:updated.revision})).status,200);
+assert.doesNotMatch(JSON.stringify((await f.db.query('select * from private.enl_hub_content_audit')).rows),/반차|연차/);
+console.log('PASS absence: private classification, public full-day mask, home, audit, duplicate and ownership checks');
 console.log('PASS schedule: roles, site scope, Seoul dates, details, atomic swap, duration, conflicts, undo, today, legacy compatibility and archive audit');
 }finally{await f.db.close();}})().catch(e=>{console.error(e);process.exit(1)});

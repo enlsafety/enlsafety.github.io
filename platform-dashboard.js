@@ -900,13 +900,15 @@
       heading.innerHTML=label+' <small>'+monthDay(from)+' ~ '+monthDay(to)+'</small>';
       for(const item of entries){
         const first=day(new Date(item.starts_at)),last=day(new Date(item.ends_at||item.starts_at));
-        const stamp=first===last?monthDay(first)+' '+time(item.starts_at):monthDay(first)+' ~ '+monthDay(last);
-        const row=rowButton(list,item.title,stamp,()=>readContent(item),'calendar');
-        row.classList.add('hub-event-row');row.title=item.title;
+        const leave=window.ENLSchedule?.leaveOf?.(item);
+        const stamp=leave?monthDay(first):first===last?monthDay(first)+' '+time(item.starts_at):monthDay(first)+' ~ '+monthDay(last);
+        const row=rowButton(list,leave||item.title,stamp,()=>readContent(item),'calendar');
+        row.classList.add('hub-event-row');row.title=leave||item.title;
         const status=document.createElement('span'),done=item.event_details?.completed===true;
         status.className='hub-event-status'+(done?' is-complete':'');
-        status.textContent=done?'✓ 완료':'미완료';
-        row.querySelector('svg').replaceWith(status);
+        status.textContent=leave?'':done?'✓ 완료':'미완료';
+        if(leave)row.querySelector('svg').remove();
+        else row.querySelector('svg').replaceWith(status);
       }
       if(!entries.length)list.innerHTML='<p>등록된 일정이 없습니다.</p>';
       group.append(heading,list);sections.push(group);

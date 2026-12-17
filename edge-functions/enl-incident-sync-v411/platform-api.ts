@@ -138,6 +138,17 @@ function scheduleDetails(input:any){
  }
  return result;
 }
+// Only the verified creator receives the type. The hub, history and other readers see "부재".
+const isAbsence=(item:any)=>item?.kind==='event'&&item.event_details?.trip==='absence';
+async function withOwnLeave(sql:any,actor:any,items:any[]){
+ if(actor.role!=='safety')return items;
+ const ids=items.filter(x=>isAbsence(x)&&x.created_by===actor.id).map(x=>x.id);
+ if(!ids.length)return items;
+ const own=await sql`select content_id,leave_type from private.enl_schedule_leave where owner_id=${actor.id}
+    and content_id::text in (select jsonb_array_elements_text(${sql.json(ids)}::jsonb))`;
+ const types=new Map(own.map((x:any)=>[x.content_id,x.leave_type]));
+ return items.map(x=>types.has(x.id)?{...x,own_leave:types.get(x.id)}:x);
+}
 async function scheduleRequest(sql:any,actor:any,body:any,reply:any){
  const validDate=(v:any)=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
  if(body.action==='platform_schedule_list'){
@@ -148,7 +159,7 @@ async function scheduleRequest(sql:any,actor:any,body:any,reply:any){
     and c.starts_at<((${body.to}::date+1)::timestamp at time zone 'Asia/Seoul') and c.ends_at>=(${body.from}::date::timestamp at time zone 'Asia/Seoul')
     order by c.starts_at,c.id limit 2001`;
   if(items.length>2000)return reply({ok:false,message:'schedule_range_too_large'},400);
-  return reply({ok:true,items});
+  return reply({ok:true,items:await withOwnLeave(sql,actor,items)});
  }
  if(actor.role!=='safety')return reply({ok:false,message:'forbidden'},403);
  if(body.action!=='platform_schedule_move')return reply({ok:false,message:'unknown_action'},400);
@@ -158,6 +169,7 @@ async function scheduleRequest(sql:any,actor:any,body:any,reply:any){
   // Lock in stable order. Validate every revision before updating either row.
   const rows=await tx`select * from private.enl_hub_content where id::text in(select jsonb_array_elements_text(${tx.json(changes.map((c:any)=>c.id))}::jsonb)) and kind='event' and archived_at is null order by id for update`;
   if(rows.length!==changes.length||rows.some((r:any)=>r.revision!==changes.find((c:any)=>c.id===r.id)?.revision))return reply({ok:false,message:'content_changed'},409);
+  if(rows.some(isAbsence))return reply({ok:false,message:'edit_absence_separately'},409);
   const items=[];
   for(const before of rows){
    const change=changes.find((c:any)=>c.id===before.id);
@@ -252,7 +264,7 @@ export async function platformRequest(sql:any,actor:any,body:any,reply:any){
       const [pref]=await sql`select favorites from private.enl_hub_preferences where actor_key=${actorKey}`;
       const publicationSites=admin&&body.includePublicationSites===true
         ?await sql`select site_id,site_name from public.enl_site_master where active order by site_name,site_id`:undefined;
-      return reply({ok:true,notices,events,favorites:pref?.favorites||[],publicationSites});
+      return reply({ok:true,notices,events:await withOwnLeave(sql,actor,events),favorites:pref?.favorites||[],publicationSites});
     }
     const requestWriter=actor.role==='field'&&!!actor.siteId&&['현장소장','파트장','서무'].includes(actor.position);
     if(!admin&&!requestWriter)return reply({ok:false,message:'forbidden'},403);
@@ -265,6 +277,7 @@ export async function platformRequest(sql:any,actor:any,body:any,reply:any){
         const [before]=await tx`select * from private.enl_hub_content where id=${id}::uuid and archived_at is null for update`;
         if(!admin&&(!before||before.kind!=='request'||before.created_by!==actor.id||before.site_id!==actor.siteId))return reply({ok:false,message:'forbidden'},403);
         if(!before||before.revision!==body.revision)return reply({ok:false,message:'content_changed'},409);
+        if(isAbsence(before)&&before.created_by!==actor.id)return reply({ok:false,message:'forbidden'},403);
         if(action==='platform_board_delete'){
           if(!boardKinds.includes(before.kind))return reply({ok:false,message:'invalid_board'},400);
           await tx`delete from private.enl_board_assets where content_id=${id}::uuid`;
@@ -308,6 +321,16 @@ export async function platformRequest(sql:any,actor:any,body:any,reply:any){
     }catch{return reply({ok:false,message:'invalid_board_document'},400);}
     let eventDetails:any;
     if(body.eventDetails!==undefined){try{if(kind!=='event')throw Error();eventDetails=scheduleDetails(body.eventDetails);}catch{return reply({ok:false,message:'invalid_event_details'},400);}}
+    const leave=body.leaveType;
+    if(leave!==undefined){
+      if(!admin||kind!=='event'||!['연차','오전 반차','오후 반차'].includes(leave)||title!=='부재'||site||text||label!=='info'||
+        typeof start!=='string'||typeof end!=='string'||!Number.isFinite(Date.parse(start))||!Number.isFinite(Date.parse(end)))
+        return reply({ok:false,message:'invalid_leave'},400);
+      const kst=new Date(Date.parse(start)+9*3600000);
+      if(!kst.toISOString().endsWith('T00:00:00.000Z')||[0,6].includes(kst.getUTCDay())||Date.parse(end)-Date.parse(start)!==86340000)
+        return reply({ok:false,message:'invalid_leave_date'},400);
+      eventDetails={trip:'absence'};
+    }else if(eventDetails?.trip==='absence')return reply({ok:false,message:'invalid_leave'},400);
     const file=body.file;
     if(file!=null&&(kind!=='resource'||typeof file.name!=='string'||file.name.length>180||!boardFileName.test(file.name)||
       typeof file.base64!=='string'||!Number.isInteger(file.size)||file.size<1||file.size>5242880||
@@ -317,14 +340,23 @@ export async function platformRequest(sql:any,actor:any,body:any,reply:any){
     if(site){const [exists]=await sql`select site_id from public.enl_site_master where site_id=${site} and active`;if(!exists)return reply({ok:false,message:'invalid_site'},400);}
     return await sql.begin(async(tx:any)=>{
       let before=null,after;
+      if(leave!==undefined){
+        await tx`select pg_advisory_xact_lock(hashtext('enl_schedule_leave'),hashtext(${actor.id}))`;
+        const [duplicate]=await tx`select id from private.enl_hub_content where kind='event' and archived_at is null
+          and created_by=${actor.id} and event_details->>'trip'='absence' and starts_at=${start}::timestamptz and id::text<>${id} limit 1`;
+        if(duplicate)return reply({ok:false,message:'duplicate_leave'},409);
+      }
       if(id){[before]=await tx`select * from private.enl_hub_content where id=${id}::uuid and archived_at is null for update`;
         if(!admin&&(!before||before.kind!=='request'||before.created_by!==actor.id||before.site_id!==actor.siteId))return reply({ok:false,message:'forbidden'},403);
         if(!before||before.revision!==body.revision||before.kind!==kind)return reply({ok:false,message:'content_changed'},409);
+        if(isAbsence(before)!==(leave!==undefined)||isAbsence(before)&&before.created_by!==actor.id)return reply({ok:false,message:'forbidden'},403);
         if(publication===undefined&&before.shared_sites!=null&&site!==(before.site_id||''))return reply({ok:false,message:'update_required'},409);
         if(before.document&&document===undefined)return reply({ok:false,message:'rich_document_required'},400);
         for(const f of assets){const [old]=await tx`select name,mime,replace(encode(bytes,'base64'),E'\\n','') as base64 from private.enl_board_assets where content_id=${id}::uuid and id=${f.id}::uuid`;if(old&&(old.name!==f.name||old.mime!==f.mime||old.base64!==f.base64))return reply({ok:false,message:'immutable_asset'},400);}
         [after]=await tx`update private.enl_hub_content set title=${title},body=${text},label=${label},site_id=${site||null},starts_at=${kind==='event'?start:null}::timestamptz,ends_at=${kind==='event'?end:null}::timestamptz,revision=revision+1,updated_at=now(),updated_by=${actor.id} where id=${id}::uuid returning *`;
       }else [after]=await tx`insert into private.enl_hub_content(kind,title,body,label,site_id,starts_at,ends_at,created_by,updated_by) values(${kind},${title},${text},${label},${site||null},${kind==='event'?start:null}::timestamptz,${kind==='event'?end:null}::timestamptz,${actor.id},${actor.id}) returning *`;
+      if(leave!==undefined)await tx`insert into private.enl_schedule_leave(content_id,owner_id,leave_type)
+        values(${after.id}::uuid,${actor.id},${leave}) on conflict(content_id) do update set leave_type=excluded.leave_type`;
       if(eventDetails!==undefined){[after]=await tx`update private.enl_hub_content set event_details=event_details || ${tx.json(eventDetails)}::jsonb where id=${after.id} returning *`;}
       if(publication!==undefined){
         [after]=await tx`update private.enl_hub_content set pinned=${publication.pinned},expires_at=${publication.expiresAt}::timestamptz,shared_sites=${tx.json(publication.sites)}::jsonb where id=${after.id} returning *`;

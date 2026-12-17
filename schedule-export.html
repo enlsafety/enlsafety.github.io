@@ -194,12 +194,15 @@ body.dragging-calendar{cursor:grabbing;user-select:none;-webkit-user-select:none
  #calendar .week{break-inside:avoid;page-break-inside:avoid}
 }
 
-.grid{grid-template-columns:repeat(7,minmax(0,1fr))}
-.day[data-weekday="0"]{border-color:#ebc8ce}.day[data-weekday="0"] .datebar{background:#fcecef;border-color:#efd4da}.day[data-weekday="0"] .datebar :is(strong,span){color:#ad3444}
-.day[data-weekday="6"]{border-color:#bcd4ef}.day[data-weekday="6"] .datebar{background:#e4efff;border-color:#c7daf2}.day[data-weekday="6"] .datebar :is(strong,span){color:#195ba1}
-@media screen{#calendar{max-width:100%;overflow-x:auto}.week{min-width:980px}}
+.day.holiday{border-color:#e8bfc6;background:#fffbfb}
+.day.holiday .datebar{background:#fcecef}
+.day.holiday .datebar strong,.holiday-name{color:#a72d41}
+.holiday-name{padding:4px 6px 0;font-weight:800;line-height:1.4;font-size:var(--calendar-font)}
+#calendar .absence{cursor:default;font-size:var(--calendar-font);background:#edfaf5;color:#14644d;border-left-color:#208469;font-weight:800}
+
+@media screen{#calendar{max-width:100%;overflow-x:auto}.week{min-width:790px}}
 @media screen and (max-width:700px){.wrap{padding:10px}.header-row{flex-wrap:wrap}.edit-grid{grid-template-columns:1fr}}
-@media print{.grid{grid-template-columns:repeat(7,minmax(0,1fr))}}
+@media print{#calendar .week{break-inside:avoid}}
 </style></head>
 <body><main class="wrap">
 <header class="header"><div class="header-row"><div><h1>사업장 안전지원 현장점검 일정표</h1><p></p></div><div class="header-mark">이앤엘</div></div></header>
@@ -273,19 +276,22 @@ document.getElementById('fontPlus').onclick=()=>updateFont(data.settings.fontPt+
 document.getElementById('fontReset').onclick=()=>updateFont(9);
 
 let WEEKS=[];
+const isWeekday=d=>[1,2,3,4,5].includes(new Date(d+'T12:00Z').getUTCDay());
 function weeks(){
- const dates=data.events.map(e=>e.date).filter(Boolean).sort();
- const period=data.settings.range||[];
- const now=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+ const dates=data.events.flatMap(e=>[e.date,e.lastDate]).filter(Boolean).sort();
+ const period=data.settings.range||[],now=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
  const first=[period[0],dates[0]].filter(Boolean).sort()[0]||now;
  const last=[period[1],dates.at(-1)].filter(Boolean).sort().at(-1)||now;
- const d=new Date(first+'T12:00Z');d.setUTCDate(d.getUTCDate()-d.getUTCDay());WEEKS=[];
+ const d=new Date(first+'T12:00Z');d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);WEEKS=[];
  while(d.toISOString().slice(0,10)<=last){
-  const w=[];for(let i=0;i<7;i++){w.push(d.toISOString().slice(0,10));d.setUTCDate(d.getUTCDate()+1);}WEEKS.push(w);
+  const w=[];for(let i=0;i<5;i++){w.push(d.toISOString().slice(0,10));d.setUTCDate(d.getUTCDate()+1);}
+  if(w[4]>=first||!dates.length&&!period.length)WEEKS.push(w);
+  d.setUTCDate(d.getUTCDate()+2);
  }
 }
 const WEEKDAYS=['일','월','화','수','목','금','토'];const alpSites={pending:{site:'알펜시아',address:'회원제: 강원특별자치도 평창군 대관령면 용산리 425 / 700: 강원특별자치도 평창군 대관령면 수하리 240-72'},member:{site:'알펜시아 회원제',address:'강원특별자치도 평창군 대관령면 용산리 425'},public:{site:'알펜시아700',address:'강원특별자치도 평창군 대관령면 수하리 240-72'}};
 function calItem(e){
+ if(e.absence)return '<article class="event absence">부재</article>';
  const warn=e.alpSelection==='pending'||e.site==='알펜시아';
  const note=e.note||'';const tag=warn?'':(note.includes('1박')?'숙박':(note.includes('동탄 복귀')?'동탄 복귀':''));
  const addr=warn?'평창군 대관령면 (회원제/700)<br>용산리425 / 수하리240-72':esc(e.address).replace(' / 700:','<br>700:');
@@ -293,7 +299,7 @@ function calItem(e){
 }
 function renderCalendar(){
  weeks();
- document.getElementById('calendar').innerHTML=WEEKS.map((week,wi)=>`<div class="week"><div class="week-top"><strong>${week[0].slice(5).replace('-','.')} ~ ${week[6].slice(5).replace('-','.')}</strong></div><div class="grid">${week.map((d,di)=>{ const ev=data.events.filter(e=>e.date===d).sort((a,b)=>a.time.localeCompare(b.time));return `<div data-weekday="${di}" class="day ${ev.length?'active':''}" data-date="${d}"><div class="datebar"><strong>${d.slice(5).replace('-','/')} (${WEEKDAYS[di]})</strong><span>${ev.length?ev.length+'건':''}</span></div><div class="events">${ev.map(calItem).join('')}</div></div>`}).join('')}</div></div>`).join('');
+ document.getElementById('calendar').innerHTML=WEEKS.map((week,wi)=>`<div class="week"><div class="week-top"><strong>${week[0].slice(5).replace('-','.')} ~ ${week[4].slice(5).replace('-','.')}</strong></div><div class="grid">${week.map((d,di)=>{ const holiday=data.settings.holidays?.[d];const ev=data.events.filter(e=>e.date<=d&&d<=(e.lastDate||e.date)).sort((a,b)=>a.time.localeCompare(b.time));return `<div data-weekday="${di+1}" class="day ${holiday?'holiday':''} ${ev.length?'active':''}" data-date="${d}"><div class="datebar"><strong>${d.slice(5).replace('-','/')} (${WEEKDAYS[di+1]})</strong><span>${ev.length?ev.length+'건':''}</span></div>${holiday?'<div class="holiday-name">'+esc(holiday)+'</div>':''}<div class="events">${ev.map(calItem).join('')}</div></div>`}).join('')}</div></div>`).join('');
   updateHeader();
   fitCalendarCells();
 }
@@ -302,14 +308,17 @@ function updateHeader(){
  const p=document.querySelector('.header p');
  const fmt=d=>d.replaceAll('-','. ')+'.';
  const summary=document.createElement('span');summary.className='header-summary';
- const sites=new Set(data.events.map(e=>e.site)).size;
- const nights=data.events.filter(e=>(e.note||'').includes('1박')).length;
- summary.textContent=`| ${sites}개 현장 / 출장 ${new Set(dates).size}일 / 숙박 ${nights}박`;
+ const visits=data.events.filter(e=>!e.absence&&e.isVisit!==false);
+ const sites=new Set(visits.map(e=>e.site)).size,leaves=data.events.filter(e=>e.absence).length;
+ const nights=new Map();
+ for(const v of visits)nights.set(v.date,Math.max(nights.get(v.date)||0,Number(v.note?.match(/(\d+)\s*박/)?.[1]||0)));
+ summary.textContent=`| ${sites}개 현장 / 출장 ${nights.size}일 / 숙박 ${[...nights.values()].reduce((a,b)=>a+b,0)}박`+(leaves?' / 부재 '+leaves+'건':'');
  p.replaceChildren(document.createTextNode(dates.length?`${fmt(dates[0])} ~ ${fmt(dates[dates.length-1]).slice(6)} `:'등록된 일정 없음 '),summary);
 }
 let editing=null;
 const FIELD=[['date','방문일','date'],['time','방문시간','time'],['site','사업장 이름','text'],['address','현장 주소','textarea'],['manager','소장 이름','text'],['managerPhone','소장 전화번호','tel'],['clerk','서무 이름','text'],['clerkPhone','서무 전화번호','tel'],['note','이동 및 숙박 메모','textarea']];
-function openEditor(id,date=new Date().toISOString().slice(0,10)){ editing=id;let v=id?data.events.find(x=>x.id===id):{id:'v'+Date.now(),date,time:'10:00',site:'신규 사업장',address:'',manager:'',managerPhone:'',clerk:'',clerkPhone:'',note:'',trip:'기타',alpSelection:''};if(!v)return;
+const defaultDate=()=>{const now=new Date(Date.now()+9*3600000).toISOString().slice(0,10);return WEEKS.flat().includes(now)?now:WEEKS.flat()[0]||now;};
+function openEditor(id,date=defaultDate()){ editing=id;let v=id?data.events.find(x=>x.id===id):{id:'v'+Date.now(),date,time:'10:00',site:'신규 사업장',address:'',manager:'',managerPhone:'',clerk:'',clerkPhone:'',note:'',trip:'기타',alpSelection:''};if(!v)return;if(v.absence)return;document.getElementById('deleteVisit').textContent='방문 삭제';
  document.getElementById('modalTitle').textContent=id?'방문 일정 수정':'새 방문 일정 추가';let fields=FIELD.map(([k,label,type])=>`<div class="field ${k==='address'||k==='note'?'full':''}"><label for="ed_${k}">${label}</label>${type==='textarea'?`<textarea id="ed_${k}">${esc(v[k]||'')}</textarea>`:`<input type="${type}" id="ed_${k}" value="${esc(v[k]||'')}">`}</div>`).join('');
  if(v.site.startsWith('알펜시아'))fields+=`<div class="field full"><label for="alpSelect">알펜시아 방문 현장 구분</label><select id="alpSelect"><option value="pending">미정 (회원제/700 확인 필요)</option><option value="member">알펜시아 회원제</option><option value="public">알펜시아700</option></select></div>`;
  document.getElementById('editFields').innerHTML=fields;const a=document.getElementById('alpSelect');if(a){a.value=v.alpSelection||'pending';a.onchange=()=>{let opt=alpSites[a.value];document.getElementById('ed_site').value=opt.site;document.getElementById('ed_address').value=opt.address;}}
@@ -322,16 +331,20 @@ const undoButton=document.getElementById('undoMove');
 let undoSnapshot=null,drag=null,suppressClickUntil=0,scrollFrame=0;
 function clearUndo(){undoSnapshot=null;undoButton.disabled=true;dragStatus.textContent=''}
 function showDate(d){return d.slice(5).replace('-','/')}
+function shiftItem(e,date){
+ const span=e.lastDate?Math.max(0,Date.parse(e.lastDate)-Date.parse(e.date)):0;
+ e.date=date;e.lastDate=new Date(Date.parse(date)+span).toISOString().slice(0,10);
+}
 function applyDrop(id,date,targetId){
  const source=data.events.find(e=>e.id===id);
  const target=targetId?data.events.find(e=>e.id===targetId):null;
- if(!source||!WEEKS.flat().includes(date)||target===source||(!target&&source.date===date))return false;
+ if(!source||source.absence||target?.absence||!WEEKS.flat().includes(date)||target===source||(!target&&source.date===date))return false;
  if(target&&(target.date!==date||(source.date===target.date&&source.time===target.time)))return false;
  undoSnapshot=data.events.map(e=>({...e}));undoButton.disabled=false;
  const oldDate=source.date,oldTime=source.time;
- if(target){source.date=target.date;source.time=target.time;target.date=oldDate;target.time=oldTime;
+ if(target){shiftItem(source,target.date);source.time=target.time;shiftItem(target,oldDate);target.time=oldTime;
    dragStatus.textContent=`${source.site} ↔ ${target.site} 일정 교환 완료`;
- }else{source.date=date;dragStatus.textContent=`${source.site}: ${showDate(oldDate)} → ${showDate(date)} 이동 완료`}
+ }else{shiftItem(source,date);dragStatus.textContent=`${source.site}: ${showDate(oldDate)} → ${showDate(date)} 이동 완료`}
  persist(KEY,data);renderCalendar();return true;
 }
 undoButton.onclick=()=>{if(!undoSnapshot)return;data.events=undoSnapshot;clearUndo();persist(KEY,data);renderCalendar();dragStatus.textContent='마지막 이동을 취소했어.'};
@@ -392,8 +405,10 @@ window.addEventListener('blur',()=>{if(drag)finishDrag({pointerId:drag.pointerId
 calendar.addEventListener('click',e=>{if(performance.now()<suppressClickUntil){e.preventDefault();return}const el=e.target.closest('[data-edit]');if(el&&!e.target.closest('.drag-handle'))openEditor(el.dataset.edit)});
 document.getElementById('calendar').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.closest('[data-edit]'))openEditor(e.target.closest('[data-edit]').dataset.edit)});
 
-document.getElementById('saveEdit').onclick=()=>{let vals={};for(const [k] of FIELD)vals[k]=document.getElementById('ed_'+k).value.trim();if(!/^\d{4}-\d{2}-\d{2}$/.test(vals.date)||!Number.isFinite(Date.parse(vals.date))||new Date(vals.date).toISOString().slice(0,10)!==vals.date||!vals.site){alert('방문일과 사업장명을 확인해 주세요.');return;}const idx=data.events.findIndex(x=>x.id===editing);let old=idx<0?{id:'v'+Date.now()}:data.events[idx];let target={...old,...vals};if(document.getElementById('alpSelect'))target.alpSelection=document.getElementById('alpSelect').value;if(idx<0)data.events.push(target);else data.events[idx]=target;clearUndo();persist(KEY,data);closeEditor();renderCalendar()};
-document.getElementById('deleteVisit').onclick=()=>{if(!confirm('이 방문 일정을 삭제할까?'))return;data.events=data.events.filter(x=>x.id!==editing);clearUndo();persist(KEY,data);closeEditor();renderCalendar()};
+document.getElementById('saveEdit').onclick=()=>{
+ if(!isWeekday(document.getElementById('ed_date').value))return alert('월요일부터 금요일 중에서 선택해 주세요.');
+ let vals={};for(const [k] of FIELD)vals[k]=document.getElementById('ed_'+k).value.trim();if(!/^\d{4}-\d{2}-\d{2}$/.test(vals.date)||!Number.isFinite(Date.parse(vals.date))||new Date(vals.date).toISOString().slice(0,10)!==vals.date||!vals.site){alert('방문일과 사업장명을 확인해 주세요.');return;}const idx=data.events.findIndex(x=>x.id===editing);let old=idx<0?{id:'v'+Date.now()}:data.events[idx];let target={...old,...vals};if(old.date){target.date=old.date;shiftItem(target,vals.date);}if(document.getElementById('alpSelect'))target.alpSelection=document.getElementById('alpSelect').value;if(idx<0)data.events.push(target);else data.events[idx]=target;clearUndo();persist(KEY,data);closeEditor();renderCalendar()};
+document.getElementById('deleteVisit').onclick=()=>{if(!confirm('선택한 일정을 삭제할까요?'))return;data.events=data.events.filter(x=>x.id!==editing);clearUndo();persist(KEY,data);closeEditor();renderCalendar()};
 document.getElementById('cancelEdit').onclick=closeEditor;
 document.getElementById('modalOverlay').addEventListener('click',e=>{if(e.target.id==='modalOverlay')closeEditor()});
 document.getElementById('addVisit').onclick=()=>openEditor(null);
