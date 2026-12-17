@@ -114,7 +114,7 @@
       const token=++sequence;
       view=window.enlDocumentWorkspace(panel,{title:'위험성평가',admin,onManage:manage,onFolder:choose,onDocument:chooseType,
         describe,state:site=>window.enlDocumentEvidence.aggregate(Object.values(site.documentStates||{})),
-        decorate:(b,s,item)=>b.dataset.riskKind=item.key,intro:'사업장을 선택하면 최초·정기 위험성평가 메뉴로 이동합니다.'});
+        decorate:(b,s,item,compact)=>{if(!compact)b.dataset.riskKind=item.key},intro:'사업장을 선택하면 최초·정기 위험성평가 메뉴로 이동합니다.'});
       ({rail,main,railBody}=view);
       try{
         const result=await readList();
