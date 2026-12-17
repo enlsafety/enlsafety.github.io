@@ -68,7 +68,8 @@
   if(c?.status!=='submitted'||m.at(-1).version!==i._syncVersion)return [];
   return m;
  }
- function nextLabel(i){return ['작성','확인','검토'][activeMarks(i).length]||'결재'}
+ function hasRequest(i){return i?.officialRecord?.signRequest?.version+activeMarks(i).length===i?._syncVersion}
+ function nextLabel(i){return hasRequest(i)?'동시 서명':'조치 승인'}
  function render(i,users=[],reads){
   const c=i.corrective||{},a=i.executiveApproval;
   // Existing approvals always use the immutable roster/signature snapshot.
@@ -90,9 +91,10 @@
   }else{
    const stage=['작성','확인','검토'],positions=['서무','현장소장','안전관리자'];
    first=stage.map((role,n)=>{
-    const m=signed[n];
+    const m=signed.some(x=>x.stage)?signed.find(x=>x.stage===['author','chief','safety'][n]):signed[n];
+    const req=i.officialRecord?.signRequest;
     if(m)return {id:m.id,role,name:m.name,state:(m.substitute?'소장 대행':positions[n])+' · 서명완료',at:m.at,done:true};
-    return {role,name:n===0?'서무 또는 소장':positions[n],state:i.status==='approved'&&c.status==='submitted'&&n===signed.length?'서명 대기':'예정'};
+    return {role,name:n===0?(hasRequest(i)?(req.author===req.chief?'소장 대행':'서무'):'서무 또는 소장'):positions[n],state:i.status==='approved'&&c.status==='submitted'?(hasRequest(i)?'서명 대기':'요청 전'):'예정'};
    });
   }
   const approver=u=>{const s=(a?.signatures||[]).find(x=>x.id===u.id&&x.decision==='approve'),r=a?.state==='rejected'&&a.rejection?.id===u.id?a.rejection:null;return {id:u.id,role:u.position||'경영진',name:u.name||'',state:s?'승인':r?'반려':a?.state==='pending'?'결재대기':'예정',at:s?.at||r?.at,done:!!s,rejected:!!r,note:s?.note||r?.note};};

@@ -117,7 +117,7 @@ async function binding(t:any,p:any,b:any){
  if(b.kind==='closing'){
   if(!['field','safety'].includes(p.role)||b.confirm!==true||typeof b.id!=='string'||typeof b.note!=='string'||b.note.length>2000)return;
   const [r]=await t`select site_id,private.enl_closing_step(payload::jsonb,${p.key}) route,
-    payload::jsonb->>'_syncVersion' as version,encode(sha256(convert_to(payload::jsonb::text,'UTF8')),'hex') digest
+    private.enl_talk_document(payload,${String(b.version)})->>'_syncVersion' as version,encode(sha256(convert_to(private.enl_talk_document(payload,${String(b.version)})::text,'UTF8')),'hex') digest
     from public.enl_incident_active where incident_id=${b.id}`;
   if(!r?.route?.canSign||b.version!==Number(r.version)||r.route.stage!==b.stage||p.role==='field'&&(p.site_id!==r.site_id||b.note))return;
   return {type:'closing',id:b.id,version:b.version,path:r.route,note:b.note.trim(),digest:r.digest};
@@ -132,10 +132,10 @@ async function binding(t:any,p:any,b:any){
   return {type:'worker',id:r.id,digest:r.digest,name:p.name};
  }
  if(p.role!=='executive'||!['approve','reject'].includes(b.decision)||typeof b.note!=='string'||b.note.length>2000)return;
- const [r]=await t`select payload,encode(sha256(convert_to(payload::jsonb::text,'UTF8')),'hex') as digest
+ const [r]=await t`select payload,encode(sha256(convert_to(private.enl_talk_document(payload,${String(b.version)})::text,'UTF8')),'hex') as digest
   from public.enl_incident_active where incident_id=${b.id}`;
  const doc=typeof r?.payload==='string'?JSON.parse(r.payload):r?.payload,a=doc?.executiveApproval;
- if(!doc||a?.state!=='pending'||a.round!==b.round||doc._syncVersion!==b.version||!a.roster?.some((v:any)=>v.id===p.id))return;
+ if(!doc||a?.state!=='pending'||a.round!==b.round||!r.digest||!Number.isSafeInteger(b.version)||!a.roster?.some((v:any)=>v.id===p.id))return;
  return {type:'executive',id:b.id,digest:r.digest,round:b.round,version:b.version,decision:b.decision,note:b.note.trim()};
 }
 async function run(t:any,b:any){
@@ -313,7 +313,7 @@ Deno.serve(async(req:Request)=>{
  const raw=await req.text();
  if(raw.length>64000)return fail('size',413);
  let b:any;try{b=JSON.parse(raw)}catch{return fail('json',400)}
- if(b?.action==='health')return reply({version:'passkeys-v4'});
+ if(b?.action==='health')return reply({version:'passkeys-v5'});
  if(!b||typeof b.action!=='string')return fail();
  const sql=postgres(Deno.env.get('SUPABASE_DB_URL')!,{prepare:false,max:1,connect_timeout:6});
  try{return await sql.begin((tx:any)=>run(tx,b))}

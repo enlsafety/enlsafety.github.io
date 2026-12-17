@@ -916,7 +916,7 @@
      }
      return pending.filter(i=>fieldSignatures.has(i.id));
     }
-    return all.filter(i=>u.role==='safety'?!!window.enlSafetyWork?.(i)?.report||i.corrective?.status==='submitted'&&window.ENLApprovalSheet?.activeMarks(i).length===2:u.role==='executive'?window.ENLExecutiveApproval?.canDecide(i.executiveApproval,u.id):false).sort((a,b)=>(Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0));
+    return all.filter(i=>u.role==='safety'?!!window.enlSafetyWork?.(i)?.report||i.corrective?.status==='submitted'&&!window.ENLApprovalSheet?.activeMarks(i).some(m=>m.stage==='safety'):u.role==='executive'?window.ENLExecutiveApproval?.canDecide(i.executiveApproval,u.id):false).sort((a,b)=>(Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0));
   }
   async function openIncident(id){if(!await allowed('incident'))return;const i=scopedIncidents().find(x=>x.id===id);if(!i){status.textContent='현재 조회할 수 없는 사고입니다.';return}host.querySelectorAll('dialog[open]').forEach(d=>d.close());if(window.enlOpenIncidentReview)window.enlOpenIncidentReview(id,u.role==='safety',u);else if(typeof openIncidentModal==='function')openIncidentModal(id,u.role==='safety',u);else go('incidents');}
   function rowButton(box,title,detail,callback,icon='file'){const b=document.createElement('button');b.type='button';b.className='hub-data-row';b.innerHTML=svg(icon)+'<strong>'+safe(title)+'</strong><time>'+safe(detail)+'</time>';b.onclick=callback;box.append(b);return b}
@@ -935,7 +935,7 @@
     const rows=document.createElement('div');box.append(rows);
     if(!['all','incident'].includes(selected)){rows.innerHTML='<p class="hub-empty">'+safe(approvalCategories[selected])+' 결재 기능은 준비 중입니다.</p>';return;}
     for(const i of (compact?pending.slice(0,homeFeedLimit):pending)){
-      const documentName=(siteById(i.siteId)?.name||'')+' '+(i.eventType||'사고')+' '+(i.corrective?.status==='submitted'?'조치결과 · '+window.ENLApprovalSheet.nextLabel(i)+' 서명':'사고보고서');
+      const documentName=(siteById(i.siteId)?.name||'')+' '+(i.eventType||'사고')+' '+(i.corrective?.status==='submitted'?'조치결과 · '+window.ENLApprovalSheet.nextLabel(i):'사고보고서');
       const row=rowButton(rows,documentName.trim(),relative(i.updatedAt),async()=>{
         if(i.corrective?.status!=='submitted'||!window.openUnifiedCorrectiveModal)return openIncident(i.id);
         if(!await allowed('incident')||!sameUser())return;

@@ -137,7 +137,7 @@
     if(historicalClosed(i))return '과거사고 이관종결';
     const c=i?.corrective||{},s=String(c.status||'');
     if(isFinalized(i)||s==='approved')return '재발방지조치 확인완료';
-    if(s==='submitted')return window.ENLApprovalSheet.nextLabel(i)+' 서명 대기';
+    if(s==='submitted')return window.ENLApprovalSheet.nextLabel(i)+' 대기';
     if(!hasPlan(c))return '재발방지계획 수립대기';
     if(s==='planned')return '현장 재발방지조치 대기';
     if(s==='in_progress')return '재발방지조치 작성중';
@@ -205,8 +205,8 @@
 
   function cardHtml(i,u){
     const c=i?.corrective||{},q=quick(i),rejected=String(c.status||'')==='rejected',plan=hasPlan(c),action=text(c.actionDetail),safety=isSafety(u),field=isField(u),reader=isReader(u);let button='상세 확인',disabled=false;
-    if(safety){if(isFinalized(i))button='종결 내용 확인';else if(c.status==='submitted')button=window.ENLApprovalSheet.nextLabel(i)+' 서명 · 조치결과 보기';else if(!plan)button='재발방지계획 등록';else if(c.status==='rejected')button='보완조치 대기';else button='재발방지계획 확인·수정'}
-    else if(field){if(!plan){button='안전관리자 계획 수립대기';disabled=true}else if(c.status==='submitted'){button=window.ENLApprovalSheet.nextLabel(i)+' 서명 · 조치결과 보기'}else if(c.status==='approved')button='확인완료 내용 보기';else if(c.status==='rejected')button='보완 후 다시 제출';else if(action)button='재발방지조치 수정·제출';else button='재발방지조치 등록'}else if(reader)button='재발방지조치 확인';
+    if(safety){if(isFinalized(i))button='종결 내용 확인';else if(c.status==='submitted')button=window.ENLApprovalSheet.nextLabel(i)+' · 조치결과 보기';else if(!plan)button='재발방지계획 등록';else if(c.status==='rejected')button='보완조치 대기';else button='재발방지계획 확인·수정'}
+    else if(field){if(!plan){button='안전관리자 계획 수립대기';disabled=true}else if(c.status==='submitted'){button=window.ENLApprovalSheet.nextLabel(i)+' · 조치결과 보기'}else if(c.status==='approved')button='확인완료 내용 보기';else if(c.status==='rejected')button='보완 후 다시 제출';else if(action)button='재발방지조치 수정·제출';else button='재발방지조치 등록'}else if(reader)button='재발방지조치 확인';
     const work=safety?window.enlSafetyWork?.(i):null,needed=work?.plan||work?.review;
     return `<article class="prev429-card ${needed?'task-required':''} ${rejected?'rejected':''}" data-prev-card="${ex(i.id)}"><div class="prev429-top"><div class="prev429-meta">${typeof categoryBadge==='function'?categoryBadge(i.category):''}${typeof statusBadge==='function'?statusBadge(i.status):''}${preventionBadge(i)}</div><span>${ex(q.when||'')}</span></div><h3>${ex(q.site||siteName(i.siteId))} · ${ex(q.headline||i.eventType||'사고')}</h3>${overview(i)}${flowHtml(i)}${rejected&&c.reviewNote?`<div class="prev429-reject"><b>안전관리자 보완요청</b><br>${ex(c.reviewNote)}</div>`:''}${!plan&&field?'<div class="prev429-wait">안전관리자가 사고 접수 후 재발방지계획을 수립하면 현장에서 조치내용을 등록할 수 있습니다.</div>':''}<div class="prev429-grid"><div><b>원인 분석</b><span>${ex(window.ENLIncidentCause.text(i))}</span></div><div><b>담당 / 완료목표</b><span>${ex(c.ownerName||'미지정')} · ${ex(c.dueDate||'미지정')}</span></div><div class="prev429-plan"><b>안전관리자 재발방지계획</b><span>${ex(c.planDetail||'미등록')}</span></div><div class="prev429-action"><b>현장 재발방지조치</b><span>${ex(c.actionDetail||'미등록')}</span></div></div><div class="prev429-actions">${needed?'<span class="task-chip">처리 필요</span>':''}<button type="button" class="primary" data-prev-open="${ex(i.id)}" ${disabled?'disabled':''}>${ex(button)}</button></div></article>`;
   }
@@ -296,9 +296,9 @@
       document.getElementById('prev429Reject').onclick=async()=>{
        const note=text(form.querySelector('#prev429Review').value);
        if(!note)return alert('보완요청 사유를 입력해 주세요.');
-       if(i.officialRecord?.siteSigns?.length&&!confirm('보완 후 작성부터 다시 서명해야 합니다. 보완을 요청할까요?'))return;
+       if(i.officialRecord?.siteSigns?.length&&!confirm('보완 후 세 항목 모두 다시 서명해야 합니다. 보완을 요청할까요?'))return;
        const next=structuredClone(i);Object.assign(next.corrective,{status:'rejected',reviewNote:note});next.updatedAt=now();
-       if(await commitForm(form,next,u))alert('보완을 요청했습니다. 재제출 후 작성부터 다시 서명합니다.');
+       if(await commitForm(form,next,u))alert('보완을 요청했습니다. 재제출 후 서명을 다시 요청하세요.');
       };return;
     }
     const draft=autoPreventionDraft(i),initial=k=>Object.prototype.hasOwnProperty.call(c,k)?c[k]:draft[k];
@@ -379,7 +379,7 @@
       if(status==='submitted'&&out.actionCompletedDate>new Date(Date.now()+9*3600000).toISOString().slice(0,10))return alert('조치를 완료한 후 제출하세요. 미래 날짜는 임시저장만 할 수 있습니다.');
       if(status==='submitted'&&out.actionCompletedDate<out.actionDate)return alert('완료일은 시행일보다 빠를 수 없습니다.');
       for(const k of ['medicalCost','repairCost']){const input=form.querySelector('#prev429Extra-'+k);if(input.disabled||!text(input.value))continue;const amount=Number(input.value.replace(/,/g,''));if(!Number.isSafeInteger(amount)||amount<0)return alert('비용은 0원 이상의 정수로 입력해 주세요.');next.reportDetails={...next.reportDetails,[k]:amount};}
-      next._formDraft=formDraft;next.corrective=out;next.updatedAt=now();if(await commitForm(form,next,u,()=>{draftStore?.clear();actionPhotos=[];}))alert(status==='submitted'?'조치결과를 제출했습니다. 다음은 서무의 작성 서명입니다. 서무가 없는 사업장은 현장소장이 대행합니다.':'재발방지조치를 임시저장했습니다.');
+      next._formDraft=formDraft;next.corrective=out;next.updatedAt=now();if(await commitForm(form,next,u,()=>{draftStore?.clear();actionPhotos=[];}))alert(status==='submitted'?'조치결과를 제출했습니다. 안전관리자가 승인하면 서명 알림톡이 발송됩니다.':'재발방지조치를 임시저장했습니다.');
     };
     form.onsubmit=e=>{e.preventDefault();save('submitted')};document.getElementById('prev429Draft').onclick=()=>save('in_progress');
   }

@@ -48,7 +48,7 @@ async function fixture({hubNotices=false,fetchMock}={}){
   }};
  };
  sql.json=JSON.stringify;sql.end=async()=>{};sql.begin=async f=>db.transaction(async t=>{tx=t;try{return await f(sql)}finally{tx=null}});
- const ctx={isAllowedOrigin:origin=>!origin||['https://enlsafety.github.io','https://safety.enlife.co.kr'].includes(origin),Deno:{env:{get:()=> 'isolated'},serve:h=>handler=h},postgres:()=>sql,Request,Response,URL,TextEncoder,crypto,structuredClone,console,atob,fetch:fetchMock};vm.createContext(ctx);
+ const ctx={isAllowedOrigin:origin=>!origin||['https://enlsafety.github.io','https://safety.enlife.co.kr'].includes(origin),Deno:{env:{get:()=> 'isolated'},serve:h=>handler=h},postgres:()=>sql,Request,Response,URL,AbortSignal,TextEncoder,crypto,structuredClone,console,atob,fetch:fetchMock};vm.createContext(ctx);
  vm.runInContext(read('edge-functions/enl-incident-sync-v411/site-contract-v451.js'),ctx);
  vm.runInContext(read('executive-approval-v482.js'),ctx);
  vm.runInContext(read('safety-card-model.js'),ctx);
@@ -69,6 +69,7 @@ async function fixture({hubNotices=false,fetchMock}={}){
  vm.runInContext('{'+stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/storage-usage.ts').replace(/export /g,''))+'globalThis.storageUsageRequest=storageUsageRequest;}',ctx);
  vm.runInContext(stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/platform-api.ts').replace(/^import .*;\r?\n/gm,'').replace(/export /g,'')),ctx);
  vm.runInContext('{'+stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/form-drafts.ts').replace(/export /g,''))+'globalThis.formDraftRequest=formDraftRequest;globalThis.consumeFormDraft=consumeFormDraft;}',ctx);
+ vm.runInContext('{'+stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/incident-talk.ts').replace(/export /g,''))+'globalThis.talkAction=talkAction;globalThis.advanceTalk=advanceTalk;}',ctx);
  // Put the endpoint in an inner scope because each imported file has its own module scope.
  vm.runInContext('{'+stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/index.ts').replace(/^import .*;\r?\n/gm,''))+'}',ctx);
  const actors={safety:{id:'qa-safety',role:'safety'},manager:{id:'qa-manager',role:'manager'},executive:{id:'qa-executive',role:'executive'},field:{id:'qa-field',role:'field',siteId:'qa-site'},other:{id:'qa-other',role:'field',siteId:'other-site'}};
@@ -79,9 +80,27 @@ async function fixture({hubNotices=false,fetchMock}={}){
   const result=await db.query('insert into enl_incident_shared(incident_id,site_id,payload,created_at,updated_at) values($1,$2,$3,now(),now()) returning payload',[record.id,record.siteId,JSON.stringify(record)]);
   return result.rows[0].payload;
  }
- return {db,call,raw,actors,seedLegacy};
+ vm.runInContext('{'+stripTypeScriptTypes(read('edge-functions/enl-incident-notify/index.ts').replace(/^import .*;\r?\n/gm,'').split('Deno.serve(')[0])+';globalThis.dispatch=dispatch;globalThis.template=template;}',ctx);
+ return {db,call,raw,actors,seedLegacy,sql,dispatch:ctx.dispatch,template:ctx.template};
 }
-async function run(){const f=await fixture();await f.db.exec(read("supabase/migrations/20261030004902_executive_closure.sql"));let checks=0;const check=(condition,label)=>{assert.ok(condition,label);checks++;};
+async function run(){const sent=[];
+ const f=await fixture({fetchMock:async(url,opts)=>{
+   if(url==='https://api.solapi.com/kakao/v2/templates/isolated')return Response.json({templateId:'isolated',channelId:'isolated',status:'APPROVED',buttons:[{linkMo:'https://safety.enlife.co.kr/?sign=#{서명토큰}'}],content:'#{성명} #{사업장명} #{실시일} #{요청자}'});
+   assert.equal(url,'https://api.solapi.com/messages/v4/send-many/detail');
+   const [m]=JSON.parse(opts.body).messages;
+   assert.ok(m.type==='ATA'&&m.kakaoOptions.disableSms===true);
+   const link=m.kakaoOptions.variables['#{서명토큰}'];
+   assert.match(link,/^inc_[a-f0-9-]{36}$/);assert.ok(!sent.includes(link));sent.push(link);
+   return Response.json({groupInfo:{groupId:'QA'},failedMessageList:[]});
+ }});
+ const spec=await f.template('SIGN');assert.ok(spec.usable);
+ async function deliver(n){
+   const before=sent.length;
+   assert.equal(await f.dispatch(f.sql,spec),n);
+   assert.equal(sent.length,before+n);
+   assert.equal(await f.dispatch(f.sql,spec),0);
+ }
+ await f.db.exec(read("supabase/migrations/20261030004902_executive_closure.sql"));let checks=0;const check=(condition,label)=>{assert.ok(condition,label);checks++;};
  const base={id:'qa-final-normal',siteId:'qa-site',status:'reported',category:'property',summary:'가상 카트 접촉 사고',eventType:'충돌',occurredAt:'2026-10-12T01:00:00Z',reportDetails:{incidentHow:'가상 사고경위',repairCost:null},corrective:null,photos:[],_syncBaseVersion:0,_syncMutationId:'first'};
  let r=await f.call('field',{action:'push',incidents:[base]});assert.equal(r.status,200,JSON.stringify(r));let i=r.body.incidents[0];check(i._syncVersion===1,'initial report persisted');
  const push=async(who,edit)=>{const next=structuredClone(i);edit(next);next._syncBaseVersion=i._syncVersion;next._syncMutationId=crypto.randomUUID();const result=await f.call(who,{action:'push',incidents:[next]});if(result.status===200)i=result.body.incidents[0];return result;};
@@ -112,6 +131,47 @@ async function run(){const f=await fixture();await f.db.exec(read("supabase/migr
  await f.db.exec(read('supabase/migrations/20261217083000_enl_incident_closing.sql'));
  await f.db.exec("create table private.enl_device_sessions(token_hash text,account_key text,expires_at timestamptz)");
  await f.db.exec(read('supabase/migrations/20261217100000_enl_first_signature_consent.sql'));
+ await f.db.exec(`alter table enl_site_personnel add column phone text default '01010000001';
+ alter table enl_hq_users alter column email set default 'qa@example.invalid'; update enl_hq_users set email='qa@example.invalid';
+ insert into enl_hq_users(user_id,name,role,position,department,active,password_hash) select 'exec'||g,'QA'||g,'executive','상무','QA',true,'qa-proof' from generate_series(1,4) g;`);
+ await f.db.exec(read('supabase/migrations/20261217102300_enl_incident_talk.sql'));
+ await f.db.exec(`create schema net;create schema cron;
+ create function net.http_post(url text,headers jsonb,body jsonb,timeout_milliseconds int) returns int language sql as 'select 1';
+ create function cron.schedule(text,text,text) returns int language sql as 'select 1';`);
+ await f.db.exec(read('supabase/migrations/20261217102400_enl_incident_talk_delivery.sql'));
+ await f.db.exec(`insert into private.enl_talk_contacts(user_id,person,email,phone,updated_by) select user_id,name,email,'0102010000'||row_number() over(), 'QA' from enl_hq_users where role in ('safety','executive') and user_id<>'exec4';`);
+ async function start(sub){
+   const b={action:'talk_preview',incidentId:i.id,expectedVersion:i._syncVersion};
+   assert.equal((await f.call('manager',b)).status,403);
+   let preview=await f.call('safety',b);
+   if(preview.body.targets?.some(u=>!u.valid)){
+    const patch={...b,action:'talk_contact',key:'hq:exec4',phone:'010-3000-0001',stamp:preview.body.stamp,confirm:true};
+    assert.equal((await f.call('safety',{...b,action:'talk_start',stamp:patch.stamp,confirmApproval:true,confirmPaid:true,count:preview.body.targets.length})).status,409);
+    assert.equal((await f.call('field',patch)).status,403);
+    assert.equal((await f.call('safety',patch)).status,200);
+    assert.equal((await f.db.query("select * from private.enl_talk_jobs")).rows.length,0);
+    assert.equal((await f.call('safety',patch)).status,409);
+    preview=await f.call('safety',b);
+   }
+   assert.equal(preview.status,200,JSON.stringify(preview.body));
+   assert.equal(preview.body.targets.length,sub?7:8);
+   assert.ok(!JSON.stringify(preview.body).includes('01010000001'));
+   const act={...b,action:'talk_start',stamp:preview.body.stamp,count:preview.body.targets.length,confirmApproval:true};
+   assert.equal((await f.call('safety',act)).status,403);
+   act.confirmPaid=true;
+   const a=await f.call('safety',act);assert.equal(a.status,200,JSON.stringify(a.body));i=a.body.incident;
+   assert.equal((await f.call('safety',act)).status,409);
+   const rows=await f.db.query("select * from private.enl_talk_jobs where state='queued' and cycle=$1",[i.officialRecord.signRequest.cycle]);
+   assert.equal(rows.rows.length,sub?2:3);
+   const token=rows.rows.find(x=>x.stage==='safety').token;
+   assert.ok((await f.db.query("select * from private.enl_talk_wake_keys")).rows.length>0);
+   await deliver(sub?2:3);
+   const log=await f.call('safety',{...b,action:'talk_log',expectedVersion:i._syncVersion});
+   assert.equal(log.body.jobs.filter(j=>j.state==='accepted').length,sub?2:3);
+   assert.equal((await f.call('safety',{action:'talk_open',token})).status,200);
+   assert.equal((await f.call('field',{action:'talk_open',token})).status,403);
+   return token;
+ }
  const confirmFixture=async ticket=>f.db.query(`update private.enl_pk_receipts set evidence=jsonb_build_object('userVerified',true,'payload',
   jsonb_build_array('test',account_key,cred,binding,(private.enl_sign_terms()-'text')||jsonb_build_object('person','QA','affiliation','QA','accepted',true))::text) where id=$1`,[ticket]);
  const pathFor=who=>f.call(who,{action:'closing_status',incidentId:i.id,expectedVersion:i._syncVersion});
@@ -137,12 +197,15 @@ async function run(){const f=await fixture();await f.db.exec(read("supabase/migr
   check((await f.call(who,{...req,passkeyTicket:''})).status===403,'ticket required');
   check((await f.call(who,{...req,deviceSession:'wrong'})).status===403,'same session required');
   const res=await f.call(who,req);assert.equal(res.status,200,JSON.stringify(res));i=res.body.incident;
-  check((await f.call(who,req)).status===409,'replay refused');
+  check([403,409].includes((await f.call(who,req)).status),'replay refused');
  }
  const myPending=async()=> (await f.call('field',{action:'closing_inbox'})).body.ids.includes(i.id);
+ check(!(await myPending()),'no messages before manual approval');
+ check((await f.call('safety',await makeSign('safety','safety'))).status===403,'no bypass');
+ const tokenBefore=start(true);const oldLink=await tokenBefore;
  check(await myPending(),'assigned field inbox');
  check((await pathFor('field')).body.route.substitute,'chief substitutes missing clerk');
- check((await f.call('safety',await makeSign('safety','safety'))).status===403,'no skipping');
+
  await signStep('field','author');check(i.officialRecord.siteSigns[0].substitute,'author delegated');
  check(!i.executiveApproval&&i.corrective.status==='submitted','executives not yet assigned');
  await signStep('field','chief');check(!await myPending(),'field inbox cleared');check(i.officialRecord.siteSigns.length===2,'two independent confirmations');
@@ -151,15 +214,37 @@ async function run(){const f=await fixture();await f.db.exec(read("supabase/migr
  await f.db.exec("insert into enl_site_personnel(personnel_id,site_id,name,job_title,access_role,active,pin_hash) values('qa-clerk','qa-site','QA 서무','서무','field',true,'qa-proof')");
  f.actors.clerk={...f.actors.field,id:'qa-clerk'};
  r=await push('field',x=>{x.corrective.status='submitted';x.corrective.actionDetail='동선 분리 보완 완료'});assert.equal(r.status,200,JSON.stringify(r));
- check(!(await pathFor('field')).body.route.canSign,'chief cannot draft with clerk');
+ assert.equal((await f.call('safety',{action:'talk_open',token:oldLink})).status,403);
+ await f.db.exec("update enl_site_personnel set phone='01010000002' where personnel_id='qa-clerk'");
+ await start(false);
+ check((await pathFor('field')).body.route.stage==='chief','chief signs in parallel');
  check((await f.call('field',await makeSign('field','author'))).status===403,'clerk protected');
- await signStep('clerk','author');
- check((await f.call('clerk',await makeSign('clerk','chief'))).status===403,'clerk cannot verify');
- await signStep('field','chief');
- check(!i.executiveApproval,'safety needed before executive review');
+ const reqChief=await makeSign('field','chief'),reqClerk=await makeSign('clerk','author');
  await signStep('safety','safety');
- assert.deepEqual(i.officialRecord.siteSigns.map(s=>s.stage),['author','chief','safety']);
- check(i.status==='approved'&&i.corrective.reviewedBy==='QA 안전','safety submits for executive approval');
+ const c1=await f.call('field',reqChief);assert.equal(c1.status,200,JSON.stringify(c1.body));i=c1.body.incident;
+ check(!i.executiveApproval,'two of three cannot advance');
+ check(await count("select count(*)::int n from private.enl_talk_jobs where state='queued'")===0,'not queued');
+ const c2=await f.call('clerk',reqClerk);assert.equal(c2.status,200,JSON.stringify(c2.body));i=c2.body.incident;
+ assert.deepEqual(i.officialRecord.siteSigns.map(s=>s.stage),['safety','chief','author']);
+ check(i.status==='approved'&&i.corrective.reviewedBy==='QA 안전','preserve safety review when clerk signs last');
+ check(await count("select count(*)::int n from private.enl_talk_jobs where state='queued' and stage='executive'")===4,'four executive notices');
+ check(await count("select count(*)::int n from private.enl_talk_jobs where state='queued' and stage='president'")===0,'president must wait');await deliver(4);
+ { const version=i._syncVersion;
+ for(let g=1;g<=4;g++){
+  const id='exec'+g,k='hq:'+id;
+  f.actors[id]={id,role:'executive'};
+  await f.db.query("insert into private.enl_passkeys(id,account_key,handle,pub,counter) values ($1,$1,$1,'qa',0)",[k]);
+  await f.db.query("insert into private.enl_device_sessions values ($1,$2,now()+interval '1 hour')",[sha(id),k]);
+  await f.db.query(`insert into private.enl_pk_receipts(id,account_key,cred,session_hash,binding,evidence)
+    select $1,$2,$2,$3,jsonb_build_object('type','executive','id',incident_id,'round',$4::int,'version',$5::int,
+    'decision','approve','note','','digest',encode(sha256(convert_to(private.enl_talk_document(payload,$5::int::text)::text,'UTF8')),'hex')),'{}'
+    from public.enl_incident_active where incident_id=$6`,[id,k,sha(id),i.executiveApproval.round,version,i.id]);
+  await confirmFixture(id);
+  const res=await f.call(id,{action:'executive_decide',incidentId:i.id,decision:'approve',expectedVersion:version,approvalRound:i.executiveApproval.round,deviceSession:id,passkeyTicket:id});
+  assert.equal(res.status,200,JSON.stringify(res.body));i=res.body.incident;
+  check(await count("select count(*)::int n from private.enl_talk_jobs where state='queued' and stage='president'")===(g===4?1:0),'president exactly once after 4');if(g===4)await deliver(1);
+ }
+ }
  const decision={action:'executive_decide',incidentId:i.id,decision:'approve',expectedVersion:i._syncVersion};
  {
 

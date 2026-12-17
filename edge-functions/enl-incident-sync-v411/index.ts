@@ -1,3 +1,4 @@
+import {talkAction,advanceTalk} from './incident-talk.ts';
 import './incident-cause-model.js';
 import { hasHealth as Deno, isAllowedOrigin } from "../_shared/device-runtime.ts";
 import { formDraftRequest, consumeFormDraft } from "./form-drafts.ts";
@@ -10,7 +11,7 @@ import postgres from "npm:postgres@3.4.5";
 
 const ORIGIN="https://enlsafety.github.io";
 const APP="incident-report-v2";
-const VERSION="4.8.13-site-signatures";
+const VERSION="4.8.13-talk-v1";
 const cors={"Access-Control-Allow-Origin":ORIGIN,"Access-Control-Allow-Headers":"content-type, x-client-info, apikey, authorization, x-enl-app","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"};
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:cors});
 const clean=(v:any)=>String(v??"").trim();
@@ -430,10 +431,11 @@ Deno.serve(async(req:Request)=>{
       return json({ok:true,incidents:raw,deletedIds});
     }
 
+    if(action.startsWith('talk_'))return await talkAction(sql,actor,body,now,json,writeAudit);
     if(action==='closing_inbox'){
-      if(actor.role!=='field')return json({ok:false,message:'forbidden'},403);
-      const rows=await sql`select incident_id from public.enl_incident_active where site_id=${actor.siteId}
-        and payload#>>'{corrective,status}'='submitted' and private.enl_closing_step(payload,${'site:'+actor.id})->>'canSign'='true'`;
+      if(!['field','safety'].includes(actor.role))return json({ok:false,message:'forbidden'},403);
+      const rows=await sql`select incident_id from public.enl_incident_active where (${actor.role}::text='safety' or site_id=${actor.siteId})
+        and payload#>>'{corrective,status}'='submitted' and private.enl_closing_step(payload,${(actor.role==='safety'?'hq:':'site:')+actor.id})->>'canSign'='true'`;
       return json({ok:true,ids:rows.map((r:any)=>r.incident_id)});
     }
     if(action==="closing_status"||action==="closing_sign"){
@@ -446,39 +448,43 @@ Deno.serve(async(req:Request)=>{
         const prev=parsePayload(row?.payload);
         if(!prev||row.site_id!==prev.siteId||(actor.role==='field'&&row.site_id!==actor.siteId))return json({ok:false,message:'forbidden'},403);
         const version=versionOf(prev._syncVersion),route=row.route;
-        if(!route||body.expectedVersion!==version)return json({ok:false,message:'enl_sync_conflict_version'},409);
+        if(!route||!Number.isSafeInteger(body.expectedVersion)||body.expectedVersion>version)return json({ok:false,message:'enl_sync_conflict_version'},409);
         if(action==='closing_status')return json({ok:true,route});
         const note=clean(body.note);
         if(!route.canSign||body.stage!==route.stage||note.length>2000||route.stage!=='safety'&&note)return json({ok:false,message:'approval_turn_not_ready'},403);
-        const doc={type:'closing',id,version,path:route,note,digest:row.digest};
+        if(body.expectedVersion!==version){
+          const [source]=await sql`select encode(sha256(convert_to(private.enl_talk_document(payload,${String(body.expectedVersion)})::text,'UTF8')),'hex') digest from public.enl_incident_active where incident_id=${id}`;
+          if(!source?.digest)return json({ok:false,message:'enl_sync_conflict_version'},409);
+          row.digest=source.digest;
+        }
+        const doc={type:'closing',id,version:body.expectedVersion,path:route,note,digest:row.digest};
         const [proof]=await sql`select private.enl_pk_consume(${accountKey},${await sha256Hex(body.deviceSession||'')},${String(body.passkeyTicket||'')},${JSON.stringify(doc)}::text::jsonb) as receipt`;
         if(!proof||proof.receipt==='deny'||proof.receipt==='legacy')return json({ok:false,message:'passkey_required'},403);
         const next=structuredClone(prev),official=next.officialRecord||{},siteId=row.site_id;
         const mark={id:actor.id,name:actor.name,position:actor.position,role:actor.role,stage:route.stage,substitute:route.stage==='author'&&route.substitute,at:now,authentication:'passkey',version:version+1,digest:row.digest};
-        official.siteSigns=[...(route.stage==='author'?[]:official.siteSigns),mark];
-        if(route.stage==='safety'){
+        const req=official.signRequest;
+        official.siteSigns=[...official.siteSigns,{...mark,note}];
+        const done=official.siteSigns.length===3;
+        if(done){
+          const safety=official.siteSigns.find((x:any)=>x.stage==='safety');
+          if(!safety||new Set(official.siteSigns.map((x:any)=>x.stage)).size!==3)rejectWrite('talk_changed');
           const c=next.corrective;
-          Object.assign(c,{status:'approved',reviewNote:note,reviewedBy:actor.name,reviewedById:actor.id,reviewedAt:now,lastModifiedBy:actor.name,lastModifiedAt:now,lastModifiedRole:actor.role});
-          c.reviewHistory=[...(c.reviewHistory||[]),{action:'prevention_action_confirmed',by:actor.name,byId:actor.id,at:now,note}];
-          const roster=await sql`select u.user_id as id,u.name,u.position from public.enl_hq_users u
-            where u.active and u.role='executive' and (
-              (to_jsonb(u)->>'source') is distinct from 'role-demonstration' or
-              exists(select 1 from public.enl_site_personnel p where p.personnel_id::text=${clean(next.reporterId)} and (to_jsonb(p)->>'source')='role-demonstration') or
-              exists(select 1 from public.enl_hq_users h where h.user_id=${clean(next.reporterId)} and (to_jsonb(h)->>'source')='role-demonstration')
-            ) order by u.name`;
-          if(!roster.length)rejectWrite("executive_roster_empty");
+          Object.assign(c,{status:'approved',reviewNote:safety.note,reviewedBy:safety.name,reviewedById:safety.id,reviewedAt:safety.at,lastModifiedBy:actor.name,lastModifiedAt:now,lastModifiedRole:actor.role});
+          c.reviewHistory=[...(c.reviewHistory||[]),{action:'prevention_action_confirmed',by:safety.name,byId:safety.id,at:safety.at,note:safety.note}];
+          const roster=req.roster;
           const presidents=roster.filter((globalThis as any).ENLExecutiveApproval.isPresident);
-          if(presidents.length!==1)rejectWrite("president_approver_required");
+          if(presidents.length!==1||roster.length!==5)rejectWrite("president_approver_required");
           next.status="approved";next.closedAt=null;
-          next.executiveApproval={state:"pending",mode:"parallel_then_president",stage:roster.length>1?"parallel":"president",finalApproverId:presidents[0].id,finalRequestedAt:roster.length>1?null:now,round:Number(prev?.executiveApproval?.round||0)+1,requestedAt:now,requestedBy:actor.id,roster,signatures:[],history:prev?.executiveApproval?.history||[]};
-          official.safetyActionApproval={id:actor.id,name:actor.name,role:actor.role,position:actor.position,at:now,proof:'passkey'};
+          next.executiveApproval={state:"pending",mode:"parallel_then_president",stage:"parallel",finalApproverId:presidents[0].id,finalRequestedAt:null,round:Number(prev?.executiveApproval?.round||0)+1,requestedAt:now,requestedBy:safety.id,roster,signatures:[],history:prev?.executiveApproval?.history||[]};
+          official.safetyActionApproval={id:safety.id,name:safety.name,role:safety.role,position:safety.position,at:safety.at,proof:'passkey'};
         }
         official.lastModified={id:actor.id,name:actor.name,role:actor.role,position:actor.position,at:now};
         Object.assign(next,{officialRecord:official,_syncBaseVersion:version,_syncMutationId:'closing:'+crypto.randomUUID(),updatedAt:now,lastModifiedAt:now,lastModifiedBy:actor.name,lastModifiedRole:actor.role,lastModifiedPosition:actor.position});
         const [saved]=await sql`update public.enl_incident_shared set payload=${sql.json(next)}::jsonb,updated_at=${now} where incident_id=${id} returning payload`;
         const after=parsePayload(saved.payload);
         if(after._syncVersion!==version+1)throw Error('enl_sync_conflict_version');
-        await writeAudit(sql,id,siteId,route.stage==='safety'?semanticAction(prev,after,'approved','',''):'acknowledge',actor,prev,after,now);
+        if(done)await advanceTalk(sql,after);
+        await writeAudit(sql,id,siteId,done?semanticAction(prev,after,'approved','',''):'acknowledge',actor,prev,after,now);
         return json({ok:true,incident:after});
       });
     }
@@ -533,8 +539,8 @@ Deno.serve(async(req:Request)=>{
         if(body.expectedVersion===undefined||expected<1||expected>current||(expected!==current&&body.approvalRound!==ap.round)||(body.approvalRound!==undefined&&body.approvalRound!==ap.round))return json({ok:false,message:"enl_sync_conflict_version"},409);
         const [proof]=await sql`select private.enl_pk_consume(${'hq:'+actor.id},${await sha256Hex(body.deviceSession||'')},
           ${String(body.passkeyTicket||'')},jsonb_build_object('type','executive','id',incident_id,'round',${ap.round}::int,
-          'version',${current}::int,'decision',${decision}::text,'note',${note}::text,
-          'digest',encode(sha256(convert_to(payload::jsonb::text,'UTF8')),'hex'))) as receipt
+          'version',${expected}::int,'decision',${decision}::text,'note',${note}::text,
+          'digest',encode(sha256(convert_to(private.enl_talk_document(payload::jsonb,${String(expected)})::text,'UTF8')),'hex'))) as receipt
           from public.enl_incident_active where incident_id=${incidentId}`;
         if(!proof||proof.receipt==='deny')return json({ok:false,message:'passkey_required'},403);
         const next=structuredClone(prev),a=next.executiveApproval;
@@ -561,6 +567,7 @@ Deno.serve(async(req:Request)=>{
         const saved=await sql`update public.enl_incident_shared set payload=${sql.json(next)}::jsonb,updated_at=${now} where incident_id=${incidentId} returning payload`;
         const after=parsePayload(saved[0].payload);
         if(after.status==='closed')await sql`insert into public.enl_final_documents(incident_id,document_number,payload,created_at) values(${incidentId},${after.officialRecord.documentNumber},${sql.json(after)}::jsonb,${now})`;
+        if(after.executiveApproval?.state==='pending'&&after.executiveApproval.stage==='president'&&ap.stage!=='president')await advanceTalk(sql,after);
         await writeAudit(sql,incidentId,clean(row.site_id),after.status==='closed'?'final_approval':'acknowledge',actor,prev,after,now);
         return json({ok:true,incident:readerIncident(after)});
       });
@@ -716,7 +723,7 @@ Deno.serve(async(req:Request)=>{
         next=normalizeLifecycle(prev,next,actor,now);
         if(!prev)delete next.executiveApproval;
         const official:any=structuredClone(prev?.officialRecord||next?.officialRecord||{});
-        if(!prev||next.corrective?.status!=='approved')delete official.siteSigns;
+        if(!prev||next.corrective?.status!=='approved'){delete official.siteSigns;delete official.signRequest}
         if(!prev){
           next.reporterName=actor.name;next.reporterId=actor.id;next.registeredAt=now;
           official.reporter={id:actor.id,name:actor.name,role:actor.role,position:actor.position,siteId:actor.siteId,at:now,proof:actor.proof};
