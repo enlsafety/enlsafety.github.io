@@ -266,7 +266,7 @@ function mount(panel,ctx){
  panel._schedule={reload,move};reload();return panel._schedule;
 }
 function printDocument(items,period,font){
- const url=esc(new URL('schedule.css?v=4813-r202&amp;weekdays=1',document.baseURI).href);
+ const url=esc(new URL('schedule.css?v=4813-r202&weekdays=2',document.baseURI).href);
  return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>이앤엘 현장점검 일정표</title><link rel="stylesheet" href="'+url+'"></head>'+
   '<body class="sc-print"><main class="sc-panel" style="--sc-font:'+Number(font)+'pt">'+sheetHeader(summary(items,period))+
   '<div class="sc-calendar">'+calendarMarkup(items,period,'weeks','print')+'</div></main></body></html>';
