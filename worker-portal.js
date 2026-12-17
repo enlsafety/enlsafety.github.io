@@ -146,9 +146,9 @@
     const box=document.createElement('details');box.dataset.kind=r.category;
     box.innerHTML=requestRow(r)+(signed?
      `<p class="ws-done">${esc(r.signed_name)} 님 · ${time(r.signed_at)} ${r.passkey?'패스키 ':''}서명 완료</p>`:
-     !person.passkey?'<p class="ws-meta">서명 전 관리자에게 자필 동의서를 제출하고 본인 패스키를 등록하세요.</p><button class="ws-primary" data-enroll>간편 로그인 등록</button>':
+     !person.passkey?'<p class="ws-meta">현장관리자 또는 안전관리자에게 등록 코드를 받아 본인 패스키를 등록하세요.</p><button class="ws-primary" data-enroll>간편 로그인 등록</button>':
      `<form><label class="ws-check" ><input type="checkbox" required>위 내용을 읽고 본인이 직접 서명합니다.</label>
-      <p class="ws-meta">${esc(person.name)} 님의 패스키로 인증합니다.</p>
+      <p class="ws-meta">${esc(person.name)} 님의 패스키로 인증합니다. 서명 후에는 수정할 수 없습니다.</p>
       <button class="ws-primary">패스키로 서명</button><p role="alert"></p></form>`);
     const enroll=box.querySelector('[data-enroll]');if(enroll)enroll.onclick=()=>window.enlPasskeys.manage(u,()=>refresh.onclick());
     const form=box.querySelector('form');
@@ -156,7 +156,6 @@
      e.preventDefault();if(!live()||loading)return;
      const signature=person.name,alert=form.querySelector('[role=alert]');
      if(signature!==person.name){alert.textContent='계정에 등록된 본인 이름을 정확하게 입력해 주세요.';return}
-     if(!confirm('「'+r.title+'」에 서명할까요? 서명 후에는 수정할 수 없습니다.'))return;
      loading=true;refresh.disabled=true;form.querySelector('button').disabled=true;
      try{
       const passkeyTicket=await window.enlPasskeys.sign(u,{id:r.id,digest:r.digest});

@@ -111,6 +111,9 @@ async function run(){const f=await fixture();await f.db.exec(read("supabase/migr
  await f.db.exec(read('supabase/migrations/20261217080500_enl_sign_controls.sql'));
  await f.db.exec(read('supabase/migrations/20261217083000_enl_incident_closing.sql'));
  await f.db.exec("create table private.enl_device_sessions(token_hash text,account_key text,expires_at timestamptz)");
+ await f.db.exec(read('supabase/migrations/20261217100000_enl_first_signature_consent.sql'));
+ const confirmFixture=async ticket=>f.db.query(`update private.enl_pk_receipts set evidence=jsonb_build_object('userVerified',true,'payload',
+  jsonb_build_array('test',account_key,cred,binding,(private.enl_sign_terms()-'text')||jsonb_build_object('person','QA','affiliation','QA','accepted',true))::text) where id=$1`,[ticket]);
  const pathFor=who=>f.call(who,{action:'closing_status',incidentId:i.id,expectedVersion:i._syncVersion});
  check((await pathFor('other')).status===403,'other site blocked');
  check((await pathFor('manager')).status===403,'read-only blocked');
@@ -122,13 +125,12 @@ async function run(){const f=await fixture();await f.db.exec(read("supabase/migr
   const k=keyFor(who),deviceSession='session-'+k,passkeyTicket=crypto.randomUUID(),note=stage==='safety'?'조치 확인':'';
   const req={action:'closing_sign',incidentId:i.id,expectedVersion:i._syncVersion,deviceSession,stage,passkeyTicket,note};
   await f.db.query("insert into private.enl_passkeys(id,account_key,handle,pub,counter) values ($1,$1,$1,'qa',0) on conflict do nothing",[k]);
-  await f.db.query("insert into private.enl_sign_consent(account_key,person,affiliation,version,signed_on,scan,fingerprint,collector,collector_name) values($1,'QA','QA','test',current_date,repeat('x',150),'test',$1,'QA') on conflict do nothing",[k]);
   await f.db.query("insert into private.enl_device_sessions values ($1,$2,now()+interval '1 hour')",[sha(deviceSession),k]);
   await f.db.query(`insert into private.enl_pk_receipts(id,account_key,cred,session_hash,binding,evidence)
     select $1,$2,$2,$3,jsonb_build_object('type','closing','id',incident_id,'path',private.enl_closing_step(payload::jsonb,$2::text),
     'version',$4::int,'note',$5::text,'digest',encode(sha256(convert_to(payload::jsonb::text,'UTF8')),'hex')),'{}'
     from public.enl_incident_active where incident_id=$6`,[passkeyTicket,k,sha(deviceSession),i._syncVersion,note,i.id]);
-  return req;
+  await confirmFixture(passkeyTicket);return req;
  }
  async function signStep(who,stage){
   const req=await makeSign(who,stage);
@@ -162,7 +164,6 @@ async function run(){const f=await fixture();await f.db.exec(read("supabase/migr
  {
 
   check((await f.call('executive',decision)).status===403,'unregistered executive cannot sign');
-  await f.db.exec("insert into private.enl_sign_consent(account_key,person,affiliation,version,signed_on,scan,fingerprint,collector,collector_name) values('hq:qa-executive','QA 경영','QA','ENL-ES-01 v1',current_date,repeat('x',200),'sha','qa','qa')");
   const token='test-exec-session',digest=require('node:crypto').createHash('sha256').update(token).digest('hex');
   await f.db.exec(`
    insert into private.enl_passkeys(id,account_key,handle,pub,counter) values ('test-id','hq:qa-executive','test','test',0)`);
@@ -173,7 +174,7 @@ async function run(){const f=await fixture();await f.db.exec(read("supabase/migr
     select 'verified','hq:qa-executive','test-id',$1,jsonb_build_object('type','executive','id',incident_id,'round',$2::int,
     'version',$3::int,'decision','approve','note','','digest',encode(sha256(convert_to(payload::jsonb::text,'UTF8')),'hex')),'{}'
     from public.enl_incident_active where incident_id=$4`,[digest,i.executiveApproval.round,i._syncVersion,i.id]);
-  decision.passkeyTicket='verified';
+  await confirmFixture('verified');decision.passkeyTicket='verified';
   check((await f.call('executive',{...decision,decision:'reject',note:'test'})).status===403,'receipt must match decision');
   check((await f.call('executive',{...decision,deviceSession:'different'})).status===403,'receipt must match session');
  }

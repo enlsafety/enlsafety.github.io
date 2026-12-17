@@ -8,6 +8,8 @@ const origin='https://safety.enlife.co.kr';
 (async()=>{
  const {db,call}=await fixture(true);
  await db.exec(fs.readFileSync('supabase/migrations/20261217080500_enl_sign_controls.sql','utf8'));
+ for(const file of ['supabase/migrations/20261217083000_enl_incident_closing.sql','supabase/migrations/20261217100000_enl_first_signature_consent.sql'])await db.exec(fs.readFileSync(file,'utf8'));
+ const countConsent=async()=> (await db.query("select count(*)::int n from private.enl_sign_consent")).rows[0].n;
  const browser=await chromium.launch(process.env.CHROME_EXE?{executablePath:process.env.CHROME_EXE,args:['--no-sandbox']}:{});
  const p=await browser.newPage({viewport:{width:390,height:844},serviceWorkers:'block'});
  p.setDefaultTimeout(8500);
@@ -40,13 +42,7 @@ const origin='https://safety.enlife.co.kr';
   assert.equal((await pk({...issue,inPerson:false})).status,403);
   assert.equal((await pk({...issue,identity:{...field,role:'safety'}})).status,403);
   assert.equal((await pk({...issue,workerSite:'other'})).status,403);
-  const mockScan='data:image/jpeg;base64,'+(await p.screenshot({type:'jpeg'})).toString('base64');
-  const paper={...issue,action:'paper',version:'ENL-ES-01 v1',day:'2026-10-01',scan:mockScan,accept:true};
-  assert.equal((await pk(issue)).status,409);
-  assert.equal((await pk({...paper,workerSite:'other'})).status,403);
-  assert.equal((await pk({...paper,accept:false})).status,409);
-  assert.equal((await pk(paper)).status,200);
-  assert.equal((await pk(paper)).status,409);
+  assert.equal((await pk({...issue,action:'paper'})).status,403);
   const issued=await pk(issue);
   assert.equal(issued.status,200);
   assert.equal((await pk(issue)).status,429);
@@ -101,12 +97,56 @@ const origin='https://safety.enlife.co.kr';
   await p.click('[data-account]');await p.click('#logoutBtn');await p.waitForSelector('#enlPkLogin');
   await p.click('#enlPkLogin');await p.waitForSelector('#workerPortal summary');
   assert.equal((await pk(lastLogin)).status,409);
-  const claim=await p.evaluate(row=>enlPasskeys.sign(currentUser(),{id:row.id,digest:row.digest}),rows[0]);
+  assert.equal(await countConsent(),0);
+  const first={identity:workerAuth.actor,deviceSession:workerAuth.deviceSession,action:'sign_start',confirm:true,id:rows[0].id,digest:rows[0].digest};
+  assert.equal((await pk(first)).body.message,'update_required');
+  const info=(await pk({...first,consentUI:1})).body;
+  assert.ok(info.needsConsent&&!info.options);
+  const acceptance={scope:info.scope,version:info.terms.version,digest:info.terms.digest,checked:true};
+  for(const bad of [{checked:false},{scope:'changed'},{version:'stale'},{digest:'wrong'}])
+    assert.equal((await pk({...first,consentUI:1,acceptance:{...acceptance,...bad}})).status,409);
+  const popup=p.locator('.pk-consent[open]');
+  async function accept(checkLayout=false){
+   await popup.waitFor();
+   assert.equal(await popup.locator('input').isChecked(),false);
+   assert.equal(await popup.locator('[type=submit]').isDisabled(),true);
+   assert.equal(await popup.locator('section').textContent(),info.terms.text);
+   if(checkLayout){
+    for(const width of [320,390,820,1440]){
+     await p.setViewportSize({width,height:width===320?560:840});
+     assert.ok(await popup.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+     if(process.env.SAVE_QA)await popup.screenshot({path:'../consent-'+width+'.png'});
+    }
+    await p.setViewportSize({width:320,height:560});
+   }
+   await popup.locator('input').check();
+   await popup.locator('[type=submit]').click();
+   await popup.waitFor({state:'hidden'});
+   if(checkLayout)await p.setViewportSize({width:390,height:844});
+  }
+  const signFirst=data=>p.evaluate(data=>enlPasskeys.sign(currentUser(),data).catch(e=>e.message),data);
+  const rowDoc={id:rows[0].id,digest:rows[0].digest};
+  const cancelled=signFirst(rowDoc);
+  await popup.locator('[data-cancel]').click();assert.equal(await cancelled,'consent_cancel');
+  assert.equal(await countConsent(),0);
+  await p.evaluate(()=>{window.qaStart=SimpleWebAuthnBrowser.startAuthentication;SimpleWebAuthnBrowser.startAuthentication=async()=>{throw Error('cancelled')}});
+  const aborted=signFirst(rowDoc);await accept(true);assert.equal(await aborted,'cancelled');
+  await p.evaluate(()=>{SimpleWebAuthnBrowser.startAuthentication=window.qaStart});
+  assert.equal(await countConsent(),0);
+  const unsigned=signFirst(rowDoc);await accept();const claim=await unsigned;
+  assert.ok(claim.length>32);assert.equal(await countConsent(),0);
   assert.equal((await call({...attempt(rows[1]),passkeyTicket:claim})).status,403);
+  assert.equal(await countConsent(),0);
   for(let i=0;i<4;i++){
    await p.locator('#workerPortal summary').first().click();await p.locator('.ws-check input').first().check();
-   await p.locator('.ws-primary').first().click();await p.waitForFunction(n=>document.querySelectorAll('#workerPortal summary').length===n,3-i);
+   await p.locator('.ws-primary').first().click();
+   if(!i)await accept();
+   await p.waitForFunction(n=>document.querySelectorAll('#workerPortal summary').length===n,3-i);
   }
+  assert.equal(await countConsent(),1);
+  const result=(await db.query("select terms_text,fingerprint,scan,first_receipt,(select count(*)::int from private.enl_pk_receipts e where e.consent_id=c.id) linked from private.enl_sign_consent c")).rows[0];
+  assert.equal(result.scan,null);assert.ok(result.first_receipt);assert.equal(result.linked,4);
+  assert.equal(result.terms_text,info.terms.text);assert.equal(hash(result.terms_text),result.fingerprint);
   assert.equal((await pk(lastSign)).status,409);
   assert.equal((await db.query('select count(*)::int n from private.enl_pk_receipts where consumed_at is not null')).rows[0].n,4);
   assert.equal((await call({...workerAuth,action:'worker_list'})).body.rows.filter(r=>r.passkey).length,4);
@@ -120,15 +160,11 @@ const origin='https://safety.enlife.co.kr';
    enlDeviceAuth.capture('site:'+field.id,{deviceSession:token,expiresAt:new Date(Date.now()+360000).toISOString(),passwordPolicy:{initial:false}});
    enlPasskeys.manage(u);
   },{field,token,proof:hash('9876')});
-  await p.waitForSelector('.pk-paper');
+  await p.waitForSelector('[data-mail]');
   for(const width of [320,390,820,1440]){
    await p.setViewportSize({width,height:830});
    assert.ok(await p.evaluate(()=>{let d=document.querySelector('dialog.enl-pk');return d.scrollWidth<=d.clientWidth+1}));
   }
-  await p.locator('.pk-paper [type=date]').fill('2026-10-01');
-  const photo=await p.screenshot({type:'jpeg'});
-  await p.locator('.pk-paper [type=file]').setInputFiles({name:'mock.jpg',mimeType:'image/jpeg',buffer:photo});
-  await p.waitForSelector('.pk-paper img');await p.check('.pk-paper input[type=checkbox]');await p.click('.pk-paper button');
   await p.click('[data-mail]');await p.locator('.enl-pk [role=status]').filter({hasText:'보냈습니다'}).waitFor();
   assert.ok(lastMail);await enroll(lastMail);
   await p.evaluate(()=>{session=null;enlDeviceAuth.clear()});
@@ -146,7 +182,6 @@ const origin='https://safety.enlife.co.kr';
   const job=(await pk({...admin,action:'queue'})).body.rows[0];
   assert.equal(job.operation,'remove');
   await db.query("insert into private.enl_device_sessions(token_hash,account_key,device_hash,expires_at) values ($1,$2,$3,now()+interval '1 hour') on conflict do nothing",[hash(admin.deviceSession),sk,hash(sk)]);
-  assert.equal((await pk({...paper,...admin,worker:null})).status,200);
   await p.evaluate(({identity,deviceSession})=>{
     const u={...identity,name:'QA 안전',position:'안전관리자',passwordHash:'proof'};
     session={manager:u,loggedAt:new Date().toISOString()};
@@ -169,21 +204,27 @@ const origin='https://safety.enlife.co.kr';
   assert.equal((await pk({...owner,action:'remove',code:reissued.body.code})).status,200);
   await db.exec("update private.enl_pk_codes set sent=now()-interval '2 minutes'");
   assert.equal((await pk(issue)).status,409);
-  await p.evaluate(()=>enlPasskeys.center(currentUser()));await p.click('.pk-paper button');
+  await p.evaluate(()=>enlPasskeys.center(currentUser()));await p.click('.pk-period button');
   await p.waitForSelector('.pk-evidence article');
   assert.equal(await p.locator('.pk-evidence article').count(),4);
   assert.equal(await p.evaluate(()=>document.querySelector('.pk-evidence').innerText.includes('작업 전 확인')),true);
-  await p.locator('.pk-evidence article button').first().click();await p.waitForSelector('.pk-evidence img');
-  assert.equal(await p.locator('.pk-evidence img').first().evaluate(i=>i.naturalWidth),390);
+  assert.equal(await p.locator('.pk-terms-copy').count(),4);
+  assert.equal(await p.locator('.pk-terms-copy').first().textContent(),info.terms.text);
+  assert.equal(await countConsent(),1);
   // A real virtual authenticator assertion bound to one isolated executive decision.
   await p.locator('.enl-pk [data-close]').click();
   await db.exec("create table public.enl_incident_active(incident_id text primary key,payload jsonb,site_id text)");
-  await db.exec(fs.readFileSync('supabase/migrations/20261217083000_enl_incident_closing.sql','utf8'));
+
   const site='qa-auth-site-472';
   const closing={siteId:site,status:'approved',_syncVersion:4,corrective:{status:'submitted',actionCompletedDate:'2026-10-04',actionDate:'2026-10-04',submittedAt:'2026-10-04',planDetail:'QA',actionOwner:'QA',actionDetail:'QA',afterPhotos:[{}]},officialRecord:{siteSigns:[{version:3},{version:4}]}};
   await db.query("insert into public.enl_incident_active values ('closing-demo',$1,$2)",[JSON.stringify(closing),site]);
-  const closingTicket=await p.evaluate(()=>enlPasskeys.sign(currentUser(),{kind:'closing',id:'closing-demo',stage:'safety',version:4,note:''}));
+  const adminSign=signFirst({kind:'closing',id:'closing-demo',stage:'safety',version:4,note:''});
+  await accept();const closingTicket=await adminSign;
+  assert.equal(await countConsent(),1);
   const consumeClosing=async()=> (await db.query("select private.enl_pk_consume($1,$2,$3,binding) outcome from private.enl_pk_receipts where id=$3",[sk,hash(admin.deviceSession),closingTicket])).rows[0].outcome;
+  await db.exec('begin');
+  assert.equal(await consumeClosing(),closingTicket);assert.equal(await countConsent(),2);
+  await db.exec('rollback');assert.equal(await countConsent(),1);
   assert.equal(await consumeClosing(),closingTicket);assert.equal(await consumeClosing(),'deny');
   await db.exec("delete from public.enl_incident_active where incident_id='closing-demo'");
   const ex={identity:{id:'qa-exec-passkey',role:'executive'},deviceSession:hash('executive-device')};
@@ -195,7 +236,6 @@ const origin='https://safety.enlife.co.kr';
   await db.query("insert into public.enl_incident_active(incident_id,payload) values ('qa-case',$1)",[JSON.stringify(report)]);
   const decision={id:'qa-case',decision:'approve',note:'',version:3,round:1};
   assert.equal((await pk({...ex,...decision,action:'sign_start',confirm:true})).status,403);
-  assert.equal((await pk({...paper,...ex,worker:null})).status,200);
   await p.evaluate(({identity,deviceSession})=>{
    const u={...identity,name:'QA 결재',position:'사장',passwordHash:'proof'};session={manager:u,loggedAt:new Date().toISOString()};
    enlDeviceAuth.capture('hq:'+identity.id,{deviceSession,expiresAt:new Date(Date.now()+360000).toISOString(),passwordPolicy:{initial:false}});
@@ -203,11 +243,11 @@ const origin='https://safety.enlife.co.kr';
   },ex);
   await p.click('[data-mail]');await p.locator('.enl-pk [role=status]').filter({hasText:'보냈습니다'}).waitFor();
   await enroll(lastMail);
-  const proof=await p.evaluate(data=>enlPasskeys.sign(currentUser(),data),decision);
+  const executive=signFirst(decision);await accept();const proof=await executive;
   const use=async choice=>(await db.query("select private.enl_pk_consume($1,$2,$3,jsonb_build_object('type','executive','id',incident_id,'version',3,'round',1,'decision',$4::text,'note','','digest',encode(sha256(convert_to(payload::text,'UTF8')),'hex'))) result from public.enl_incident_active",[ek,hash(ex.deviceSession),proof,choice])).rows[0].result;
-  assert.equal(await use('reject'),'deny');assert.equal(await use('approve'),proof);assert.equal(await use('approve'),'deny');
+  assert.equal(await use('reject'),'deny');assert.equal(await countConsent(),2);assert.equal(await use('approve'),proof);assert.equal(await countConsent(),3);assert.equal(await use('approve'),'deny');
   console.log('PASS actual WebAuthn assertion, incident approval snapshot, changed decision and replay denied');
-  console.log('PASS paper, independent signed review, action scoping, lost key, re-enrollment block, safety evidence export');
+  console.log('PASS first electronic consent, rollback, cancel, independent signed review, action scoping, lost key, re-enrollment block, safety evidence export');
   await db.query("update enl_site_personnel set active=false where personnel_id=$1",[id]);
   assert.equal((await db.query("select 1 from private.enl_passkeys where account_key=$1 and revoked_at is null",['worker:'+id])).rows.length,0);
   assert.deepEqual(logs,[]);console.log('PASS email code, staff session, retirement revocation');
