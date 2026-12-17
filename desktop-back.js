@@ -98,8 +98,7 @@
     return () => {
       trail.pop();
       currentView = trail.at(-1);
-      if (currentView === 'personnel') window.enlRenderPersonnelPage(user);
-      else window.renderShell(user);
+      window.renderShell(user);
     };
   }
 

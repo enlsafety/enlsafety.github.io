@@ -118,7 +118,7 @@
       if(frame?.canSwitchAccount&&!frame.canSwitchAccount()){
         deferredBuild=target.build;refreshControls();return;
       }
-      window.enlSaveBackgroundState?.();goLatest(target);
+      window.enlSaveBackgroundState?.(target.build);goLatest(target);
     };
     document.body.appendChild(panel);panel.showModal();
   }

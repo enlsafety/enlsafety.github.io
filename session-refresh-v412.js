@@ -4,12 +4,14 @@
   const VERSION='4.8.9-session-continuity';
   const BACKUP_KEY='enl_safety_session_refresh_v412';
   const COOKIE_KEY='enl_safety_session_refresh_v412';
+  const UPDATE_KEY='enl.update.location';
+  let updateLocation=null;
   const VIEW_KEY='enl_safety_view_refresh_v412';
   const DRAFT_KEY='enl_safety_report_draft_v412';
   const COOKIE_MAX_AGE=12*60*60;
   const LOGOUT_KEY='enl_explicit_logout_v489';
   const DRAFT_MAX_AGE=12*60*60*1000;
-  const VALID_VIEWS=new Set(['platform','history','common-history','notice-center','system-admin','home','stats','analysis','dashboard','report','incidents','actions','more','field-inquiry','inquiry','closed','personnel']);
+  const VALID_VIEWS=new Set(['platform','history','common-history','notice-center','system-admin','home','stats','analysis','dashboard','report','incidents','actions','more','field-inquiry','inquiry','closed','approval-wait','personnel']);
   let explicitClearArmed=false;
   function logoutGeneration(){try{return localStorage.getItem(LOGOUT_KEY)||''}catch(e){return ''}}
   let observedLogout=logoutGeneration(),wasSignedIn=!!session;
@@ -81,6 +83,8 @@
   }
   function clearBackup({draft=true}={}){
     try{localStorage.removeItem(BACKUP_KEY)}catch(e){}
+    updateLocation=null;
+    try{sessionStorage.removeItem(UPDATE_KEY)}catch{}
     try{localStorage.removeItem(VIEW_KEY)}catch(e){}
     if(draft)try{localStorage.removeItem(DRAFT_KEY)}catch(e){}
     try{document.cookie=`${COOKIE_KEY}=; Path=/; Max-Age=0; SameSite=Lax; Secure`}catch(e){}
@@ -91,12 +95,34 @@
   }
   function persistView(){
     if(!session)return;
-    try{if(VALID_VIEWS.has(String(currentView||'')))localStorage.setItem(VIEW_KEY,String(currentView))}catch(e){}
+    const view=currentView==='platform-tool'?'platform':currentView;
+    try{if(VALID_VIEWS.has(view))localStorage.setItem(VIEW_KEY,view)}catch{}
   }
+  function owner(u){return u&&JSON.stringify([u.id||u.personnelId,u.role,u.siteId||'']);}
   function restoreView(){
     if(!session)return;
-    try{const v=localStorage.getItem(VIEW_KEY)||'';if(VALID_VIEWS.has(v))currentView=v}catch(e){}
+    let view='';
+    try{view=localStorage.getItem(VIEW_KEY)||''}catch{}
+    if(VALID_VIEWS.has(view))currentView=view;
+    try{
+      const raw=sessionStorage.getItem(UPDATE_KEY);
+      sessionStorage.removeItem(UPDATE_KEY);
+      const build=new URL(location.href).searchParams.get('_latest');
+      if(!build?.startsWith('stable-'))return;
+      // A previous shell could leave an unrelated notification route behind.
+      if(view==='notice-center')currentView='platform';
+      if(!raw)return;
+      const saved=JSON.parse(raw),age=Date.now()-saved.at;
+      if(saved.build!==build||!(age>=0&&age<300000)||saved.logout!==logoutGeneration()||
+        saved.owner!==owner(session.worker||session.manager||currentUser())||!VALID_VIEWS.has(saved.view))return;
+      currentView=saved.view;
+      updateLocation=saved;
+    }catch{}
   }
+  window.enlTakeUpdateLocation=(u,view)=>{
+    if(!updateLocation||updateLocation.view!==view||updateLocation.owner!==owner(u))return null;
+    const saved=updateLocation;updateLocation=null;return saved;
+  };
 
   function readDraft(){
     try{
@@ -234,7 +260,18 @@
   }
 
   window.enlClearRefreshSession=clearSessionExplicit;
-  window.enlSaveBackgroundState=keepCurrent;
+  window.enlSaveBackgroundState=build=>{
+    keepCurrent();
+    if(!build||!session)return;
+    try{
+      const view=currentView==='platform-tool'?'platform':currentView;
+      const frame=document.querySelector('.app-shell')?.enlWorkspaceFrame;
+      const location=frame?.updateLocation?.()||{};
+      // One same-tab handoff. Never serialize form contents, files or session credentials.
+      sessionStorage.setItem(UPDATE_KEY,JSON.stringify({...location,view,owner:owner(currentUser()),build,
+        at:Date.now(),logout:logoutGeneration()}));
+    }catch{}
+  };
   window.enlRestoreForegroundSession=restoreForeground;
   window.ENL_SESSION_REFRESH_VERSION=VERSION;
 })();

@@ -19,6 +19,13 @@ async function verify(engine,mobile) {
    });
    await p.goto(origin+'/stable412.html?role='+role);
    const nav=p.locator('.hub-sidebar nav'),hub=p.locator('.platform-hub');
+   if(role==='field'){
+    await nav.locator('[data-hub="feature:incident"]').first().waitFor({state:'attached'});
+    assert.equal(await nav.locator('[data-hub="safetyCard"]').count(),0);
+    assert.equal(await hub.evaluate(h=>h.activateWorkTab('safetyCard')),false);
+    assert.equal(await p.locator('.safety-card-panel').count(),0);
+    assert.deepEqual(errors,[]);await p.close();continue;
+   }
    await nav.locator('[data-hub="safetyCard"]').waitFor({state:'attached'});
    if(mobile)await p.locator('.hub-mobile-menu').click();
    await nav.locator('[data-hub="safetyCard"]').click();
@@ -32,7 +39,7 @@ async function verify(engine,mobile) {
    await p.getByRole('button',{name:'원본 확인사항 셀 메모 보기'}).click();
    assert.equal(await p.locator('.safety-card-note textarea').inputValue(),'검수 원본 메모');
    await p.locator('.safety-card-note').getByRole('button',{name:'안전관리카드로 뒤로가기',exact:true}).click();
-   if(['safety','field'].includes(role)){
+   if(role==='safety'){
     await field('C9').fill('18');assert.equal(await p.locator('[data-card-result="G9"]').innerText(),'28');
     assert.equal(await field('P23').inputValue(),'__linked__');await field('P23').selectOption('보완 필요');
     await field('D42').fill('현장 확인 후 작성한 종합 의견');

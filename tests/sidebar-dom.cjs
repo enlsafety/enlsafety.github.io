@@ -18,6 +18,9 @@ for(const m of config.modules)if(documentNames[m.key])m.displayName=documentName
   assert.equal(d.querySelector('.hub-wordmark').getAttribute('aria-label'),'이앤엘 E&L');assert.match(d.querySelector('.hub-wordmark').textContent,/E&L/);
   assert.equal(d.querySelectorAll('.hub-document-menus [data-hub]').length,17);
   assert.ok([...nav.querySelectorAll('use')].every(n=>n.getAttribute('href').startsWith('assets/sidebar-outline-r188.svg#')));
+  assert.equal(!!nav.querySelector('[data-hub=personnel]'),['safety','field'].includes(role));
+  assert.equal(!!nav.querySelector('[data-hub=safetyCard]'),role!=='field');
+  if(role==='field')assert.equal(await hub.activateWorkTab('safetyCard'),false);
   assert.equal(!!nav.querySelector('[data-hub="feature:system"]'),role==='safety');assert.equal(!!d.querySelector('.hub-sidebar-editor [data-edit]'),role==='safety');
   if(role==='safety'){
    await until(()=>d.querySelector('.hub-storage-amount')?.textContent.includes('MB'),'storage readout');

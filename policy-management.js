@@ -279,7 +279,7 @@ function mount(host,u,api,sameUser){
     main.replaceChildren(back,layout);
     previewPoster(data.poster,doc,paper,print);
   }
-  async function open(){
+  async function open(preferred){
     if(!panel){panel=make('section',null,'hub-tool-panel policy-panel');panel.dataset.listWorkspace='policy';host.append(panel);}
     panel.hidden=false;panel.replaceChildren();
     view=window.enlDocumentWorkspace(panel,{title:make('div',null,'policy-panel-head'),admin,onManage:manage,
@@ -287,7 +287,7 @@ function mount(host,u,api,sameUser){
       intro:'사업장을 선택하면 경영방침과 목표를 출력하고 게시 사진을 제출·확인할 수 있습니다.',
       decorate:(b,s,item,compact)=>b.classList.add(compact?'policy-rail-child':'policy-document-card')});
     main=view.main;view.rail.classList.add('policy-rail');
-    await reload(false);
+    siteId=preferred||null;kind=null;await reload(!!preferred);
   }
   return {open,catalog,leave,canLeave,canSuspend,badges};
 }

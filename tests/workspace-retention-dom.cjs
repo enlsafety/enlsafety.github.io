@@ -7,7 +7,7 @@ const until=async(fn,label)=>{for(let i=0;i<400;i++){if(fn())return;await new Pr
 (async()=>{
  const f=await orgFixture();
  try{
- for(const name of ['20261117000000_risk_assessment_folders','20261117000100_open_risk_assessment_module','20261117042933_risk_assessment_records'])await f.db.exec(fs.readFileSync('supabase/migrations/'+name+'.sql','utf8'));
+ for(const name of ['20261117000000_risk_assessment_folders','20261117000100_open_risk_assessment_module','20261117042933_risk_assessment_records','20261126000002_risk_safety_review'])await f.db.exec(fs.readFileSync('supabase/migrations/'+name+'.sql','utf8'));
  for(const role of ['safety','field','manager','executive']){
   let confirms=0,answer=true;const errors=[],vc=new VirtualConsole();vc.on('jsdomError',e=>{if(!/Not implemented:|Could not load (img|link)/.test(e.message))errors.push(e.message)});
   let html=fs.readFileSync('stable412.html','utf8').replace('<head>','<head><script src="tests/integrated-home-fixture.js"></script>');

@@ -97,3 +97,28 @@
 }
 
 .sc-dialog .sc-form label[hidden]{display:none}
+
+/* One visit per weekday in the interactive grid. Print and list retain all entries. */
+.sc-panel .sc-viewport{container-type:inline-size}
+.sc-viewport .sc-calendar:not(.sc-list){--day-height:calc(12.25 * var(--sc-font));grid-auto-rows:auto}
+.sc-viewport .sc-grid .sc-day{height:max(138px,var(--day-height));min-height:0;overflow:hidden}
+.sc-viewport .sc-day>header{flex-shrink:0}
+.sc-viewport .sc-grid .sc-events{min-height:0;overflow:auto}
+.sc-viewport .sc-grid .sc-event{flex:none}
+.sc-panel .sc-day>header .sc-more{width:auto;min-width:43px;padding:2px 5px;color:white;background:#195f9a;border-radius:6px;font-size:12px;font-weight:800;white-space:nowrap}
+.sc-panel .sc-day>header .sc-more:hover{background:#103f6a}
+.sc-panel .sc-day .sc-more+[data-add]{margin-left:auto}
+.sc-full-day{display:grid;gap:12px;margin-top:14px}
+.sc-full-day .sc-event{cursor:default;padding:12px;user-select:text;-webkit-user-select:text}
+.sc-full-day .sc-event button{display:block;margin:8px 0 0 auto;min-height:40px}
+.sc-full-day .sc-leave{display:flex;align-items:center;justify-content:space-between}
+.sc-full-day .sc-leave button{margin:0}
+@container (max-width:1040px){
+ .sc-viewport .sc-calendar:not(.sc-list){--day-height:calc(16.5 * var(--sc-font))}
+ .sc-panel .sc-grid .sc-day>header{padding-inline:4px}
+ .sc-panel .sc-grid .sc-day>header strong{font-size:min(14px,calc(1.1 * var(--sc-font)))}
+}
+@media(any-pointer:coarse){
+ .sc-viewport .sc-calendar:not(.sc-list){--day-height:calc(19.5 * var(--sc-font))}
+ .sc-panel .sc-day>header .sc-more{min-height:32px}
+}

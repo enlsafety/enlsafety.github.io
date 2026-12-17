@@ -184,7 +184,7 @@
  const sidebarKeys=new Set('home incident risk tbm organization training safety-card budget health training-new-hire training-regular training-msds training-special-substance training-special-flammable msds support system policy law voice emergency ppe ergonomics rules favorites history approvals notices documents dashboard bulletins schedule'.split(' '));
  function sidebarIcon(key,custom){
   const id=sidebarKeys.has(key)?key:'module';
-  const use='<use href="assets/sidebar-outline-r188.svg#'+id+'"/>';
+  const use=key==='personnel'?'<circle cx="9" cy="7" r="4"/><path d="M2 21v-2a7 6 0 0 1 13-3M19 12v9m-4.5-4.5h9"/>':'<use href="assets/sidebar-outline-r188.svg#'+id+'"/>';
   const glyph=custom?'<g transform="translate(0 1) scale(.74)">'+use+'</g><text x="23" y="22" text-anchor="end" font-family="system-ui,sans-serif" font-size="10" font-weight="800" fill="currentColor" stroke="none">'+custom+'</text>':use;
   return '<svg class="hub-nav-picto" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+glyph+'</svg>';
  }
@@ -345,6 +345,7 @@
  }
  function mount(host,u,{go,icons,names,featureName,manageCards}){
   const admin=u.role==='safety',userKey=JSON.stringify([u.id||u.personnelId,u.role,u.siteId||'']);let catalog=null,content={notices:[],events:[],favorites:[]},loaded=false,contentError='',recent=[],recentError='',busy=false;
+  const fieldAccount=['field','worker'].includes(u.role);
   const sameUser=()=>{const a=currentUser?.();return a&&JSON.stringify([a.id||a.personnelId,a.role,a.siteId||''])===userKey&&host.isConnected};
   const action=(key,label,cls='')=>'<button type="button" class="'+cls+'" data-hub="'+key+'"'+(key==='notifications'?' aria-label="알림센터"':key==='menu'?' aria-label="메뉴 열기"':key==='search'?' aria-label="통합검색"':'')+'>'+label+'</button>';
   const panel=(key,title,icon,more)=>'<section class="hub-panel hub-'+key+'"><header><h2>'+svg(icon,icons)+title+'</h2>'+action(key,more||'더보기 ›')+'</header><div data-list="'+key+'"><p class="hub-empty">불러오는 중입니다.</p></div></section>';
@@ -407,6 +408,7 @@
     return documentMenuInfo(key.slice('document:'.length));
   }
   const moduleAvailable=m=>!!m&&m.enabled!==false&&m.canEnter!==false&&m.state!=='hidden'&&(m.state==='live'||m.preview);
+  const canRegister=()=>window.enlCanRegisterPersonnel?.(u)&&(!admin||moduleAvailable(entry('system')));
   const entering=new Map();
   async function allowed(key){
     const m=entry(key);if(!moduleAvailable(m)){status.textContent='현재 접근할 수 없는 업무입니다.';return false;}
@@ -442,7 +444,7 @@
   const canManageBoard=item=>admin||(item.kind==='request'&&u.role==='field'&&['현장소장','파트장','서무'].includes(u.position)&&item.created_by===(u.id||u.personnelId)&&item.site_id===u.siteId);
   const sidebarBuiltins={safetyCard:{title:'안전관리카드',icon:'safety-card'},boards:{title:'게시판',icon:'bulletins'}};
   const boardKey=kind=>Object.keys(boards).find(key=>boards[key].kind===kind);
-  const builtins={...Object.fromEntries(Object.entries(boards).map(([key,b])=>[key,b.title])),home:'통합 홈',safetyCard:sidebarBuiltins.safetyCard.title,support:'공통업무지원서비스',schedule:'일정관리',recent:'최근 업무 기록',inquiry:admin?'문의함':'안전관리자 문의'};
+  const builtins={...Object.fromEntries(Object.entries(boards).map(([key,b])=>[key,b.title])),home:'통합 홈',safetyCard:sidebarBuiltins.safetyCard.title,support:'공통업무지원서비스',schedule:'일정관리',personnel:'근무자 등록',recent:'최근 업무 기록',inquiry:admin?'문의함':'안전관리자 문의'};
   let stripSignature='';
   let active='home',request=0,incidentView='',inquiryOrigin='home';
   const strip=document.createElement('nav');
@@ -459,7 +461,7 @@
     const selectedFeature=documentInfo(active)?.key||active;
     const trainingGroup=host.querySelector('.hub-training-menus');
     if(trainingGroup){const selected=!!documentMenuItems().find(m=>m.key==='training')?.children?.some(m=>m.key===selectedFeature);trainingGroup.classList.toggle('has-active',selected);if(selected)trainingGroup.open=true;}
-    const selectedMenu=boards[active]?'boards':['home','support','safetyCard','schedule'].includes(active)?active:'feature:'+selectedFeature;
+    const selectedMenu=boards[active]?'boards':['home','support','safetyCard','schedule','personnel'].includes(active)?active:'feature:'+selectedFeature;
     host.querySelectorAll('.hub-sidebar nav [data-hub]').forEach(b=>{
       const selected=b.dataset.hub===selectedMenu&&(selectedMenu!=='feature:incident'||!!b.closest('.hub-document-menus')===(active==='document:incident'));b.classList.toggle('on',selected);
       if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
@@ -559,7 +561,25 @@
     for(const key of new Set([...opened,active]))if(!canLeave(false,key))return false;
     return true;
   };
-  function showTab(key,historyScope='all',fromMenu=false){
+  host.updateLocation=()=>{
+    if(!sameUser())return {};
+    const panel=[...host.querySelectorAll('[data-list-workspace]')].find(n=>n.dataset.listWorkspace===active);
+    const site=active==='personnel'?document.getElementById('registrationSite')?.value:
+      panel?.querySelector('.org-folder[aria-expanded=true]')?.dataset.siteId;
+    return {key:active,site,doc:panel?.querySelector('.org-submenu [aria-current=page]')?.dataset.doc,
+      schedule:panel?._schedule?.snapshot(),tab:document.querySelector('#view [data-sa415-tab].on')?.dataset.sa415Tab,
+      card:active==='safetyCard'?history.state?.enlCard?.id:undefined,
+      post:boards[active]&&history.state?.enlBoardPost?.key===active?history.state.enlBoardPost.id:undefined};
+  };
+  async function openDocuments(tool,key,resume){
+    await tool.open(resume?.site);
+    if(!resume?.doc||!sameUser()||active!==key)return;
+    const panel=host.querySelector('[data-list-workspace="'+key+'"]');
+    const choice=[...panel.querySelectorAll('.org-submenu [data-doc]')].find(b=>
+      b.dataset.owner===resume.site&&b.dataset.doc===resume.doc);
+    if(choice&&!choice.disabled)choice.click();
+  }
+  function showTab(key,historyScope='all',fromMenu=false,resume){
     if(active==='incident')incidentView=currentView;
     if(key==='inquiry'&&key!==active)inquiryOrigin=active;
     if(active==='safetyCard'&&history.state?.enlCard?.owner===userKey)history.replaceState({enlModuleEntry:userKey},'');
@@ -573,23 +593,27 @@
     active=key;host.classList.remove('hub-menu-open','hub-editing');
     host.querySelector('.hub-edit-toggle')?.replaceChildren('편집');status.textContent='';
     placeFrame(view);
-    const native={home:'platform',system:'system-admin',history:'common-history',recent:'history',inquiry:['field','worker'].includes(u.role)?'field-inquiry':'inquiry',notices:'notice-center',incident:incidentView||(['field','worker'].includes(u.role)?'home':'stats')};
+    const native={personnel:'personnel',home:'platform',system:'system-admin',history:'common-history',recent:'history',inquiry:['field','worker'].includes(u.role)?'field-inquiry':'inquiry',notices:'notice-center',incident:incidentView||(['field','worker'].includes(u.role)?'home':'stats')};
     restoringTab=saved||null;
     if(!saved&&(key==='history'||key==='recent'))window.enlRequestHistory?.(historyScope);
     go(saved?.route||native[key]||'platform-tool');
     if(saved){if(key==='safetyCard')safetyCards.remember();return;}
-    if(key==='document:incident')incidentDocuments();
-    if(key==='organization')org.open();
-    if(key==='policy')policy.open();
-    if(key==='risk')risk.open();
-    if(key==='safetyCard')safetyCards.open();
+    if(key==='document:incident')incidentDocuments(resume?.site);
+    if(['organization','policy','risk'].includes(key))openDocuments({organization:org,policy,risk}[key],key,resume);
+    if(key==='safetyCard'){
+      if(resume?.card)history.replaceState({...history.state,enlCard:{owner:userKey,id:resume.card}},'');
+      safetyCards.open();
+    }
     if(key==='approvals')approvalWorkspace();
-    if(boards[key])listBoard(key);
-    if(key==='schedule')listSchedule();
+    if(boards[key])listBoard(key).then(()=>{
+      if(resume?.post&&active===key&&sameUser())readContent({id:resume.post,kind:boards[key].kind},key);
+    });
+    if(key==='schedule')listSchedule(resume?.schedule);
     if(key==='home'){renderArtwork(host);loadContent();loadRecent();loadBanners();}
     window.scrollTo(0,0);
   }
-  async function selectTab(key,closing=false,historyScope='all',fromMenu=false){
+  async function selectTab(key,closing=false,historyScope='all',fromMenu=false,resume){
+    if(key==='safetyCard'&&fieldAccount||key==='personnel'&&!canRegister())return false;
     if(key==='boardAll')key='bulletins';
     if(key==='safetyCard'&&!safetyCards){status.textContent='안전관리카드를 불러오지 못했습니다. 새로고침해 주세요.';return false;}
     if(key==='organization'&&!org){status.textContent='조직도 화면을 불러오지 못했습니다. 새로고침해 주세요.';return false;}
@@ -609,7 +633,7 @@
     if(token!==request||!sameUser())return false;
     if(key!==active&&!canLeave(true))return false;
     if(fromMenu&&opened.includes(key)&&!canLeave(false,key))return false;
-    showTab(key,historyScope,fromMenu);return true;
+    showTab(key,historyScope,fromMenu,resume);return true;
   }
   async function closeTab(key){
     if(key==='home')return;
@@ -641,7 +665,7 @@
   host.leaveInquiry=()=>selectTab(opened.includes(inquiryOrigin)?inquiryOrigin:'home');
   host.syncWorkView=(view,actor)=>{
     if(JSON.stringify([actor.id||actor.personnelId,actor.role,actor.siteId||''])!==userKey)return;
-    const fixed={platform:'home',history:'recent',inquiry:'inquiry','field-inquiry':'inquiry','common-history':'history','notice-center':'notices','system-admin':'system',more:'system'};
+    const fixed={personnel:'personnel',platform:'home',history:'recent',inquiry:'inquiry','field-inquiry':'inquiry','common-history':'history','notice-center':'notices','system-admin':'system',more:'system'};
     const next=fixed[currentView]||(currentView==='platform-tool'?active:'incident');
     if(!opened.includes(next))opened.push(next);
     active=next;placeFrame(view);
@@ -746,6 +770,11 @@
     nav.innerHTML=action('home',sidebarIcon('home')+'<span>홈</span>',active==='home'?'on':'');
     nav.firstElementChild.onclick=()=>selectMenu('home');
     const scheduleButton=document.createElement('button');scheduleButton.type='button';scheduleButton.dataset.hub='schedule';scheduleButton.innerHTML=sidebarIcon('schedule')+'<span>일정관리</span>';scheduleButton.onclick=()=>selectMenu('schedule');nav.append(scheduleButton);
+    if(canRegister()){
+      const register=document.createElement('button');register.type='button';register.dataset.hub='personnel';
+      register.innerHTML=sidebarIcon('personnel')+'<span>근무자 등록</span>';
+      register.onclick=()=>selectMenu('personnel');nav.append(register);
+    }
     if(admin){
       const edit=editPanel.querySelector('[data-edit]'),cancel=editPanel.querySelector('[data-cancel]');
       edit.textContent=sidebarDraft?'순서 저장':'편집모드';edit.disabled=!catalog||savingSidebar;
@@ -754,7 +783,7 @@
     const numbered=documentMenuItems();
     // Keep the primary accident shortcut, with the same destination under 10. 사고관리.
     const grouped=new Set(numbered.filter(m=>m.key!=='incident').map(m=>m.key));
-    const order=(sidebarDraft||sidebarOrder()).filter(k=>!grouped.has(k));
+    const order=(sidebarDraft||sidebarOrder()).filter(k=>!grouped.has(k)&&!(fieldAccount&&k==='safetyCard'));
     for(const [i,key] of order.entries()){
       const m=entry(key),support=key==='support',builtin=sidebarBuiltins[key];
       const hidden=catalog?.omitted?.includes(key)||m?.state==='hidden';
@@ -1008,7 +1037,7 @@
     window.scrollTo(0,Number(detail.dataset.listScroll)||0);
   }
   host.boardHistory=state=>{
-    if(state?.enlCard?.owner===userKey&&sameUser()){
+    if(!fieldAccount&&state?.enlCard?.owner===userKey&&sameUser()){
       if(active==='safetyCard')safetyCards.restore(state.enlCard.id);
       else{
         const retained=retainedTabs.has('safetyCard');
@@ -1211,17 +1240,22 @@
     await load();
   }
   function scheduleContext(){return {host,admin,api,sameUser,changed:loadContent,sites:async()=>{if(admin&&!content.publicationSites)await loadContent();return content.publicationSites||data.sites||[];}};}
-  function listSchedule(){
+  function listSchedule(restore){
     let panel=host.querySelector('[data-list-workspace="schedule"]');
     if(!panel){panel=document.createElement('section');panel.className='hub-tool-panel';panel.dataset.listWorkspace='schedule';host.append(panel);}
     panel.hidden=false;
-    return window.ENLSchedule.mount(panel,scheduleContext());
+    return window.ENLSchedule.mount(panel,{...scheduleContext(),restore});
   }
   function search(){const d=dialog(host,'통합검색'),box=d.querySelector('.hub-dialog-body');box.innerHTML='<label class="hub-search-label">검색어<input type="search" placeholder="메뉴, 사고, 공지사항, 일정 검색" maxlength="100"></label><p>조회 권한이 있는 현재 자료에서 검색합니다.</p><div data-results></div>';const input=box.querySelector('input'),out=box.querySelector('[data-results]');const paint=()=>{out.replaceChildren();const q=input.value.trim().toLocaleLowerCase();if(!q)return;let count=0;for(const m of items().filter(m=>m.state!=='hidden'&&featureName(m).toLocaleLowerCase().includes(q))){rowButton(out,featureName(m),'업무 메뉴',()=>{d.close();clickFeature(m.key)});count++}if(entry('incident')?.state==='live'&&entry('incident')?.enabled!==false&&entry('incident')?.canEnter!==false)for(const i of scopedIncidents().filter(i=>[i.eventType,i.summary,siteById(i.siteId)?.name].join(' ').toLocaleLowerCase().includes(q)).slice(0,30)){rowButton(out,i.eventType||'사고보고',siteById(i.siteId)?.name||'',()=>openIncident(i.id));count++}for(const x of [...content.notices,...content.events].filter(x=>[x.title,x.body].join(' ').toLocaleLowerCase().includes(q))){rowButton(out,x.title,x.kind==='notice'?'공지사항':'일정',()=>{d.close();readContent(x)});count++}if(!count)out.innerHTML='<p class="hub-empty">검색 결과가 없습니다.</p>'};input.oninput=paint;input.focus()}
   function guide(){const d=dialog(host,'모듈 안내');d.querySelector('.hub-dialog-body').innerHTML='<p>운영 중인 업무는 카드를 눌러 바로 이용할 수 있습니다. 구현 중인 업무는 관리자가 허용한 시험 사용자만 진입합니다.</p><p>공지사항과 일정은 안전관리자가 등록하고 대상 사업장의 사용자에게 공유합니다.</p>'+(admin?'<p>편집을 누르면 이름 수정, 접근 설정, 순서 이동 도구가 나타납니다. 손잡이를 끌거나 접근 설정의 앞으로/뒤로 버튼으로 순서를 변경하세요.</p>':'')}
   function dispatch(key){if(key.startsWith('feature:'))return clickFeature(key.slice(8));if(key==='boards')return selectTab('bulletins');if(key==='safetyCard')return selectTab(key);if(key==='home'){if(host.classList.contains('hub-incident-workspace'))return window.enlReturnToPlatform(u);host.classList.remove('hub-menu-open');window.scrollTo({top:0,behavior:'smooth'})}else if(key==='menu'||key==='close-menu')host.classList.toggle('hub-menu-open',key==='menu');else if(key==='support')support();else if(key==='search')search();else if(key==='notifications')clickFeature('notices');else if(key==='manage-cards'&&admin)manageCards();else if(key==='edit'){host.classList.toggle('hub-editing');host.querySelector('.hub-edit-toggle').textContent=host.classList.contains('hub-editing')?'편집 완료':'편집'}else if(key==='guide')guide();else if(key==='favorites')favorites();else if(key==='bulletins'||key==='schedule')selectTab(key);else if(key==='approvals')openApprovalList();else if(key==='recent')selectTab('recent');}
   host.querySelectorAll('[data-hub]').forEach(b=>{if(!b.closest('.hub-sidebar nav'))b.onclick=()=>dispatch(b.dataset.hub)});
-  function afterCards(c){catalog=c;historyShortcuts();navigation();paintTabs();paintApprovals();renderArtwork(host);org?.catalog(entry('organization'));policy?.catalog(entry('policy'));risk?.catalog(entry('risk'));}
+  function afterCards(c){catalog=c;historyShortcuts();navigation();paintTabs();paintApprovals();renderArtwork(host);org?.catalog(entry('organization'));policy?.catalog(entry('policy'));risk?.catalog(entry('risk'));
+    const resume=window.enlTakeUpdateLocation?.(u,'platform');
+    if(typeof resume?.key==='string'&&resume.key!=='home'&&active==='home'&&currentView==='platform'&&sameUser()){
+      selectTab(resume.key,false,'all',false,resume);
+    }
+  }
   function historyShortcuts(){
     let nav=host.querySelector('.hub-history-shortcuts');if(!nav){nav=document.createElement('nav');nav.className='hub-history-shortcuts hub-category-tabs';nav.setAttribute('aria-label','업무 기록 바로가기');host.querySelector('.hub-support>h2').after(nav)}
     const m=entry('history');nav.hidden=!window.enlHistoryAvailable?.(u)||!m||m.canEnter===false||m.enabled===false||m.state!=='live';nav.replaceChildren();
@@ -1255,7 +1289,7 @@
   const bannerRenew=setInterval(()=>{if(!sameUser()){clearInterval(bannerRenew);window.removeEventListener('enl-banners-changed',bannerRefresh)}else if(active==='home')loadBanners()},3600000);
   const recentRefresh=()=>{if(sameUser())loadRecent();else window.removeEventListener('enl-activity-changed',recentRefresh)};window.addEventListener('enl-activity-changed',recentRefresh);
   navigation();loadContent();loadRecent();
-  if(history.state?.enlCard?.owner===userKey)queueMicrotask(()=>{if(sameUser())selectTab('safetyCard');});
+  if(!fieldAccount&&history.state?.enlCard?.owner===userKey)queueMicrotask(()=>{if(sameUser())selectTab('safetyCard');});
   return {area,services,status,addShortcut,afterCards,selectTab};
  }
  document.addEventListener('input',ev=>{

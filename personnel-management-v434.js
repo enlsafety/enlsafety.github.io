@@ -81,7 +81,7 @@
     if(!isFieldManager(u))return;
     ensureCss();currentView='personnel';
     const root=document.getElementById('view');if(!root)return;
-    root.innerHTML=`<section class="pm434"><section class="panel"><div class="pm434-head"><div><div class="ey">SITE PERSONNEL</div><h2>사업장 근무자 관리</h2><p>${ex(siteLabel(u.siteId))}의 일반근로자를 등록·수정·퇴사·삭제할 수 있습니다.</p></div><button type="button" class="pm434-back" id="pm434Back">← 현장 홈</button></div></section><div id="pm434Body"><section class="panel"><div class="empty compact">근무자 명단을 불러오는 중입니다.</div></section></div></section>`;
+    root.innerHTML=`<section class="pm434"><section class="panel"><div class="pm434-head"><div><div class="ey">SITE PERSONNEL</div><h2>근무자 등록</h2><p>${ex(siteLabel(u.siteId))}의 일반근로자를 등록·수정·퇴사·삭제할 수 있습니다.</p></div><button type="button" class="pm434-back" id="pm434Back">← 현장 홈</button></div></section><div id="pm434Body"><section class="panel"><div class="empty compact">근무자 명단을 불러오는 중입니다.</div></section></div></section>`;
     document.getElementById('pm434Back').onclick=()=>window.enlFieldHome?.(u);
     const body=root.querySelector('#pm434Body');
     const stillOpen=()=>body.isConnected&&currentView==='personnel'&&currentUser()?.id===u.id&&currentUser()?.siteId===u.siteId;
@@ -100,7 +100,18 @@
       document.getElementById('pm434Delete')?.addEventListener('click',async()=>{if(!selected||!confirm(`${selected.name} 근무자 정보를 완전히 삭제할까요?\n잘못 등록한 정보일 때만 삭제해 주세요.`))return;try{await window.enlAuthApi({action:'personnel_delete',actor:actor(u),personnelId:selected.personnel_id});if(stillOpen())await renderFieldPersonnel(u,'');alert('근무자 정보가 삭제되었습니다.')}catch(e){alert('근무자 정보를 삭제하지 못했습니다.')}});
     }catch(e){if(stillOpen())body.innerHTML='<section class="panel"><div class="empty">근무자 명단을 불러오지 못했습니다.</div></section>'}
   }
-  window.enlRenderPersonnelPage=renderFieldPersonnel;
+  window.enlCanRegisterPersonnel=u=>u?.role==='safety'||(isFieldManager(u)&&!!u.siteId);
+  window.enlRenderPersonnelPage=u=>{
+    if(currentView!=='personnel'||!window.enlCanRegisterPersonnel(u)||currentUser()?.id!==u.id)return;
+    const root=document.getElementById('view');
+    if(!root)return;
+    // Background data refreshes must not reset the selected site or an in-progress form.
+    const owner=JSON.stringify([u.id,u.role,u.siteId||'']);
+    if(root.firstElementChild?.registrationOwner===owner)return;
+    const pending=u.role==='safety'?window.enlAdminRegistration(root,u):renderFieldPersonnel(u);
+    if(root.firstElementChild)root.firstElementChild.registrationOwner=owner;
+    return pending;
+  };
 
   function mergeHqBatch(serverUsers){
     if(!Array.isArray(data?.users))data.users=[];
