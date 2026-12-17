@@ -83,7 +83,7 @@
     if(!i||i.bulkInvalidation?.active||historicalClosed(i))return {};
     return {report:i.status==='reported'?'최초보고 검토':i.status==='supplement_submitted'?'보완자료 검토':'',
       plan:i.status==='approved'&&!safetyHasPlan(i)&&i.corrective?.status!=='approved',
-      review:i.status==='approved'&&i.corrective?.status==='submitted'};
+      review:i.status==='approved'&&i.corrective?.status==='submitted'&&window.ENLApprovalSheet?.activeMarks(i).length===2};
   }
   window.enlSafetyWork=safetyWork;
   function safetyActionCounts(u){

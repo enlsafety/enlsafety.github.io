@@ -127,6 +127,14 @@ async function secureOffice(t:any,p:any,b:any,s:string,cred:any){
 }
 
 async function binding(t:any,p:any,b:any){
+ if(b.kind==='closing'){
+  if(!['field','safety'].includes(p.role)||b.confirm!==true||typeof b.id!=='string'||typeof b.note!=='string'||b.note.length>2000)return;
+  const [r]=await t`select site_id,private.enl_closing_step(payload::jsonb,${p.key}) route,
+    payload::jsonb->>'_syncVersion' as version,encode(sha256(convert_to(payload::jsonb::text,'UTF8')),'hex') digest
+    from public.enl_incident_active where incident_id=${b.id}`;
+  if(!r?.route?.canSign||b.version!==Number(r.version)||r.route.stage!==b.stage||p.role==='field'&&(p.site_id!==r.site_id||b.note))return;
+  return {type:'closing',id:b.id,version:b.version,path:r.route,note:b.note.trim(),digest:r.digest};
+ }
  if(b.kind)return officeBinding(t,p,b);
  if(b.confirm!==true||typeof b.id!=='string'||!b.id)return;
  if(p.role==='worker'){
@@ -303,7 +311,7 @@ Deno.serve(async(req:Request)=>{
  if(raw.length>1260000)return fail('size',413);
  let b:any;try{b=JSON.parse(raw)}catch{return fail('json',400)}
  if(raw.length>64000&&b?.action!=='paper')return fail('size',413);
- if(b?.action==='health')return reply({version:'passkeys-v2'});
+ if(b?.action==='health')return reply({version:'passkeys-v3'});
  if(!b||typeof b.action!=='string')return fail();
  const sql=postgres(Deno.env.get('SUPABASE_DB_URL')!,{prepare:false,max:1,connect_timeout:6});
  try{return await sql.begin((tx:any)=>run(tx,b))}

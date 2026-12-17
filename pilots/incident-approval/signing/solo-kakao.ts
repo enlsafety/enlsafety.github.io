@@ -32,12 +32,12 @@ export async function health(){
  const items=await Promise.all(['SIGN','NOTICE','RESULT'].map(async k=>[k,await template(k)]));
  return {registered:Object.fromEntries(registeredNames.map(k=>[k,!!env('SOLAPI_'+k)])),templates:Object.fromEntries(items)};
 }
-const descriptions:Record<string,string>={'solo-clerk':'사고 기안 제출','solo-chief':'현장조치 결과 등록','solo-safety':'사고 검토 및 재발방지조치 확인','solo-manager':'사고보고 열람','solo-exec1':'경영진 결재','solo-exec2':'경영진 결재','solo-hq1':'테스트 사고 임시 결재','solo-hq2':'테스트 사고 임시 결재','solo-president':'최종 결재'};
+const descriptions:Record<string,string>={'solo-clerk':'재발방지조치 작성','solo-chief':'재발방지조치 확인','solo-safety':'재발방지조치 검토','solo-manager':'사고보고 열람','solo-exec1':'경영진 결재','solo-exec2':'경영진 결재','solo-hq1':'테스트 사고 임시 결재','solo-hq2':'테스트 사고 임시 결재','solo-president':'최종 결재'};
 export async function flush(sql:any){
- const jobs=await sql`select i.account_id from enl_solo_test.invitations i,enl_solo_test.campaign c where c.live and c.case_id is not null and i.state='ready' order by i.account_id`;
+ const jobs=await sql`select i.account_id from enl_solo_test.invitations i,enl_solo_test.campaign c where c.live and c.case_id is not null and i.state='ready' and (i.account_id<>'solo-clerk' or exists(select 1 from enl_solo_test.enl_incident_shared x where x.incident_id=c.case_id and x.payload#>>'{corrective,status}'='submitted')) order by i.account_id`;
  const lookups=new Map();
  for(const j of jobs){
-  const kind=['solo-chief','solo-manager'].includes(j.account_id)?'NOTICE':'SIGN';
+  const kind=j.account_id==='solo-manager'?'NOTICE':'SIGN';
   if(!lookups.has(kind))lookups.set(kind,await template(kind));
   const spec=lookups.get(kind);if(!spec.usable)continue;
   const row=await sql.begin(async(tx:any)=>{

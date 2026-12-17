@@ -74,6 +74,62 @@
   };
   return container;
  }
+ async function mountClosing(modal,box,i,u){
+  if(i.status!=='approved'||i.corrective?.status!=='submitted'||!['field','safety'].includes(u.role))return;
+  const viewer=actor(),version=i._syncVersion,id=i.id;
+  const live=()=>box.isConnected&&viewer.id===actor().id&&viewer.role===actor().role;
+  const msg=document.createElement('p');msg.className='closing-stage';msg.setAttribute('role','status');msg.textContent='서명 순서를 확인하고 있습니다.';box.append(msg);
+  const review=modal.querySelector('#prev429ReviewForm');
+  const button=review?.querySelector('#prev429Approve')||document.createElement('button');
+  button.disabled=true;
+  let route;
+  try{({route}=await window.enlIncidentApi({action:'closing_status',actor:viewer,incidentId:id,expectedVersion:version}))}
+  catch(err){if(live())msg.textContent='최신 서명 순서를 확인하지 못했습니다. 화면을 닫고 새로고침해 주세요.';return}
+  if(!live()||!route)return;
+  const {stage,canSign,hasChief,ready,substitute}=route;
+  const duty=stage==='author'?(substitute?'현장소장 대행':'서무'):stage==='chief'?'현장소장':'안전관리자';
+  const label={author:'작성',chief:'확인',safety:'검토'}[stage];
+  const note=review?.querySelector('#prev429Review');
+  if(!ready||!hasChief){
+   msg.textContent=!ready?'조치 완료일과 증빙을 확인하세요. 빠진 항목은 안전관리자가 보완 요청할 수 있습니다.':'현장소장 계정이 지정되어야 서명을 시작할 수 있습니다.';
+   return;
+  }
+  const slot=box.querySelector('[data-approval-group="origin"] tbody td');
+  if(slot&&stage==='author')slot.querySelector('.enl-approval486-name').textContent=duty;
+  msg.textContent=label+' 서명 대기 · '+duty;
+  if(!canSign)return;
+  const text={author:'사고보고와 조치결과를 작성자로서 확인했습니다.',chief:'현장소장으로서 사고 내용과 재발방지조치 이행을 확인했습니다.',safety:'안전관리자로서 재발방지조치의 적정성을 검토했습니다. 서명 후 경영진에게 결재를 요청합니다.'}[stage];
+  msg.textContent='내 서명 차례 · '+label+' ('+duty+')';
+  if(!review){
+   button.type='button';button.className='primary';button.dataset.closingSign=stage;
+   box.appendChild(button);
+  }
+  button.textContent=label+' 전자서명'+(stage==='safety'?' 및 경영진 결재 요청':'');
+  button.disabled=false;
+  const submit=async event=>{
+   event?.preventDefault();
+   if(button.disabled||!live())return;
+   if(stage==='safety'&&!review){window.openUnifiedCorrectiveModal(id,currentUser());return}
+   const opinion=note?.value.trim()||'';
+   if(opinion.length>2000)return alert('검토 의견은 2,000자까지 입력하세요.');
+   if(!confirm(text+'\n\n'+(substitute&&stage==='author'?'서무가 없어 소장이 작성합니다. 작성 후 확인 서명을 별도로 진행하세요.\n':'')+u.name+' 님의 패스키로 '+label+' 서명을 진행할까요?'))return;
+   const controls=[button,note,review?.querySelector('#prev429Reject')].filter(Boolean);
+   controls.forEach(b=>b.disabled=true);
+   let ticket;
+   try{
+    ticket=await window.enlPasskeys.sign(u,{kind:'closing',id,version,stage,note:opinion});
+    if(!live()||!ticket)return;
+    const result=await window.enlIncidentApi({action:'closing_sign',actor:viewer,incidentId:id,expectedVersion:version,stage,note:opinion,passkeyTicket:ticket},20000);
+    if(!live())return;
+    window.enlAcceptSavedIncident(result.incident);closeModal();renderShell(currentUser());
+    if(stage==='author'&&substitute){alert('작성 서명을 저장했습니다. 조치 이행 내용을 확인한 뒤 확인란에 별도로 서명해 주세요.');window.openUnifiedCorrectiveModal(id,currentUser())}
+    else alert(stage==='author'?'작성 서명을 저장했습니다. 다음은 현장소장 확인입니다.':stage==='chief'?'현장소장 확인을 저장했습니다. 다음은 안전관리자 검토입니다.':'검토 서명을 저장하고 경영진 결재를 요청했습니다.');
+   }catch(err){
+    if(live())alert(!ticket?window.enlPasskeys.message(err):'서명 결과를 확인하지 못했습니다. 새로고침 후 최신 문서와 결재 순서를 확인하세요.');
+   }finally{controls.forEach(b=>b.disabled=false)}
+  };
+  if(review)review.onsubmit=submit;else button.onclick=submit;
+ }
  async function decide(i,decision,button){
   const note=decision==='reject'?prompt('반려 사유를 입력해 주세요.'):'';if(decision==='reject'&&!note?.trim())return;
   if(!confirm(decision==='approve'?'사고보고와 재발방지조치를 확인하고 결재할까요?':'반려하고 안전관리자에게 재검토를 요청할까요?'))return;
@@ -205,9 +261,9 @@
   if(u.role==='executive'&&awaitingSafety(i)){const p=document.createElement('p');p.textContent='사고보고와 재발방지조치에 대한 안전관리자 승인 후 결재할 수 있습니다.';box.appendChild(p)}
   if(canPrintFinal(i,u)){const b=document.createElement('button');b.dataset.finalPdf='';b.textContent=u.role==='field'?'종결사고 결재본 PDF 출력':'종결보고서 PDF 출력';b.onclick=()=>printDocument(i);box.appendChild(b)}
   if((i.acknowledgements||[]).length){const old=document.createElement('details');old.dataset.priorApprovals='';old.innerHTML='<summary>과거 결재기록 (읽기 전용)</summary>'+i.acknowledgements.map(s=>'<p>'+e(s.name)+' / '+e(s.ackAt||s.readAt||'')+'</p>').join('');box.appendChild(old)}
-  if(box.childNodes.length){const head=modal.querySelector('.modal-head');if(head)head.insertAdjacentElement('afterend',box);else modal.prepend(box);refreshReads(modal,i.id);}
+  if(box.childNodes.length){const head=modal.querySelector('.modal-head');if(head)head.insertAdjacentElement('afterend',box);else modal.prepend(box);refreshReads(modal,i.id);mountClosing(modal,box,i,u);}
  }
- const style=document.createElement('style');style.textContent='[data-executive-record]{min-width:0;max-width:100%;box-sizing:border-box}[data-executive-record]>h3{font-size:14px}[data-executive-record]>p{font-size:12px}[data-executive-record] button{min-height:44px;margin:5px;max-width:100%;white-space:normal}';
+ const style=document.createElement('style');style.textContent='[data-executive-record]{min-width:0;max-width:100%;box-sizing:border-box}[data-executive-record]>h3{font-size:14px}[data-executive-record]>p{font-size:12px}[data-executive-record] .closing-stage{font-size:15px;font-weight:700;color:#145486;background:#eaf5ff;border-left:4px solid #347fb9;padding:9px 12px;margin:10px 0;line-height:1.5;overflow-wrap:anywhere}[data-executive-record] [data-closing-sign]{margin:0;width:100%}[data-executive-record] button{min-height:44px;margin:5px;max-width:100%;white-space:normal}';
  style.textContent+=`
  [data-executive-record] details:has([data-approval-recall])>summary{cursor:pointer;font-weight:700;padding:12px 0;color:#254d73}
  [data-approval-recall] label{display:block}[data-approval-recall] input{display:block;box-sizing:border-box;width:100%;min-height:42px}

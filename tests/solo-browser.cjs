@@ -25,8 +25,8 @@ const origin='https://safety.enlife.co.kr',path='pilots/incident-approval/signin
    const data={solo_info:{accounts:[{id:'solo-clerk',name:'QA 서무',state:'ready',site:'QA'}],templates:{SIGN:{state:'APPROVED',usable:true}},caseId:'qa'},
     solo_login:{user:{id:'solo-clerk',name:'QA',role:'field'},roleSession:'qa',caseId:'qa'},
     links:{links:[{token:'qa',name:'QA 서무'}]},status:{document:{incident:'가상 사례'},state:'draft',receipts:[],phase:'author'},
-    open:{name:'QA',phase:'기안 제출',choices:['submit'],document:{id:'qa',phase:'author',incident:'가상 사례',photos:[]},docHash:'qa',consent:{submit:'검수에 동의합니다.'}},
-    sign:{completed:true,decision:'submit'}};
+    open:log.includes('submit_initial')?{name:'QA',phase:'작성',choices:['approve'],document:{id:'qa',phase:'corrective',closingStage:'author',photos:[]},docHash:'qa',consent:{approve:'작성합니다.'}}:{name:'QA',unsigned:true,phase:'기안 제출',choices:['submit'],document:{id:'qa',phase:'author',incident:'가상 사례',photos:[]},docHash:'qa',consent:{submit:'검수에 동의합니다.'}},
+    submit_initial:{completed:true,unsigned:true,decision:'submit'},sign:{completed:true,decision:'approve'}};
    if(!data[b.action])throw Error('Unexpected action');
    return Response.json(data[b.action]);
   };
@@ -34,6 +34,10 @@ const origin='https://safety.enlife.co.kr',path='pilots/incident-approval/signin
  await p.goto(origin+'/?sign=solo_00000000-0000-0000-0000-000000000000');
  const f=p.frameLocator('iframe');
  await f.locator('#roles input').fill('fixture');await f.locator('#roles button').click();
+ await f.locator('#links a').click();await f.locator('#confirm').waitFor();
+ assert.equal(await f.locator('#pad').isVisible(),false);await f.locator('#confirm').click();
+ await f.locator('#message').filter({hasText:'저장'}).waitFor();
+ assert.equal((await p.evaluate(()=>log)).includes('submit_initial'),true);
  await f.locator('#links a').click();await f.locator('#decision input[name=agree]').check();await f.locator('#confirm').click();
  await f.locator('#message').filter({hasText:'직접 서명'}).waitFor();
  assert.equal((await p.evaluate(()=>log)).includes('sign'),false);

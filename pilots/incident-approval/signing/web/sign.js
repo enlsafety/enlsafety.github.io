@@ -5,7 +5,8 @@ const host=embedded?window.frameElement?.enlTestHost:null;
 let roleSession='',caseId='',roleEpoch=0;
 const panels=['detail','sign'];
 const labels={submit:'기안 제출',approve:'승인',reject:'반려'};
-const phases={author:'기안자 서명',review:'안전관리자 사고 검토',corrective:'안전관리자 조치 확인',executive:'경영진 결재'};
+const closingNames={author:'작성 · 서무',chief:'확인 · 현장소장',safety:'검토 · 안전관리자'};
+const phases={author:'사고보고 제출',review:'안전관리자 사고 접수',corrective:'안전관리자 조치 확인',executive:'경영진 결재'};
 let user,selectedCase='',version=0,review=null,token=location.hash.slice(1),lines=[],pointer=null;
 
 function panel(id){panels.forEach(k=>$('#'+k).hidden=k!==id);}
@@ -28,12 +29,12 @@ async function detail(id){
  const links=await call('links',{id});const state=await call('status',{id});selectedCase=id;version=state.version;window.history.replaceState(null,'',location.pathname+location.search);token='';review=null;panel('detail');
  const summary=$('#summary'),doc=state.document;summary.replaceChildren();
  for(const [key,title] of [['incident','사고경위'],['plan','재발방지계획'],['result','현장조치 결과']]){summary.append(el('h3',title),el('p',doc[key]||'등록 전'));}
- $('#state').textContent=phases[state.phase]||(state.state==='closed'?'사장 최종결재 완료':state.state==='rejected'?'사고보고 반려':'재발방지계획 및 현장조치 진행');
- const history=$('#history');history.replaceChildren(...state.receipts.map(r=>el('li',phases[r.phase]+' / '+r.actor_name+' / '+labels[r.decision]+' / '+new Date(r.signed_at).toLocaleString('ko-KR')+(r.reason?' / '+r.reason:''))));
+ $('#state').textContent=closingNames[doc.closingStage]||phases[state.phase]||(state.state==='closed'?'사장 최종결재 완료':state.state==='rejected'?'사고보고 반려':'재발방지계획 및 현장조치 진행');
+ const history=$('#history');history.replaceChildren(...state.receipts.map(r=>el('li',(closingNames[r.closingStage]||phases[r.phase])+' / '+r.actor_name+' / '+labels[r.decision]+' / '+new Date(r.signed_at).toLocaleString('ko-KR')+(r.reason?' / '+r.reason:''))));
  for(const [n,li] of Array.from(history.children).entries()){const r=state.receipts[n],exp=document.createElement('details'),sum=el('summary','서명 증빙 보기'),body=el('div','');exp.append(sum,body);exp.ontoggle=()=>{if(exp.open&&!body.childNodes.length)run(()=>viewEvidence(id,r.id,body));};li.append(exp);}
  if(!history.children.length)history.append(el('li','아직 서명이 없습니다.'));
  const area=$('#links');area.replaceChildren();for(const link of links.links){
-  const div=el('div',''),a=el('a',link.name+' 서명 화면'),copy=el('button','개인 링크 복사');div.className='linkrow';a.href=personal(link.token);
+  const div=el('div',''),a=el('a',link.name+' · '+(closingNames[doc.closingStage]||phases[state.phase])),copy=el('button','개인 링크 복사');div.className='linkrow';a.href=personal(link.token);
   a.onclick=e=>{e.preventDefault();run(()=>openSign(link.token));};
   copy.className='back';copy.onclick=()=>run(async()=>{await navigator.clipboard.writeText(personal(link.token));message('개인별 링크를 복사했습니다.');});div.append(a,copy);area.append(div);
  }
@@ -52,7 +53,7 @@ async function detail(id){
  if(state.managed&&user.role==='safety'&&state.phase==='review')f.append(makeForm('기안자에게 보완 요청',[['reason','보완 요청 사항','textarea']],v=>call('request_supplement',{...v,id,version})));
  if(state.managed&&user.id==='solo-clerk'&&['supplement','rejected'].includes(state.state)){
   if(state.reviewNote)f.append(el('p',state.reviewNote));
-  f.append(makeForm('수정본 서명 준비',[['incident','수정한 사고경위','textarea']],v=>call('revise',{...v,id,version})));
+  f.append(makeForm('수정본 제출 준비',[['incident','수정한 사고경위','textarea']],v=>call('revise',{...v,id,version})));
  }
  if(user.role==='safety'&&state.state==='approved'&&['','planned','rejected'].includes(state.corrective))f.append(makeForm('재발방지계획 등록',[['plan','계획','textarea'],['owner','담당자','text'],['due','기한','date']],v=>call('plan',{...v,id,version})));
  if(user.id==='solo-chief'&&['planned','in_progress','rejected'].includes(state.corrective))f.append(makeForm('현장조치 등록',[['result','현장조치 결과','textarea'],['day','조치일','date'],['file','증빙 사진','file']],async v=>{
@@ -77,7 +78,9 @@ async function openSign(t){
   dl.append(el('dt',title),el('dd',doc[key]||'해당 단계에서 아직 등록되지 않았습니다.'));
  }
  const area=$('#document');area.replaceChildren(dl);for(const p of doc.photos){if(/^data:image\/(png|jpeg);base64,/.test(p.dataUrl)){const f=document.createElement('figure'),img=new Image();img.alt='현장조치 증빙 사진';img.src=p.dataUrl;f.append(img);area.append(f);}}
- const form=$('#decision');form.reset();form.elements.choice.replaceChildren(...r.choices.map(k=>new Option(labels[k],k)));form.elements.choice.onchange=()=>{const v=form.elements.choice.value;const cause=r.document.phase==='review'&&v==='approve';$('#cause').hidden=!cause;form.elements.causeStatus.required=cause;
+ const form=$('#decision');form.reset();$('#inkBlock').hidden=!!r.unsigned;form.elements.agree.required=!r.unsigned;
+ $('#confirm').textContent=r.unsigned?(doc.phase==='author'?'보고 제출':'접수 또는 반려 처리'):'전자서명 제출';
+ form.elements.choice.replaceChildren(...r.choices.map(k=>new Option(k==='approve'&&doc.closingStage?closingNames[doc.closingStage]:labels[k],k)));form.elements.choice.onchange=()=>{const v=form.elements.choice.value;const cause=r.document.phase==='review'&&v==='approve';$('#cause').hidden=!cause;form.elements.causeStatus.required=cause;
  form.elements.causeStatus.onchange=()=>{const required=cause&&form.elements.causeStatus.value==='analyzed';$('#causeNote').hidden=!required;form.elements.causeNote.required=required;form.elements.agree.checked=false;};form.elements.causeStatus.onchange();$('#reason').hidden=v!=='reject';form.elements.reason.required=v==='reject';$('#consent').textContent=r.consent[v];form.elements.agree.checked=false;resetInk();};form.elements.choice.onchange();
 }
 const canvas=$('#pad'),ctx=canvas.getContext('2d');
@@ -88,9 +91,9 @@ canvas.onpointerdown=e=>{if(pointer!==null||lines.length>=40)return;e.preventDef
 canvas.onpointermove=e=>{if(e.pointerId!==pointer)return;const line=lines.at(-1);if(line.length<1500)line.push(point(e));draw();};
 canvas.onpointerup=canvas.onpointercancel=()=>{pointer=null;};window.addEventListener('resize',draw);$('#clear').onclick=resetInk;
 $('#decision').onsubmit=e=>{e.preventDefault();const form=e.target,button=$('#confirm');if(button.disabled)return;button.disabled=true;run(async()=>{try{
- const d=form.elements.choice.value;if(!form.elements.agree.checked||!lines.length)throw Error('문서 확인 후 직접 서명하세요.');
- const result=await call('sign',{token,decision:d,reason:form.elements.reason.value,causeStatus:form.elements.causeStatus.value,causeNote:form.elements.causeNote.value,strokes:lines,docHash:review.docHash,consent:review.consent[d]});
- if(!result.completed)throw Error('서명 상태를 확인하세요.');resetInk();await detail(selectedCase);message(labels[result.decision]+' 서명이 저장됐습니다.');
+ const d=form.elements.choice.value;if(!review.unsigned&&(!form.elements.agree.checked||!lines.length))throw Error('문서 확인 후 직접 서명하세요.');
+ const result=await call(review.unsigned?'submit_initial':'sign',{token,decision:d,reason:form.elements.reason.value,causeStatus:form.elements.causeStatus.value,causeNote:form.elements.causeNote.value,strokes:lines,docHash:review.docHash,consent:review.consent[d]});
+ if(!result.completed)throw Error('서명 상태를 확인하세요.');resetInk();await detail(selectedCase);message(result.unsigned?'처리 결과가 저장됐습니다.': '전자서명이 저장됐습니다.');
  }finally{button.disabled=false;}});};
 
 const roles=$('#roles');

@@ -10,7 +10,7 @@ import postgres from "npm:postgres@3.4.5";
 
 const ORIGIN="https://enlsafety.github.io";
 const APP="incident-report-v2";
-const VERSION="4.8.2-parallel-president-approval";
+const VERSION="4.8.13-site-signatures";
 const cors={"Access-Control-Allow-Origin":ORIGIN,"Access-Control-Allow-Headers":"content-type, x-client-info, apikey, authorization, x-enl-app","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"};
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:cors});
 const clean=(v:any)=>String(v??"").trim();
@@ -430,6 +430,59 @@ Deno.serve(async(req:Request)=>{
       return json({ok:true,incidents:raw,deletedIds});
     }
 
+    if(action==='closing_inbox'){
+      if(actor.role!=='field')return json({ok:false,message:'forbidden'},403);
+      const rows=await sql`select incident_id from public.enl_incident_active where site_id=${actor.siteId}
+        and payload#>>'{corrective,status}'='submitted' and private.enl_closing_step(payload,${'site:'+actor.id})->>'canSign'='true'`;
+      return json({ok:true,ids:rows.map((r:any)=>r.incident_id)});
+    }
+    if(action==="closing_status"||action==="closing_sign"){
+      if(!['safety','field'].includes(actor.role))return json({ok:false,message:"forbidden"},403);
+      const id=clean(body.incidentId),accountKey=(actor.role==='field'?'site:':'hq:')+actor.id;
+      return await sql.begin(async(sql:any)=>{
+        await sql`select set_config('enl.actor',${JSON.stringify({id:actor.id,role:actor.role})},true)`;
+        const [row]=await sql`select site_id,payload,private.enl_closing_step(payload::jsonb,${accountKey}) route,
+           encode(sha256(convert_to(payload::jsonb::text,'UTF8')),'hex') digest from public.enl_incident_active where incident_id=${id} for update`;
+        const prev=parsePayload(row?.payload);
+        if(!prev||row.site_id!==prev.siteId||(actor.role==='field'&&row.site_id!==actor.siteId))return json({ok:false,message:'forbidden'},403);
+        const version=versionOf(prev._syncVersion),route=row.route;
+        if(!route||body.expectedVersion!==version)return json({ok:false,message:'enl_sync_conflict_version'},409);
+        if(action==='closing_status')return json({ok:true,route});
+        const note=clean(body.note);
+        if(!route.canSign||body.stage!==route.stage||note.length>2000||route.stage!=='safety'&&note)return json({ok:false,message:'approval_turn_not_ready'},403);
+        const doc={type:'closing',id,version,path:route,note,digest:row.digest};
+        const [proof]=await sql`select private.enl_pk_consume(${accountKey},${await sha256Hex(body.deviceSession||'')},${String(body.passkeyTicket||'')},${JSON.stringify(doc)}::text::jsonb) as receipt`;
+        if(!proof||proof.receipt==='deny'||proof.receipt==='legacy')return json({ok:false,message:'passkey_required'},403);
+        const next=structuredClone(prev),official=next.officialRecord||{},siteId=row.site_id;
+        const mark={id:actor.id,name:actor.name,position:actor.position,role:actor.role,stage:route.stage,substitute:route.stage==='author'&&route.substitute,at:now,authentication:'passkey',version:version+1,digest:row.digest};
+        official.siteSigns=[...(route.stage==='author'?[]:official.siteSigns),mark];
+        if(route.stage==='safety'){
+          const c=next.corrective;
+          Object.assign(c,{status:'approved',reviewNote:note,reviewedBy:actor.name,reviewedById:actor.id,reviewedAt:now,lastModifiedBy:actor.name,lastModifiedAt:now,lastModifiedRole:actor.role});
+          c.reviewHistory=[...(c.reviewHistory||[]),{action:'prevention_action_confirmed',by:actor.name,byId:actor.id,at:now,note}];
+          const roster=await sql`select u.user_id as id,u.name,u.position from public.enl_hq_users u
+            where u.active and u.role='executive' and (
+              (to_jsonb(u)->>'source') is distinct from 'role-demonstration' or
+              exists(select 1 from public.enl_site_personnel p where p.personnel_id::text=${clean(next.reporterId)} and (to_jsonb(p)->>'source')='role-demonstration') or
+              exists(select 1 from public.enl_hq_users h where h.user_id=${clean(next.reporterId)} and (to_jsonb(h)->>'source')='role-demonstration')
+            ) order by u.name`;
+          if(!roster.length)rejectWrite("executive_roster_empty");
+          const presidents=roster.filter((globalThis as any).ENLExecutiveApproval.isPresident);
+          if(presidents.length!==1)rejectWrite("president_approver_required");
+          next.status="approved";next.closedAt=null;
+          next.executiveApproval={state:"pending",mode:"parallel_then_president",stage:roster.length>1?"parallel":"president",finalApproverId:presidents[0].id,finalRequestedAt:roster.length>1?null:now,round:Number(prev?.executiveApproval?.round||0)+1,requestedAt:now,requestedBy:actor.id,roster,signatures:[],history:prev?.executiveApproval?.history||[]};
+          official.safetyActionApproval={id:actor.id,name:actor.name,role:actor.role,position:actor.position,at:now,proof:'passkey'};
+        }
+        official.lastModified={id:actor.id,name:actor.name,role:actor.role,position:actor.position,at:now};
+        Object.assign(next,{officialRecord:official,_syncBaseVersion:version,_syncMutationId:'closing:'+crypto.randomUUID(),updatedAt:now,lastModifiedAt:now,lastModifiedBy:actor.name,lastModifiedRole:actor.role,lastModifiedPosition:actor.position});
+        const [saved]=await sql`update public.enl_incident_shared set payload=${sql.json(next)}::jsonb,updated_at=${now} where incident_id=${id} returning payload`;
+        const after=parsePayload(saved.payload);
+        if(after._syncVersion!==version+1)throw Error('enl_sync_conflict_version');
+        await writeAudit(sql,id,siteId,route.stage==='safety'?semanticAction(prev,after,'approved','',''):'acknowledge',actor,prev,after,now);
+        return json({ok:true,incident:after});
+      });
+    }
+
     if(action==="executive_decide"||action==="final_document"||action==="approval_recall"){
       if(action==="approval_recall"&&actor.role!=="safety")return json({ok:false,message:"forbidden"},403);
       const fieldPrint=action==="final_document"&&actor.role==="field"&&["현장소장","파트장","서무"].includes(clean(actor.position));
@@ -663,6 +716,7 @@ Deno.serve(async(req:Request)=>{
         next=normalizeLifecycle(prev,next,actor,now);
         if(!prev)delete next.executiveApproval;
         const official:any=structuredClone(prev?.officialRecord||next?.officialRecord||{});
+        if(!prev||next.corrective?.status!=='approved')delete official.siteSigns;
         if(!prev){
           next.reporterName=actor.name;next.reporterId=actor.id;next.registeredAt=now;
           official.reporter={id:actor.id,name:actor.name,role:actor.role,position:actor.position,siteId:actor.siteId,at:now,proof:actor.proof};
@@ -697,18 +751,7 @@ Deno.serve(async(req:Request)=>{
           official.reportHash=await reportHash(next);official.approvalInvalidatedAt=null;official.approvalInvalidatedBy="";
         }
         if(clean(next.corrective?.status)==="approved"&&clean(prev?.corrective?.status)!=="approved"&&!isHistoricalTransfer(next)){
-          const roster=await sql`select u.user_id as id,u.name,u.position from public.enl_hq_users u
-            where u.active and u.role='executive' and (
-              (to_jsonb(u)->>'source') is distinct from 'role-demonstration' or
-              exists(select 1 from public.enl_site_personnel p where p.personnel_id::text=${clean(next.reporterId)} and (to_jsonb(p)->>'source')='role-demonstration') or
-              exists(select 1 from public.enl_hq_users h where h.user_id=${clean(next.reporterId)} and (to_jsonb(h)->>'source')='role-demonstration')
-            ) order by u.name`;
-          if(!roster.length)rejectWrite("executive_roster_empty");
-          const presidents=roster.filter((globalThis as any).ENLExecutiveApproval.isPresident);
-          if(presidents.length!==1)rejectWrite("president_approver_required");
-          next.status="approved";next.closedAt=null;
-          next.executiveApproval={state:"pending",mode:"parallel_then_president",stage:roster.length>1?"parallel":"president",finalApproverId:presidents[0].id,finalRequestedAt:roster.length>1?null:now,round:Number(prev?.executiveApproval?.round||0)+1,requestedAt:now,requestedBy:actor.id,roster,signatures:[],history:prev?.executiveApproval?.history||[]};
-          official.safetyActionApproval={id:actor.id,name:actor.name,role:actor.role,position:actor.position,at:now,proof:actor.proof};
+          rejectWrite("closing_signature_required",403);
         }
         if(isHistoricalTransfer(next)){const hm=historicalMeta(next);official.transferClosure={id:actor.id,name:actor.name,role:actor.role,position:actor.position,at:now,source:"erp",erpApproved:true,erpApprovalDate:hm.erpApprovalDate,erpReference:hm.erpReference,existingActionEvidence:hm.existingActionEvidence,followUpType:hm.followType,closeReason:hm.closeReason||"ERP 기결재 과거사고 이력관리 목적 이관종결"};}
         official.lastModified={id:actor.id,name:actor.name,role:actor.role,position:actor.position,at:now};

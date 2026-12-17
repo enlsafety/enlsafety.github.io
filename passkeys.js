@@ -166,7 +166,7 @@
   body.innerHTML='<p>서명 완료 '+rows.length+'건 · 한국 시간</p><div class="pk-tools"><button data-print>일괄 인쇄 / PDF 저장</button><button data-json>검증 기록 저장</button></div><p>개인정보가 포함됩니다. 업무용 보관 장소에만 저장하세요.</p>';
   const content=document.createElement('div');
   for(const r of rows){
-   const v=JSON.parse(r.signed_source),b=r.binding,x=b.type==='executive',title=x?'사고보고서 · '+(b.decision==='approve'?'승인':'반려')+' · '+b.round+'차':v.title;
+   const v=JSON.parse(r.signed_source),b=r.binding,x=['executive','closing'].includes(b.type),title=b.type==='closing'?'사고보고서 · '+({author:b.path.substitute?'작성 (소장 대행)':'작성',chief:'확인',safety:'검토'}[b.path.stage]):x?'사고보고서 · '+(b.decision==='approve'?'승인':'반려')+' · '+b.round+'차':v.title;
    const details=x?[v.siteName||v.siteId,v.title||v.eventType,v.occurredAt,v.reportDetails?.incidentHow||v.reportDetails?.incidentContent,v.corrective?.planDetail,v.corrective?.actionDetail,b.note].filter(Boolean).join('\n'):v.content;
    const tag=x?'사고보고':({tbm:'TBM',risk:'위험성평가',education:'안전보건교육',opinion:'종사자 의견청취'}[v.category]||'서명');
    const article=document.createElement('article');

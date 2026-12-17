@@ -15,7 +15,7 @@
  .enl-approval486{margin:12px 0 18px;min-width:0;max-width:100%;box-sizing:border-box;break-inside:avoid}
  .enl-approval486-line,.enl-approval486-prep,.enl-approval486-decisions{display:flex;align-items:stretch;gap:6px;min-width:0}
  .enl-approval486-line{flex-wrap:wrap;row-gap:8px}
- .enl-approval486-prep{flex:2 1 12rem}
+ .enl-approval486-prep{flex:3 1 16rem}
  .enl-approval486-decisions{flex:var(--decision-cols) 1 calc(var(--decision-cols) * 5rem)}
  .enl-approval486-label{flex:0 0 22px;display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;letter-spacing:3px;background:#f0f2f4;border:1px solid #ccd3dc;font-size:12px;color:#42576b}
  .enl-approval486-group{flex:var(--approval-cols) 1 0;min-width:0;border:1px solid #ccd3dc;background:#fff}
@@ -36,6 +36,7 @@
  .enl-approval486 time{display:block;color:#5b7184;font-size:10px;font-variant-numeric:tabular-nums;white-space:normal}
  @media print{
   .enl-approval486-line{flex-wrap:nowrap}
+  .enl-approval486-prep{flex:3 1 0}.enl-approval486-decisions{flex:var(--decision-cols) 1 0}
   .enl-approval486-label{flex-basis:19px}
   .enl-approval486 th,.enl-approval486 td{font-size:10px;padding:5px 2px}
   .enl-approval486 time{font-size:9px}
@@ -60,6 +61,14 @@
   const body=loading?group(Array.from({length:4},()=>({role:'본사실무자',name:'확인 중',state:'조회 기록 확인 중'})),'readers','본사 실무진 조회 기록 확인 중'):cells?(group(cells,'readers','본사 실무진 최초 조회')||'<p>대상자 없음</p>'):'<p>조회 기록 확인 불가</p>';
   return '<div class="enl-approval486-reads"'+(loading?' aria-busy="true"':'')+'><div class="enl-approval486-label">조회</div>'+body+'</div>';
  }
+ function activeMarks(i){
+  const c=i?.corrective,m=i?.officialRecord?.siteSigns;
+  if(!Array.isArray(m)||!m.length)return [];
+  if(c?.status==='approved')return m;
+  if(c?.status!=='submitted'||m.at(-1).version!==i._syncVersion)return [];
+  return m;
+ }
+ function nextLabel(i){return ['작성','확인','검토'][activeMarks(i).length]||'결재'}
  function render(i,users=[],reads){
   const c=i.corrective||{},a=i.executiveApproval;
   // Existing approvals always use the immutable roster/signature snapshot.
@@ -70,16 +79,27 @@
   const reviewIsCurrent=!!c.reviewedAt&&(!c.submittedAt||Date.parse(c.reviewedAt)>=Date.parse(c.submittedAt));
   const safetyApproved=reviewIsCurrent&&(c.status==='approved'||!!a?.requestedAt&&c.reviewedAt===a.requestedAt);
   const safetyRejected=reviewIsCurrent&&c.status==='rejected';
-  const first=[{role:'현장',name:c.submittedBy||'',state:c.submittedAt?'기안자 / 제출완료':'기안자 / 제출대기',at:c.submittedAt,done:!!c.submittedAt},{role:'안전',name:c.reviewedBy||c.planBy||'',state:safetyApproved?'담당 / 승인':safetyRejected?'담당 / 보완요청':'담당 / 승인대기',at:safetyApproved||safetyRejected?c.reviewedAt:'',done:safetyApproved,rejected:safetyRejected}];
+  let first;
+  const signed=activeMarks(i);
+  if(!signed.length&&(a?.state==='pending'||i.status==='closed'||c.status==='approved')){
+  first=[{role:'현장',name:c.submittedBy||'',state:c.submittedAt?'기안자 / 제출완료':'기안자 / 제출대기',at:c.submittedAt,done:!!c.submittedAt},{role:'안전',name:c.reviewedBy||c.planBy||'',state:safetyApproved?'담당 / 승인':safetyRejected?'담당 / 보완요청':'담당 / 승인대기',at:safetyApproved||safetyRejected?c.reviewedAt:'',done:safetyApproved,rejected:safetyRejected}];
   if(i.pastReport){
    if(!first[0].name&&!c.submittedAt)Object.assign(first[0],{name:i.pastReport.drafterName,state:'기안자 / 제출대기'});
    if(!first[1].name&&!c.reviewedAt)Object.assign(first[1],{name:i.pastReport.safetyManagerName,state:'담당 / 승인대기'});
   }
-  const approver=u=>{const s=(a?.signatures||[]).find(x=>x.id===u.id&&x.decision==='approve'),r=a?.state==='rejected'&&a.rejection?.id===u.id?a.rejection:null;return {id:u.id,role:u.position||'경영진',name:u.name||'',state:s?'승인':r?'반려':'결재대기',at:s?.at||r?.at,done:!!s,rejected:!!r,note:s?.note||r?.note};};
+  }else{
+   const stage=['작성','확인','검토'],positions=['서무','현장소장','안전관리자'];
+   first=stage.map((role,n)=>{
+    const m=signed[n];
+    if(m)return {id:m.id,role,name:m.name,state:(m.substitute?'소장 대행':positions[n])+' · 서명완료',at:m.at,done:true};
+    return {role,name:n===0?'서무 또는 소장':positions[n],state:i.status==='approved'&&c.status==='submitted'&&n===signed.length?'서명 대기':'예정'};
+   });
+  }
+  const approver=u=>{const s=(a?.signatures||[]).find(x=>x.id===u.id&&x.decision==='approve'),r=a?.state==='rejected'&&a.rejection?.id===u.id?a.rejection:null;return {id:u.id,role:u.position||'경영진',name:u.name||'',state:s?'승인':r?'반려':a?.state==='pending'?'결재대기':'예정',at:s?.at||r?.at,done:!!s,rejected:!!r,note:s?.note||r?.note};};
   const decisionCols=Math.min(exec.length,maxColumns)+Math.min(final.length,maxColumns);
   const decisions=decisionCols?'<div class="enl-approval486-decisions" style="--decision-cols:'+decisionCols+'">'+group(exec.map(approver),'executives','경영진 결재')+group(final.map(approver),'president','사장 최종결재')+'</div>':'';
-  return '<section class="enl-approval486" data-approval-sheet aria-label="사고보고 결재란"><div class="enl-approval486-line"><div class="enl-approval486-prep"><div class="enl-approval486-label">결재</div>'+group(first,'origin','기안 및 안전관리자 확인')+'</div>'+decisions+'</div><div data-hq-readers>'+renderReaders(reads)+'</div></section>';
+  return '<section class="enl-approval486" data-approval-sheet aria-label="사고보고 결재란"><div class="enl-approval486-line"><div class="enl-approval486-prep"><div class="enl-approval486-label">결재</div>'+group(first,'origin','사고보고 작성 및 검토')+'</div>'+decisions+'</div><div data-hq-readers>'+renderReaders(reads)+'</div></section>';
  }
- root.ENLApprovalSheet={render,renderReaders,css};
+ root.ENLApprovalSheet={render,renderReaders,css,activeMarks,nextLabel};
  if(typeof document!=='undefined'&&!document.getElementById('enlApprovalSheet486Css')){const style=document.createElement('style');style.id='enlApprovalSheet486Css';style.textContent=css;document.head.appendChild(style);}
 })(globalThis);

@@ -899,7 +899,25 @@
     if(selected)view.paintDocuments(sites.get(selected));else view.paintSites(rows);
   }
   function scopedIncidents(){return (data.incidents||[]).filter(i=>!i.bulkInvalidation?.active&&(!['field','worker'].includes(u.role)||String(i.siteId)===String(u.siteId)))}
-  function approvals(){const m=entry('incident');if(!m||m.enabled===false||m.state!=='live'||m.canEnter===false)return [];return scopedIncidents().filter(i=>i.status!=='closed'&&(u.role==='safety'?!!window.enlSafetyWork?.(i)?.report||i.corrective?.status==='submitted':u.role==='executive'?window.ENLExecutiveApproval?.canDecide(i.executiveApproval,u.id):false)).sort((a,b)=>(Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0))}
+  let fieldSignatures=new Set(),signQuery='',lastSignQuery=0;
+  function approvals(){
+    const m=entry('incident');if(!m||m.enabled===false||m.state!=='live'||m.canEnter===false)return [];
+    const all=scopedIncidents().filter(i=>i.status!=='closed');
+    if(u.role==='field'&&window.enlIncidentApi){
+     const pending=all.filter(i=>i.corrective?.status==='submitted'&&i.siteId===u.siteId);
+     const query=JSON.stringify(pending.map(i=>[i.id,i._syncVersion]));
+     if(query!==signQuery||Date.now()-lastSignQuery>60000){
+      if(query!==signQuery)fieldSignatures.clear();
+      signQuery=query;lastSignQuery=Date.now();
+      if(pending.length)window.enlIncidentApi({action:'closing_inbox',actor:window.enlCurrentActor(u)}).then(r=>{
+       if(!sameUser()||query!==signQuery||!Array.isArray(r.ids))return;
+       fieldSignatures=new Set(r.ids);paintApprovals();
+      }).catch(()=>{});
+     }
+     return pending.filter(i=>fieldSignatures.has(i.id));
+    }
+    return all.filter(i=>u.role==='safety'?!!window.enlSafetyWork?.(i)?.report||i.corrective?.status==='submitted'&&window.ENLApprovalSheet?.activeMarks(i).length===2:u.role==='executive'?window.ENLExecutiveApproval?.canDecide(i.executiveApproval,u.id):false).sort((a,b)=>(Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0));
+  }
   async function openIncident(id){if(!await allowed('incident'))return;const i=scopedIncidents().find(x=>x.id===id);if(!i){status.textContent='현재 조회할 수 없는 사고입니다.';return}host.querySelectorAll('dialog[open]').forEach(d=>d.close());if(window.enlOpenIncidentReview)window.enlOpenIncidentReview(id,u.role==='safety',u);else if(typeof openIncidentModal==='function')openIncidentModal(id,u.role==='safety',u);else go('incidents');}
   function rowButton(box,title,detail,callback,icon='file'){const b=document.createElement('button');b.type='button';b.className='hub-data-row';b.innerHTML=svg(icon)+'<strong>'+safe(title)+'</strong><time>'+safe(detail)+'</time>';b.onclick=callback;box.append(b);return b}
   const approvalCategories={all:'전체',incident:'사고보고',risk:'위험성평가',tbm:'TBM',organization:'안전보건조직',training:'안전보건교육'};
@@ -917,8 +935,12 @@
     const rows=document.createElement('div');box.append(rows);
     if(!['all','incident'].includes(selected)){rows.innerHTML='<p class="hub-empty">'+safe(approvalCategories[selected])+' 결재 기능은 준비 중입니다.</p>';return;}
     for(const i of (compact?pending.slice(0,homeFeedLimit):pending)){
-      const documentName=(siteById(i.siteId)?.name||'')+' '+(i.eventType||'사고')+' '+(i.corrective?.status==='submitted'?'재발방지조치 보고서':'사고보고서');
-      const row=rowButton(rows,documentName.trim(),relative(i.updatedAt),()=>openIncident(i.id));row.classList.add('hub-approval-row');row.title=documentName.trim();
+      const documentName=(siteById(i.siteId)?.name||'')+' '+(i.eventType||'사고')+' '+(i.corrective?.status==='submitted'?'조치결과 · '+window.ENLApprovalSheet.nextLabel(i)+' 서명':'사고보고서');
+      const row=rowButton(rows,documentName.trim(),relative(i.updatedAt),async()=>{
+        if(i.corrective?.status!=='submitted'||!window.openUnifiedCorrectiveModal)return openIncident(i.id);
+        if(!await allowed('incident')||!sameUser())return;
+        host.querySelectorAll('dialog[open]').forEach(d=>d.close());window.openUnifiedCorrectiveModal(i.id,u);
+      });row.classList.add('hub-approval-row');row.title=documentName.trim();
       row.querySelector('svg').outerHTML='<span class="hub-approval-badge">사고보고</span>';
     }
     if(!pending.length)rows.innerHTML='<p class="hub-empty">본인에게 배정된 결재 대기 업무가 없습니다.</p>';
@@ -935,7 +957,7 @@
     let tasks=0;
     if(readable){
       if(u.role==='safety')tasks=window.enlSafetyActionCounts?.(u)?.total||0;
-      else if(u.role==='field')tasks=window.enlFieldAttentionCount?.(u)||0;
+      else if(u.role==='field')tasks=(window.enlFieldAttentionCount?.(u)||0)+pending.length;
       else if(['manager','executive'].includes(u.role)){
         const decisions=new Set(pending);
         tasks=scopedIncidents().filter(i=>window.enlNeedsReportView?.(i.id)||decisions.has(i)).length;

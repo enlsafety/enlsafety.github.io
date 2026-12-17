@@ -104,18 +104,67 @@ async function run(){const f=await fixture();await f.db.exec(read("supabase/migr
  r=await push('safety',x=>x.corrective={status:'planned',planDetail:'동선 분리',ownerName:'QA 현장',dueDate:'2026-10-20'});assert.equal(r.status,200,JSON.stringify(r));check(!!i.corrective.planAt,'plan server timestamp');
  r=await push('field',x=>{x.corrective.status='submitted';x.corrective.actionDetail='완료'});check(r.status===409,'missing action date and evidence blocked');
  r=await push('field',x=>{x.corrective.status='in_progress';x.corrective.actionDetail='진행중'});check(r.status===200,'action draft');
- r=await push('field',x=>{x.corrective.status='submitted';x.corrective.actionDetail='동선 분리 완료';x.corrective.actionDate='2026-10-13';x.corrective.actionOwner='QA 현장';x.corrective.afterPhotos=[{name:'QA.pdf',mime:'application/pdf',path:'action/site-qa-site/QA.pdf'}]});assert.equal(r.status,200,JSON.stringify(r));check(i.corrective.submittedBy==='QA 현장','action submitted');
+ r=await push('field',x=>{x.corrective.status='submitted';x.corrective.actionDetail='동선 분리 완료';x.corrective.actionDate='2026-10-13';x.corrective.actionCompletedDate='2026-10-14';x.corrective.actionOwner='QA 현장';x.corrective.afterPhotos=[{name:'QA.pdf',mime:'application/pdf',path:'action/site-qa-site/QA.pdf'}]});assert.equal(r.status,200,JSON.stringify(r));check(i.corrective.submittedBy==='QA 현장','action submitted');
  r=await push('field',x=>{x.corrective.status='approved';x.status='closed'});check(r.status===403||r.status===409,'field cannot close');
  r=await push('safety',x=>{x.corrective.status='rejected';x.corrective.reviewNote='사진 보완'});check(r.status===200,'action supplement request');
  r=await push('field',x=>{x.corrective.status='submitted';x.corrective.afterPhotos.push({name:'QA사진.png',mime:'image/png',path:'action/site-qa-site/QA.png'})});check(r.status===200,'action resubmission');
- r=await push('safety',x=>{x.corrective.status='approved';x.status='closed'});assert.equal(r.status,200,JSON.stringify(r));check(i.status==='approved'&&i.corrective.reviewedBy==='QA 안전','safety submits for executive approval');
+ await f.db.exec(read('supabase/migrations/20261217080500_enl_sign_controls.sql'));
+ await f.db.exec(read('supabase/migrations/20261217083000_enl_incident_closing.sql'));
+ await f.db.exec("create table private.enl_device_sessions(token_hash text,account_key text,expires_at timestamptz)");
+ const pathFor=who=>f.call(who,{action:'closing_status',incidentId:i.id,expectedVersion:i._syncVersion});
+ check((await pathFor('other')).status===403,'other site blocked');
+ check((await pathFor('manager')).status===403,'read-only blocked');
+ const oldFlow=await push('safety',x=>{x.corrective.status='approved';x.status='closed'});
+ check(oldFlow.status===403,'legacy approval blocked');
+ const keyFor=who=>(who==='safety'?'hq:':'site:')+f.actors[who].id;
+ const sha=x=>require('crypto').createHash('sha256').update(x).digest('hex');
+ async function makeSign(who,stage){
+  const k=keyFor(who),deviceSession='session-'+k,passkeyTicket=crypto.randomUUID(),note=stage==='safety'?'조치 확인':'';
+  const req={action:'closing_sign',incidentId:i.id,expectedVersion:i._syncVersion,deviceSession,stage,passkeyTicket,note};
+  await f.db.query("insert into private.enl_passkeys(id,account_key,handle,pub,counter) values ($1,$1,$1,'qa',0) on conflict do nothing",[k]);
+  await f.db.query("insert into private.enl_sign_consent(account_key,person,affiliation,version,signed_on,scan,fingerprint,collector,collector_name) values($1,'QA','QA','test',current_date,repeat('x',150),'test',$1,'QA') on conflict do nothing",[k]);
+  await f.db.query("insert into private.enl_device_sessions values ($1,$2,now()+interval '1 hour')",[sha(deviceSession),k]);
+  await f.db.query(`insert into private.enl_pk_receipts(id,account_key,cred,session_hash,binding,evidence)
+    select $1,$2,$2,$3,jsonb_build_object('type','closing','id',incident_id,'path',private.enl_closing_step(payload::jsonb,$2::text),
+    'version',$4::int,'note',$5::text,'digest',encode(sha256(convert_to(payload::jsonb::text,'UTF8')),'hex')),'{}'
+    from public.enl_incident_active where incident_id=$6`,[passkeyTicket,k,sha(deviceSession),i._syncVersion,note,i.id]);
+  return req;
+ }
+ async function signStep(who,stage){
+  const req=await makeSign(who,stage);
+  check((await f.call(who,{...req,passkeyTicket:''})).status===403,'ticket required');
+  check((await f.call(who,{...req,deviceSession:'wrong'})).status===403,'same session required');
+  const res=await f.call(who,req);assert.equal(res.status,200,JSON.stringify(res));i=res.body.incident;
+  check((await f.call(who,req)).status===409,'replay refused');
+ }
+ const myPending=async()=> (await f.call('field',{action:'closing_inbox'})).body.ids.includes(i.id);
+ check(await myPending(),'assigned field inbox');
+ check((await pathFor('field')).body.route.substitute,'chief substitutes missing clerk');
+ check((await f.call('safety',await makeSign('safety','safety'))).status===403,'no skipping');
+ await signStep('field','author');check(i.officialRecord.siteSigns[0].substitute,'author delegated');
+ check(!i.executiveApproval&&i.corrective.status==='submitted','executives not yet assigned');
+ await signStep('field','chief');check(!await myPending(),'field inbox cleared');check(i.officialRecord.siteSigns.length===2,'two independent confirmations');
+ r=await push('safety',x=>{x.corrective.status='rejected';x.corrective.reviewNote='다시 제출'});assert.equal(r.status,200,JSON.stringify(r));
+ check(!i.officialRecord.siteSigns,'supplement invalidates old signatures');
+ await f.db.exec("insert into enl_site_personnel(personnel_id,site_id,name,job_title,access_role,active,pin_hash) values('qa-clerk','qa-site','QA 서무','서무','field',true,'qa-proof')");
+ f.actors.clerk={...f.actors.field,id:'qa-clerk'};
+ r=await push('field',x=>{x.corrective.status='submitted';x.corrective.actionDetail='동선 분리 보완 완료'});assert.equal(r.status,200,JSON.stringify(r));
+ check(!(await pathFor('field')).body.route.canSign,'chief cannot draft with clerk');
+ check((await f.call('field',await makeSign('field','author'))).status===403,'clerk protected');
+ await signStep('clerk','author');
+ check((await f.call('clerk',await makeSign('clerk','chief'))).status===403,'clerk cannot verify');
+ await signStep('field','chief');
+ check(!i.executiveApproval,'safety needed before executive review');
+ await signStep('safety','safety');
+ assert.deepEqual(i.officialRecord.siteSigns.map(s=>s.stage),['author','chief','safety']);
+ check(i.status==='approved'&&i.corrective.reviewedBy==='QA 안전','safety submits for executive approval');
  const decision={action:'executive_decide',incidentId:i.id,decision:'approve',expectedVersion:i._syncVersion};
  {
-  await f.db.exec(read('supabase/migrations/20261217080500_enl_sign_controls.sql'));
+
   check((await f.call('executive',decision)).status===403,'unregistered executive cannot sign');
   await f.db.exec("insert into private.enl_sign_consent(account_key,person,affiliation,version,signed_on,scan,fingerprint,collector,collector_name) values('hq:qa-executive','QA 경영','QA','ENL-ES-01 v1',current_date,repeat('x',200),'sha','qa','qa')");
   const token='test-exec-session',digest=require('node:crypto').createHash('sha256').update(token).digest('hex');
-  await f.db.exec(`create table private.enl_device_sessions(token_hash text, account_key text,expires_at timestamptz);
+  await f.db.exec(`
    insert into private.enl_passkeys(id,account_key,handle,pub,counter) values ('test-id','hq:qa-executive','test','test',0)`);
   await f.db.query("insert into private.enl_device_sessions values($1,'hq:qa-executive',now()+interval '1 hour')",[digest]);
   decision.deviceSession=token;

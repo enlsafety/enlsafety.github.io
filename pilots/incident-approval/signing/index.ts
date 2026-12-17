@@ -10,7 +10,7 @@ const hex=(buf:ArrayBuffer)=>Array.from(new Uint8Array(buf),v=>v.toString(16).pa
 const digest=async(value:unknown)=>hex(await crypto.subtle.digest('SHA-256',utf8.encode(JSON.stringify(value))));
 const fail=(status:number,message:string):never=>{throw Object.assign(new Error(message),{status})};
 const text=(value:unknown,max:number)=>typeof value==='string' && value.trim().length<=max ? value.trim() : '';
-const phaseName={author:'기안 제출',review:'사고 검토',corrective:'재발방지조치 확인',executive:'경영진 결재'};
+const phaseName={author:'사고보고 제출',review:'사고 접수',corrective:'재발방지조치 확인',executive:'경영진 결재'};
 const choices:Record<string,string[]>={author:['submit'],review:['approve','reject'],corrective:['approve','reject'],executive:['approve','reject']};
 const consent:Record<string,string>={submit:'기재한 내용을 확인하고 본인 명의로 기안 제출합니다.',approve:'문서 내용을 확인하고 본인 명의로 승인합니다.',reject:'문서와 반려 사유를 확인하고 본인 명의로 반려합니다.'};
 const policy=(globalThis as any).ENLExecutiveApproval;
@@ -23,8 +23,14 @@ function currentPhase(i:any,c:any){
  if(i.corrective?.status==='submitted')return 'corrective';
  return '';
 }
+const closingLabels={author:'작성 · 서무',chief:'확인 · 현장소장',safety:'검토 · 안전관리자'};
+function fieldStage(i:any){
+ const a=i?.officialRecord?.pilotSiteSigns;
+ return a?.length&&a.at(-1)?.version===i?._syncVersion?(a.length===1?'chief':'safety'):'author';
+}
 function canSign(c:any,i:any,a:any,phase:string){
  if(phase==='author')return c.author_id===a.id&&c.site_id===a.siteId&&['worker','field'].includes(a.role);
+ if(phase==='corrective'&&fieldStage(i)!=='safety')return a.role==='field'&&a.siteId===c.site_id&&a.id===(fieldStage(i)==='author'?c.author_id:'solo-chief');
  if(phase==='review'||phase==='corrective')return a.role==='safety';
  return phase==='executive'&&a.role==='executive'&&policy.canDecide(i?.executiveApproval,a.id);
 }
@@ -39,6 +45,7 @@ function snapshot(c:any,i:any,phase:string){
    plan:corr.planDetail||'',result:corr.actionDetail||'',actionDate:corr.actionDate||'',actionOwner:corr.actionOwner||'',
    photos:(corr.afterPhotos||[]).map((f:any)=>({name:f.name,dataUrl:f.dataUrl})),
    causeStatus:p.reportDetails?.causeAnalysisStatus||'',causeNote:p.reportDetails?.causeAnalysisNote||'',
+   ...(phase==='corrective'?{closingStage:fieldStage(i),prior:fieldStage(i)==='author'?[]:i.officialRecord.pilotSiteSigns}:{}),
    phase,version:phase==='executive'?i.executiveApproval.requestedAt:Number(i?._syncVersion||0),
    round:phase==='executive'?i.executiveApproval.round:0};
 }
@@ -81,6 +88,7 @@ async function issue(tx:any,c:any,i:any,recipient:any,issuer:string){
 const validDay=(v:any)=>typeof v==='string'&&/^\d{4}-\d\d-\d\d$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
 async function eligibleActors(tx:any,c:any,i:any,phase:string){
  if(!phase)return [];
+ if(phase==='corrective'&&fieldStage(i)!=='safety')return [{id:fieldStage(i)==='author'?c.author_id:'solo-chief'}];
  if(phase==='author')return tx`select personnel_id::text id, site_id as "siteId",name,access_role role from enl_solo_test.enl_site_personnel where active and personnel_id::text=${c.author_id}`;
  const role=phase==='executive'?'executive':'safety';
  const rows=await tx`select user_id id,name,role from enl_solo_test.enl_hq_users where active and role=${role}`;
@@ -88,9 +96,9 @@ async function eligibleActors(tx:any,c:any,i:any,phase:string){
 }
 async function nextTasks(tx:any,c:any,i:any,run:any){
  const phase=currentPhase(i,c),ready=new Set<string>();
- for(const recipient of await eligibleActors(tx,c,i,phase))ready.add(recipient.id);
+ if(phase==='corrective'||phase==='executive')for(const recipient of await eligibleActors(tx,c,i,phase))ready.add(recipient.id);
  if(i&&i.status!=='closed')ready.add('solo-manager');
- if(i?.status==='approved'&&['planned','rejected','in_progress'].includes(i.corrective?.status))ready.add('solo-chief');
+
  const ids=[...ready];
  await tx`update enl_solo_test.invitations set state='waiting' where state='ready' and attempted_at is null`;
  if(ids.length)await tx`update enl_solo_test.invitations set state='ready' where state='waiting' and attempted_at is null and account_id in ${tx(ids)}`;
@@ -104,6 +112,15 @@ async function signedTransition(tx:any,c:any,i:any,actor:any,phase:string,b:any)
  const now=new Date().toISOString();
  if(phase==='executive')return decide(tx,actor,{decision:b.decision,note:b.reason||'',expectedVersion:i._syncVersion,approvalRound:i.executiveApproval.round},i,c.site_id,now);
  const next=structuredClone(i||c.draft);
+ if(phase==='corrective'&&fieldStage(i)!=='safety'){
+  const stage=fieldStage(i);
+  next.officialRecord??={};
+  next.officialRecord.pilotSiteSigns=[...(stage==='author'?[]:i.officialRecord.pilotSiteSigns),
+   {id:actor.id,name:actor.name,stage,at:now,version:Number(i._syncVersion)+1}];
+  next._syncBaseVersion=i._syncVersion;next._syncMutationId=crypto.randomUUID();
+  await tx`update enl_solo_test.enl_incident_shared set payload=${tx.json(next)},updated_at=now() where incident_id=${c.id}`;
+  return Response.json({ok:true});
+ }
  if(phase==='author'&&i){
   const revision=c.draft.revisionDraft;
   if(!revision||revision.version!==i._syncVersion)fail(409,'link_stale');
@@ -129,7 +146,7 @@ async function saved(response:Response){
 }
 async function handle(b:any,actor:any){
  const operation=b.action;
- const tokenId=['open','sign'].includes(operation)?await parseToken(b.token):null;
+ const tokenId=['open','sign','submit_initial'].includes(operation)?await parseToken(b.token):null;
  return pool.begin(async tx=>{
   const [member]=await tx`select cohort from enl_solo_test.members where account_id=${actor.id}`;
   if(!member&&operation==='list'&&actor.role==='safety')return {cases:[],setup:true};
@@ -174,7 +191,7 @@ async function handle(b:any,actor:any){
    if(!evidence)fail(404,'missing_receipt');return {evidence};
   }
   if(operation==='status'){
-   const receipts=await tx`select r.id,r.phase,r.round,s.actor_name,s.decision,s.reason,s.signed_at,s.document_hash from enl_solo_test.receipts s
+   const receipts=await tx`select r.id,r.phase,r.round,r.snapshot->>'closingStage' as "closingStage" ,s.actor_name,s.decision,s.reason,s.signed_at,s.document_hash from enl_solo_test.receipts s
    join enl_solo_test.requests r on r.id=s.request_id where r.incident_id=${id} order by s.signed_at`;
    return {document:snapshot(c,i,phase),owner,managed:!!run,reviewNote:i?.status==='rejected'?i.rejectionNote:i?.supplement?.requestNote||'',phase,state:i?.status||'draft',corrective:i?.corrective?.status||'',version:i?._syncVersion||0,receipts};
   }
@@ -212,9 +229,9 @@ async function handle(b:any,actor:any){
     next.corrective={...(next.corrective||{}),status:'planned',planDetail:text(b.plan,8000),ownerName:text(b.owner,100),dueDate:text(b.due,10)};
    }else{
     if(!['worker','field'].includes(actor.role)||actor.id!=='solo-chief'||c.site_id!==actor.siteId)fail(403,'forbidden');
-    if(!text(b.result,8000)||!validDay(b.day))fail(400,'invalid_result');
+    if(!text(b.result,8000)||!validDay(b.day)||b.day>new Date(Date.now()+32400000).toISOString().slice(0,10))fail(400,'invalid_result');
     if(!/^data:image\/(?:png;base64,iVBORw0KGgo|jpeg;base64,\/9j\/)[a-zA-Z0-9+/=]+$/.test(b.photo||'')||b.photo.length>700000)fail(400,'photo_required');
-    next.corrective={...next.corrective,status:'submitted',actionDetail:text(b.result,8000),actionDate:text(b.day,10),actionOwner:actor.name,afterPhotos:[{name:'현장조치 사진',dataUrl:b.photo}]};
+    next.corrective={...next.corrective,status:'submitted',actionDetail:text(b.result,8000),actionDate:text(b.day,10),actionCompletedDate:text(b.day,10),actionOwner:actor.name,afterPhotos:[{name:'현장조치 사진',dataUrl:b.photo}]};
    }
    next._syncBaseVersion=i._syncVersion;next._syncMutationId=crypto.randomUUID();
    await saved(await pushOne(tx,actor,next,new Date().toISOString()));await refreshTasks(tx,c,run);return {updated:true,changedCase:id};
@@ -244,9 +261,17 @@ async function handle(b:any,actor:any){
    return {completed:true,decision:done.decision,signed_at:done.signed_at};
   }
   if(!req.live||req.phase!==phase||!canSign(c,i,actor,phase)||await digest(snapshot(c,i,phase))!==req.digest)fail(409,'link_stale');
-  if(operation==='open')return {document:req.snapshot,docHash:req.digest,name:actor.name,phase:phaseName[phase],choices:choices[phase],consent};
-  if(b.docHash!==req.digest||!choices[phase]?.includes(b.decision)||b.consent!==consent[b.decision])fail(400,'consent_required');
+  const unsigned=phase==='author'||phase==='review',stage=phase==='corrective'?fieldStage(i):null;
+  const options=stage&&stage!=='safety'?['approve']:choices[phase];
+  const clauses=stage?{...consent,approve:({author:'조치 결과와 증빙을 확인하고 작성자로 서명합니다.',chief:'현장조치 이행을 확인하고 현장소장으로 서명합니다.',safety:'조치 결과를 검토하고 경영진 결재를 요청합니다.'})[stage]}:consent;
+  if(operation==='open')return {document:req.snapshot,docHash:req.digest,name:actor.name,phase:stage?closingLabels[stage]:phaseName[phase],choices:options,consent:clauses,unsigned};
+  if(operation!==(unsigned?'submit_initial':'sign'))fail(409,'link_stale');
+  if(b.docHash!==req.digest||!options?.includes(b.decision)||(!unsigned&&b.consent!==clauses[b.decision]))fail(400,'consent_required');
   const reason=text(b.reason,1000);if(b.decision==='reject'&&!reason)fail(400,'reason_required');
+  if(unsigned){
+   await saved(await signedTransition(tx,c,i,actor,phase,{decision:b.decision,reason,causeStatus:b.causeStatus,causeNote:b.causeNote}));
+   await refreshTasks(tx,c,run);return {completed:true,unsigned,decision:b.decision,changedCase:id};
+  }
   const strokes=ink(b.strokes),strokeHash=await digest(strokes);
   await saved(await signedTransition(tx,c,i,actor,phase,{decision:b.decision,reason,causeStatus:b.causeStatus,causeNote:b.causeNote}));
   const [latest]=await tx`select payload->>'_syncVersion' ver from enl_solo_test.enl_incident_shared where incident_id=${id}`;
@@ -258,10 +283,10 @@ async function handle(b:any,actor:any){
 }
 
 
-const allowedActions=new Set(['links','status','receipt','open','sign','revise','edit_draft','recall','action','plan','request_supplement','purge']);
+const allowedActions=new Set(['links','status','receipt','open','sign','submit_initial','revise','edit_draft','recall','action','plan','request_supplement','purge']);
 const validDigest=(v:any)=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 async function info(invite=''){
- const accounts=await pool`select a.id,a.name,a.position,a.site_id as site,i.state,exists(select 1 from enl_solo_test.assigned_reviewers r where r.account_id=a.id) as personal from enl_solo_test.accounts a join enl_solo_test.invitations i on i.account_id=a.id
+ const accounts=await pool`select a.id,a.name,a.position,a.site_id as site,case when i.state='ready' and a.id='solo-clerk' and not exists(select 1 from enl_solo_test.enl_incident_shared x join enl_solo_test.campaign c on c.case_id=x.incident_id where x.payload#>>'{corrective,status}'='submitted') then 'waiting' else i.state end as state,exists(select 1 from enl_solo_test.assigned_reviewers r where r.account_id=a.id) as personal from enl_solo_test.accounts a join enl_solo_test.invitations i on i.account_id=a.id
  order by array_position(array['solo-clerk','solo-chief','solo-safety','solo-manager','solo-exec1','solo-exec2','solo-hq1','solo-hq2','solo-president'],a.id)`;
  const [c]=await pool`select case_id as id,config,live,max_attempts,
   (select count(*)::int from enl_solo_test.invitations where attempted_at is not null) as attempts from enl_solo_test.campaign`;
@@ -313,7 +338,7 @@ Deno.serve(async req=>{
       from enl_solo_test.enl_incident_shared where incident_id=${campaign.case_id}`;
     return json({direct:true,available:!!row?.available,caseId:campaign.case_id,user:{id,name:campaign.name,role:'executive'}});
    }
-   if(!['status','links','open','sign','receipt'].includes(b.action)||(!['open','sign'].includes(b.action)&&b.id!==campaign.case_id))fail(403,'forbidden');
+   if(!['status','links','open','sign','receipt'].includes(b.action)||(!['open','sign','submit_initial'].includes(b.action)&&b.id!==campaign.case_id))fail(403,'forbidden');
    const direct={id,caseId:campaign.case_id,role:'executive',accountRole:'manager',siteId:'',position:campaign.position,name:campaign.name,operator:b.actor.id,proof:'authenticated_test_approver',hasCredential:true};
    const result=await handle(b,direct);
    delete result.changedCase;
@@ -344,7 +369,7 @@ Deno.serve(async req=>{
   if(b.action==='solo_send'&&actor.role==='safety'&&b.confirmPaid===true){
    const status=await health();await pool`update enl_solo_test.campaign set config=${pool.json(status)}`;await flush(pool);return json(await info());
   }
-  if(!allowedActions.has(b.action)||(!['open','sign'].includes(b.action)&&b.id!==campaign.case_id))fail(403,'forbidden');
+  if(!allowedActions.has(b.action)||(!['open','sign','submit_initial'].includes(b.action)&&b.id!==campaign.case_id))fail(403,'forbidden');
   const result=await handle(b,{...actor,operator:campaign.owner_id,accountRole:'safety',proof:'solo_rehearsal',hasCredential:true});
   delete result.changedCase;
   return json(result);
