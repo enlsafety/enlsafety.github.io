@@ -343,6 +343,16 @@
   function stop(){stopped=true;clearTimeout(timer);clearTimeout(settleTimer);cancelAnimationFrame(frame);motion.removeEventListener('change',reduce)}
   stopBanner=stop;paint();frame=requestAnimationFrame(()=>{if(!stopped)track.classList.toggle('no-motion',motion.matches)});scheduleNext();
  }
+  function inspectionLink(href){
+    let url;try{url=new URL(href)}catch{return null;}
+    if(!url.pathname.endsWith('/stable412.html'))return null;
+    const params=url.searchParams;
+    if(params.getAll('enlRoute').length!==1||params.get('enlRoute')!=='organization')return null;
+    if(params.getAll('site').length!==1||params.getAll('doc').length!==1)return null;
+    const site=params.get('site'),doc=params.get('doc');
+    if(!/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(site)||!['chart','appointment','certificate'].includes(doc))return null;
+    return {key:'organization',site,doc};
+  }
  function mount(host,u,{go,icons,names,featureName,manageCards}){
   const admin=u.role==='safety',userKey=JSON.stringify([u.id||u.personnelId,u.role,u.siteId||'']);let catalog=null,content={notices:[],events:[],favorites:[]},loaded=false,contentError='',recent=[],recentError='',busy=false;
   const fieldAccount=['field','worker'].includes(u.role);
@@ -1250,7 +1260,21 @@
   function guide(){const d=dialog(host,'모듈 안내');d.querySelector('.hub-dialog-body').innerHTML='<p>운영 중인 업무는 카드를 눌러 바로 이용할 수 있습니다. 구현 중인 업무는 관리자가 허용한 시험 사용자만 진입합니다.</p><p>공지사항과 일정은 안전관리자가 등록하고 대상 사업장의 사용자에게 공유합니다.</p>'+(admin?'<p>편집을 누르면 이름 수정, 접근 설정, 순서 이동 도구가 나타납니다. 손잡이를 끌거나 접근 설정의 앞으로/뒤로 버튼으로 순서를 변경하세요.</p>':'')}
   function dispatch(key){if(key.startsWith('feature:'))return clickFeature(key.slice(8));if(key==='boards')return selectTab('bulletins');if(key==='safetyCard')return selectTab(key);if(key==='home'){if(host.classList.contains('hub-incident-workspace'))return window.enlReturnToPlatform(u);host.classList.remove('hub-menu-open');window.scrollTo({top:0,behavior:'smooth'})}else if(key==='menu'||key==='close-menu')host.classList.toggle('hub-menu-open',key==='menu');else if(key==='support')support();else if(key==='search')search();else if(key==='notifications')clickFeature('notices');else if(key==='manage-cards'&&admin)manageCards();else if(key==='edit'){host.classList.toggle('hub-editing');host.querySelector('.hub-edit-toggle').textContent=host.classList.contains('hub-editing')?'편집 완료':'편집'}else if(key==='guide')guide();else if(key==='favorites')favorites();else if(key==='bulletins'||key==='schedule')selectTab(key);else if(key==='approvals')openApprovalList();else if(key==='recent')selectTab('recent');}
   host.querySelectorAll('[data-hub]').forEach(b=>{if(!b.closest('.hub-sidebar nav'))b.onclick=()=>dispatch(b.dataset.hub)});
+   let inspectionLinkHandled=false;
   function afterCards(c){catalog=c;historyShortcuts();navigation();paintTabs();paintApprovals();renderArtwork(host);org?.catalog(entry('organization'));policy?.catalog(entry('policy'));risk?.catalog(entry('risk'));
+     const direct=!inspectionLinkHandled&&u.role==='safety'&&sameUser()?inspectionLink(location.href):null;
+     if(direct){
+       inspectionLinkHandled=true;
+       const entryUrl=location.href;
+       // Reuse module checks, unsaved-work guard and the server-scoped organization site list.
+       void selectTab(direct.key,false,'all',true,direct).then(opened=>{
+         if(!opened||!sameUser()||location.href!==entryUrl)return;
+         const url=new URL(entryUrl);
+         for(const key of ['enlRoute','site','doc'])url.searchParams.delete(key);
+         history.replaceState(history.state,'',url.pathname+url.search+url.hash);
+       }).catch(()=>{if(sameUser())status.textContent='조직서류 바로가기를 열지 못했습니다. 메뉴에서 사업장을 선택해 주세요.'});
+       return;
+     }
     const resume=window.enlTakeUpdateLocation?.(u,'platform');
     if(typeof resume?.key==='string'&&resume.key!=='home'&&active==='home'&&currentView==='platform'&&sameUser()){
       selectTab(resume.key,false,'all',false,resume);
@@ -1298,5 +1322,5 @@
  },true);
  document.addEventListener('keydown',ev=>{if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==='k'&&document.querySelector('.hub-search')){ev.preventDefault();document.querySelector('.hub-search').click()}});
  function cleanup(){stopArtwork();document.querySelectorAll('.topbar .hub-search,.topbar .hub-bell,.topbar .hub-mobile-menu').forEach(n=>n.remove());}
- window.ENLHub={mount,decorateCard,cleanup,dialog,safetyIcons};
+ window.ENLHub={mount,decorateCard,cleanup,dialog,safetyIcons,inspectionLink};
 })();
