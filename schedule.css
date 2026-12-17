@@ -32,7 +32,9 @@
 .sc-day>header{display:flex;align-items:center;gap:3px;flex-wrap:wrap;min-height:31px;padding:4px 6px;background:#edf5fc;border-radius:6px 6px 0 0;border-bottom:1px solid #ddebf5}
 .sc-day.sc-active>header{background:#d9edf9}
 .sc-day>header strong{font-size:calc(var(--sc-font)*1.19);color:#1c507e;line-height:1.25}
-.sc-day-count{margin-left:auto;font-size:calc(var(--sc-font)*.88);color:#576e82}
+.sc-day-tools{margin-left:auto;display:flex;align-items:center;white-space:nowrap}
+.sc-day-count:not(:empty){margin-left:3px}
+.sc-day-count{font-size:calc(var(--sc-font)*.88);color:#576e82}
 .sc-day.sc-holiday{border-color:#e8bfc6;background:#fffbfb}
 .sc-day.sc-holiday>header{background:#fcecef;border-color:#efd4da}
 .sc-day.sc-holiday>header strong,.sc-holiday-name{color:#a72d41}
@@ -99,21 +101,26 @@
 .sc-dialog .sc-form label[hidden]{display:none}
 
 /* One visit per weekday in the interactive grid. Print and list retain all entries. */
-.sc-panel .sc-viewport{container-type:inline-size}
+.sc-panel .sc-viewport{container:sc-viewport / inline-size}
 .sc-viewport .sc-calendar:not(.sc-list){--day-height:calc(12.25 * var(--sc-font));grid-auto-rows:auto}
-.sc-viewport .sc-grid .sc-day{height:max(138px,var(--day-height));min-height:0;overflow:hidden}
+.sc-viewport .sc-grid .sc-day{container-type:inline-size;height:max(138px,var(--day-height));min-height:0;overflow:hidden}
 .sc-viewport .sc-day>header{flex-shrink:0}
+.sc-viewport .sc-grid .sc-day>header{display:grid;grid-template-columns:1fr auto 1fr}
+.sc-viewport .sc-grid .sc-day-tools{grid-column:3}
+.sc-viewport .sc-grid .sc-day>header strong{white-space:nowrap}
+@supports (font-size:1cqi){
+ .sc-viewport .sc-grid .sc-day>header strong{font-size:min(calc(var(--sc-font)*1.19),max(12px,calc(10.5cqi - 6.7px)))}
+}
 .sc-viewport .sc-grid .sc-events{min-height:0;overflow:auto}
 .sc-viewport .sc-grid .sc-event{flex:none}
-.sc-panel .sc-day>header .sc-more{width:auto;min-width:43px;padding:2px 5px;color:white;background:#195f9a;border-radius:6px;font-size:12px;font-weight:800;white-space:nowrap}
-.sc-panel .sc-day>header .sc-more:hover{background:#103f6a}
-.sc-panel .sc-day .sc-more+[data-add]{margin-left:auto}
+.sc-panel .sc-day>header .sc-more{width:auto;min-width:43px;padding:2px 5px;color:white;background:#cc293f;border-radius:6px;font-size:12px;font-weight:800;white-space:nowrap}
+.sc-panel .sc-day>header .sc-more:hover{background:#a1162d}
 .sc-full-day{display:grid;gap:12px;margin-top:14px}
 .sc-full-day .sc-event{cursor:default;padding:12px;user-select:text;-webkit-user-select:text}
 .sc-full-day .sc-event button{display:block;margin:8px 0 0 auto;min-height:40px}
 .sc-full-day .sc-leave{display:flex;align-items:center;justify-content:space-between}
 .sc-full-day .sc-leave button{margin:0}
-@container (max-width:1040px){
+@container sc-viewport (max-width:1040px){
  .sc-viewport .sc-calendar:not(.sc-list){--day-height:calc(16.5 * var(--sc-font))}
  .sc-panel .sc-grid .sc-day>header{padding-inline:4px}
  .sc-panel .sc-grid .sc-day>header strong{font-size:min(14px,calc(1.1 * var(--sc-font)))}
@@ -121,4 +128,11 @@
 @media(any-pointer:coarse){
  .sc-viewport .sc-calendar:not(.sc-list){--day-height:calc(19.5 * var(--sc-font))}
  .sc-panel .sc-day>header .sc-more{min-height:32px}
+}
+@container (max-width:190px){
+ .sc-panel .sc-grid .sc-day>header{padding-inline:3px;gap:2px}
+ .sc-panel .sc-grid .sc-day>header strong{font-size:min(12px,calc(1.1 * var(--sc-font)));letter-spacing:-.35px}
+ .sc-panel .sc-grid .sc-day>header .sc-more{min-width:40px;padding-inline:3px;font-size:11px}
+ .sc-panel .sc-grid .sc-day>header [data-add]{width:24px}
+ .sc-panel .sc-grid .sc-day-count{font-size:11px;margin-left:0}
 }

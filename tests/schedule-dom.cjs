@@ -8,6 +8,9 @@ const panel=d.querySelector('section'),app=w.ENLSchedule.mount(panel,ctx);await 
 assert.equal(panel.querySelectorAll('.sc-event').length,1);
 assert.equal(panel.querySelector('.sc-event').dataset.id,'a');
 assert.equal(panel.querySelector('[data-more]').textContent,'외 1건');
+const header=panel.querySelector('[data-more]').closest('header');
+assert.equal(header.querySelector('[data-add] + .sc-day-count').textContent,'2건');
+assert.equal(header.closest('.sc-day').querySelectorAll('.sc-event').length,1);
 panel.querySelector('[data-more]').click();
 assert.deepEqual([...d.querySelectorAll('.sc-full-day strong')].map(x=>x.textContent),['첫째 방문','둘째 방문']);
 d.querySelector('.sc-dialog [data-close]').click();await wait(()=>!d.querySelector('dialog'));

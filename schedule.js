@@ -71,14 +71,14 @@ function dayMarkup(date,items,mode,compact=false){
  const index=weekday(date),holiday=holidays[date],todayClass=date===today()?' sc-today':'';
  const controls=mode==='edit';
  const more=compact&&items.length>1;
- const counter=more?'<button type="button" class="sc-more" data-more="'+date+'" aria-haspopup="dialog" aria-label="'+date+' 전체 일정 '+items.length+'건 보기">외 '+(items.length-1)+'건</button>':
-  '<span class="sc-day-count">'+(items.length?items.length+'건':'')+'</span>';
+ const extra=more?'<button type="button" class="sc-more" data-more="'+date+'" aria-haspopup="dialog" aria-label="'+date+' 전체 일정 '+items.length+'건 보기">외 '+(items.length-1)+'건</button>':'';
+ const counter='<span class="sc-day-count">'+(items.length?items.length+'건':'')+'</span>';
  const cards=(more?items.slice(0,1):items).map(x=>leaveOf(x)?
   '<article class="sc-event sc-leave"'+(controls&&x.own_leave?' data-id="'+esc(x.id)+'" tabindex="0" role="button" aria-label="'+esc(leaveOf(x))+' 수정"':'')+'>'+esc(mode==='print'?'부재':leaveOf(x))+'</article>':
   '<article class="sc-event'+(nightCount(x)?' sc-overnight':'')+'"'+(mode==='print'?'':' data-id="'+esc(x.id)+'" tabindex="0" role="button" aria-label="'+esc(x.title)+' 상세"')+'>'+card(x,{grip:controls})+'</article>').join('');
  return '<section class="sc-day'+(items.length?' sc-active':'')+(holiday?' sc-holiday':'')+todayClass+'" data-date="'+date+'" data-weekday="'+index+'">'+
-  '<header><strong>'+date.slice(5).replace('-','/')+' ('+weekdays[index]+')</strong>'+counter+
-  (controls?'<button type="button" data-add="'+date+'" aria-label="'+date+' 일정 등록">＋</button>':'')+'</header>'+(holiday?'<div class="sc-holiday-name">'+esc(holiday)+'</div>':'')+'<div class="sc-events">'+cards+'</div></section>';
+  '<header><strong>'+date.slice(5).replace('-','/')+' ('+weekdays[index]+')</strong>'+extra+'<span class="sc-day-tools">'+
+  (controls?'<button type="button" data-add="'+date+'" aria-label="'+date+' 일정 등록">＋</button>':'')+counter+'</span></header>'+(holiday?'<div class="sc-holiday-name">'+esc(holiday)+'</div>':'')+'<div class="sc-events">'+cards+'</div></section>';
 }
 function groupDays(items,[from,to]){
  const byDay=new Map();
@@ -298,7 +298,7 @@ function mount(panel,ctx){
  panel._schedule={reload,move,snapshot:()=>({date:selected,view,left:cal.parentElement.scrollLeft})};reload().then(()=>{if(restored?.left)cal.parentElement.scrollLeft=restored.left;});return panel._schedule;
 }
 function printDocument(items,period,font){
- const url=esc(new URL('schedule.css?v=4813-r202&weekdays=2&compact=4813-r228',document.baseURI).href);
+ const url=esc(new URL('schedule.css?v=4813-r202&weekdays=2&compact=4813-r228&count=4813-r229',document.baseURI).href);
  return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>이앤엘 현장점검 일정표</title><link rel="stylesheet" href="'+url+'"></head>'+
   '<body class="sc-print"><main class="sc-panel" style="--sc-font:'+Number(font)+'pt">'+sheetHeader(summary(items,period))+
   '<div class="sc-calendar">'+calendarMarkup(items,period,'weeks','print')+'</div></main></body></html>';
