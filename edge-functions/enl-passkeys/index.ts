@@ -36,7 +36,98 @@ async function account(t:any,k:string){
 async function audit(t:any,k:string,event:string,issuer:string|null,cred:string|null){
  await t`insert into private.enl_pk_events(account_key,event,issuer,cred) values(${k},${event},${issuer},${cred})`;
 }
+const consentVersion='ENL-ES-01 v1';
+async function targetAccount(t:any,p:any,b:any){
+ if(!b.worker)return p;
+ if(!['field','safety'].includes(p.role)||typeof b.worker!=='string')return;
+ const w=await account(t,'worker:'+b.worker);
+ if(!w||b.workerName!==w.name||b.workerSite!==w.site_id||(p.role==='field'&&group(w.site_id)!==group(p.site_id)))return;
+ return w;
+}
+async function state(t:any,w:any){
+ const [original]=await t`select id,signed_on,fingerprint,version,received_at from private.enl_sign_consent where account_key=${w.key} and person=${w.name}`;
+ const [previous]=await t`select id,revoked_at from private.enl_passkeys where account_key=${w.key} order by created_at desc limit 1`;
+ const [job]=await t`select id,operation,requester,approved,expires from private.enl_sign_recovery
+  where account_key=${w.key} and person=${w.name} and affiliation=${w.site_name||'본사'} and prior=${previous?.id||''}
+   and expires>now() and used_at is null order by requested_at desc limit 1`;
+ return {original,previous,job};
+}
+async function office(t:any,p:any,b:any){
+ const op=b.action;
+ if(op==='queue'){
+  if(p.role!=='safety')return fail();
+  return reply({rows:await t`select id,person,affiliation,operation,requested_by,requested_at from private.enl_sign_recovery
+   where reviewer is null and expires>now() and used_at is null and account_key<>${p.key} and requester<>${p.key} order by requested_at`});
+ }
+ const w=await targetAccount(t,p,b);
+ if(!w)return fail();
+ const {original,previous,job}=await state(t,w);
+ if(op==='paper_status')return reply({original,version:consentVersion,name:w.name,site:w.site_name||'본사',prior:!!previous,
+  active:!!previous&&!previous.revoked_at,job:job&&{operation:job.operation,approved:job.approved,own:job.requester===p.key}});
+ if(op==='paper'){
+  if(original||w.key===p.key&&p.role==='worker'||b.accept!==true||b.version!==consentVersion||
+   typeof b.scan!=='string'||b.scan.length>1250000||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]{100,}={0,2}$/.test(b.scan)||
+   !/^\d{4}-\d\d-\d\d$/.test(b.day)||!Number.isFinite(Date.parse(b.day))||new Date(b.day).toISOString().slice(0,10)!==b.day||
+   b.day>new Date(Date.now()+32400000).toISOString().slice(0,10))return fail('paper_invalid',409);
+  let decoded;try{decoded=atob(b.scan.slice(23))}catch{return fail('photo',400)}
+  if(!decoded.endsWith('\xff\xd9'))return fail('photo',400);
+  const [r]=await t`insert into private.enl_sign_consent(account_key,person,affiliation,version,signed_on,scan,fingerprint,collector,collector_name)
+   values(${w.key},${w.name},${w.site_name||'본사'},${consentVersion},${b.day},${b.scan},${await hash(b.scan)},${p.key},${p.name})
+   on conflict do nothing returning id`;
+  return r?reply():fail('paper_invalid',409);
+ }
+ if(op==='recover'){
+  if(!original||!previous||w.role==='worker'&&(p.role!=='field'||b.inPerson!==true)||
+    !['replace','remove'].includes(b.operation)||previous.revoked_at&&b.operation==='remove'||job&&job.approved!==false)return fail('recovery',409);
+  await t`insert into private.enl_sign_recovery(account_key,person,affiliation,prior,operation,requester,requested_by)
+    values(${w.key},${w.name},${w.site_name||'본사'},${previous.id},${b.operation},${p.key},${p.name})`;
+  return reply();
+ }
+ return fail();
+}
+async function officeBinding(t:any,p:any,b:any){
+ if(p.role!=='safety'||b.confirm!==true)return;
+ if(b.kind==='scan'&&typeof b.id==='string'&&/^[a-f0-9-]{36}$/.test(b.id))return {type:'scan',id:b.id};
+ if(b.kind==='review'&&typeof b.approve==='boolean'){
+  const [r]=await t`select id,person,affiliation,operation,requested_by from private.enl_sign_recovery where id::text=${String(b.id)}
+   and requester<>${p.key} and account_key<>${p.key} and reviewer is null and expires>now() and used_at is null`;
+  if(r)return {type:'review',...r,approve:b.approve};
+ }
+ if(b.kind==='export'&&/^\d{4}-\d\d-\d\d$/.test(b.from)&&/^\d{4}-\d\d-\d\d$/.test(b.to)&&
+   Number.isFinite(Date.parse(b.to)-Date.parse(b.from))&&b.from<=b.to&&Date.parse(b.to)-Date.parse(b.from)<=31*86400000)
+   return {type:'export',from:b.from,to:b.to};
+}
+async function secureOffice(t:any,p:any,b:any,s:string,cred:any){
+ const doc=await officeBinding(t,p,b);
+ if(!doc||!cred||typeof b.ticket!=='string')return fail();
+ const [r]=await t`update private.enl_pk_receipts set consumed_at=clock_timestamp(),signer=${p.name}
+   where account_key=${p.key} and session_hash=${s} and cred=${cred.id} and id=${b.ticket} and binding=${JSON.stringify(doc)}::text::jsonb
+   and consumed_at is null and verified_at>clock_timestamp()-interval '90 seconds' returning id`;
+ if(!r)return fail();
+ if(doc.type==='scan'){
+  const [item]=await t`select scan,fingerprint from private.enl_sign_consent where id::text=${b.id}`;
+  return item&&await hash(item.scan)===item.fingerprint?reply(item):fail();
+ }
+ if(doc.type==='review'){
+  const [row]=await t`update private.enl_sign_recovery set reviewer=${p.key},reviewed_by=${p.name},reviewed_at=now(),approved=${b.approve}
+   where id::text=${String(b.id)} and reviewer is null and expires>now() and requester<>${p.key} and account_key<>${p.key} returning id`;
+  return row?reply():fail();
+ }
+ const rows=await t`select r.signer,r.verified_at,r.consumed_at,r.binding,r.signed_source,r.evidence,k.pub,
+    c.id consent_id,c.fingerprint,c.signed_on,c.version,c.collector_name,c.received_at,c.affiliation,
+    (select jsonb_agg(jsonb_build_object('event',e.event,'time',e.created_at,'by',e.issuer) order by e.created_at)
+     from private.enl_pk_events e where e.account_key=r.account_key and e.event<>'authentication' and e.created_at<=r.verified_at) as registration,
+    (select jsonb_agg(jsonb_build_object('operation',h.operation,'requested',h.requested_at,'requester',h.requested_by,'reviewer',h.reviewed_by,'approved',h.approved,'reviewed',h.reviewed_at,'used',h.used_at))
+     from private.enl_sign_recovery h where h.account_key=r.account_key and h.requested_at<=r.verified_at) as recovery
+   from private.enl_pk_receipts r join private.enl_passkeys k on k.id=r.cred join private.enl_sign_consent c on c.id=r.consent_id
+   where r.consumed_at>=${b.from}::date::timestamp at time zone 'Asia/Seoul' and r.consumed_at<(${b.to}::date+1)::timestamp at time zone 'Asia/Seoul'
+    and r.signed_source is not null order by r.consumed_at limit 1001`;
+ if(rows.length>1000)return fail('narrow',409);
+ return reply({rows});
+}
+
 async function binding(t:any,p:any,b:any){
+ if(b.kind)return officeBinding(t,p,b);
  if(b.confirm!==true||typeof b.id!=='string'||!b.id)return;
  if(p.role==='worker'){
   const [r]=await t`select r.id,r.category,r.title,r.content,r.digest,r.site_id from private.enl_signature_requests r
@@ -77,6 +168,8 @@ async function run(t:any,b:any){
  if(!p||(!login&&(a.role!==p.role||(p.site_id&&a.siteId!==p.site_id))))return fail();
  if(!login&&!(await t`select 1 from private.enl_device_sessions where token_hash=${s} and account_key=${key} and expires_at>now() for share`).length)return fail('session');
  const [cred]=await t`select * from private.enl_passkeys where account_key=${key} and revoked_at is null for update`;
+ if(['paper_status','paper','queue','recover'].includes(op))return office(t,p,b);
+ if(op==='office')return secureOffice(t,p,b,s,cred);
  if(op==='status')return reply({registered:!!cred,since:cred?.created_at});
  if(op==='issue'||op==='email'){
   const issue=op==='issue';
@@ -84,9 +177,13 @@ async function run(t:any,b:any){
   if(issue){
    if(!['field','safety'].includes(p.role)||b.inPerson!==true||typeof b.worker!=='string')return fail();
    target='worker:'+b.worker;
-   const w=await account(t,target);
-   if(!w||b.workerName!==w.name||b.workerSite!==w.site_id||(p.role==='field'&&group(w.site_id)!==group(p.site_id)))return fail();
+
   }else if(p.role==='worker'||!/^[^@\s]+@enlife\.co\.kr$/i.test(String(p.email||'').trim()))return fail('email_required',409);
+  const w=issue&&b.worker?await targetAccount(t,p,b):issue?null:p;
+  if(!w||target!==w.key)return fail();
+  const {original,previous,job}=await state(t,w);
+  if(!original)return fail('paper_needed',409);
+  if(previous&&(!job?.approved||job.requester!==key))return fail('recovery',409);
   const [last]=await t`select *,sent>now()-interval '60 seconds' as wait,window_start>now()-interval '1 hour' as fresh
     from private.enl_pk_codes where account_key=${target} for update`;
   if(last?.wait||last?.fresh&&last.sends>=5)return fail('limit',429);
@@ -97,6 +194,7 @@ async function run(t:any,b:any){
    on conflict(account_key) do update set issuer=excluded.issuer,session_hash=excluded.session_hash,digest=excluded.digest,salt=excluded.salt,
    failures=0,sent=now(),expires=excluded.expires,sends=case when ${!!last?.fresh} then enl_pk_codes.sends+1 else 1 end,
    window_start=case when ${!!last?.fresh} then enl_pk_codes.window_start else now() end`;
+  await t`update private.enl_pk_codes set recovery_id=${job?.id||null} where account_key=${target}`;
   await audit(t,target,issue?'face_code':'mail_code',key,null);
   return reply(issue?{code}:{});
  }
@@ -105,6 +203,9 @@ async function run(t:any,b:any){
  if(op==='register_start'||op==='remove'){
   const [c]=await t`select * from private.enl_pk_codes where account_key=${key} and expires>now() and failures<5 for update`;
   if(!c||(c.session_hash&&c.session_hash!==s))return fail('new_code',409);
+  const {original,previous,job}=await state(t,p);
+  if(!original)return fail('paper_needed',409);
+  if(previous&&(!job?.approved||c.recovery_id!==job.id||c.issuer!==job.requester||job.operation!==(op==='remove'?'remove':'replace')))return fail('recovery',409);
   if(!/^\d{6}$/.test(b.code)||await hash(c.salt+b.code)!==c.digest){
    await t`update private.enl_pk_codes set failures=failures+1 where account_key=${key}`;
    return fail('code',403);
@@ -112,7 +213,8 @@ async function run(t:any,b:any){
   await t`update private.enl_pk_codes set digest='',expires=now() where account_key=${key}`;
   await t`delete from private.enl_pk_challenges where account_key=${key}`;
   if(op==='remove'){
-   if(!cred)return fail('invalid_key');
+   if(!cred||!job)return fail('invalid_key');
+   await t`update private.enl_sign_recovery set used_at=now() where id=${job.id}`;
    await t`update private.enl_passkeys set revoked_at=now(),unlock=null where id=${cred.id}`;
    await t`delete from private.enl_device_sessions where account_key=${key} and token_hash<>${s}`;
    await audit(t,key,'remove',c.issuer,cred.id);
@@ -123,11 +225,12 @@ async function run(t:any,b:any){
    authenticatorSelection:{residentKey:'required',userVerification:'required'}});
   const nonce=random(),unlock=p.role==='worker'?null:random();
   await t`insert into private.enl_pk_challenges(nonce,purpose,account_key,session_hash,challenge,data)
-    values(${nonce},'register',${key},${s},${options.challenge},${JSON.stringify({handle:options.user.id,issuer:c.issuer,unlock})}::text::jsonb)`;
+    values(${nonce},'register',${key},${s},${options.challenge},${JSON.stringify({handle:options.user.id,issuer:c.issuer,unlock,prior:previous?.id||null,recovery:job?.id||null})}::text::jsonb)`;
   return reply({options,nonce,unlock});
  }
  if(op==='sign_start'){
-  if(!cred)return reply({registered:false});
+  if(!cred)return fail('passkey_required');
+  if(!(await state(t,p)).original)return fail('paper_needed',409);
   const doc=await binding(t,p,b);
   if(!doc)return fail('stale',409);
   const nonce=random();
@@ -147,10 +250,13 @@ async function run(t:any,b:any){
  const opts={response:b.response,expectedChallenge:challenge.challenge,expectedOrigin:origin,expectedRPID:rp,requireUserVerification:true};
  const info=challenge.data;
  if(op==='register_finish'){
+  const {original,previous,job}=await state(t,p);
+  if(!original||(previous?.id||null)!==info.prior||previous&&(!job?.approved||job.id!==info.recovery||job.operation!=='replace'))return fail('recovery',409);
   const result=await verifyRegistrationResponse({...opts,supportedAlgorithmIDs:[-7,-257]}).catch(()=>null);
   if(!result?.verified||!result.registrationInfo?.userVerified)return fail('invalid_key');
   const created=result.registrationInfo.credential;
   if(created.id!==b.response.id||(await t`select 1 from private.enl_passkeys where id=${created.id}`).length)return fail('invalid_key');
+  if(job)await t`update private.enl_sign_recovery set used_at=now() where id=${job.id}`;
   if(cred)await t`update private.enl_passkeys set revoked_at=now(),unlock=null where id=${cred.id}`;
   await t`insert into private.enl_passkeys(id,account_key,handle,pub,counter,unlock) values
     (${created.id},${key},${info.handle},${b64.fromBuffer(created.publicKey)},${created.counter},${info.unlock})`;
@@ -194,9 +300,10 @@ Deno.serve(async(req:Request)=>{
  if(req.method==='OPTIONS')return new Response('ok',{headers});
  if(req.method!=='POST'||req.headers.get('origin')!==origin||req.headers.get('x-enl-app')!=='incident-report-v2')return fail();
  const raw=await req.text();
- if(raw.length>64000)return fail('size',413);
+ if(raw.length>1260000)return fail('size',413);
  let b:any;try{b=JSON.parse(raw)}catch{return fail('json',400)}
- if(b?.action==='health')return reply({version:'passkeys-v1'});
+ if(raw.length>64000&&b?.action!=='paper')return fail('size',413);
+ if(b?.action==='health')return reply({version:'passkeys-v2'});
  if(!b||typeof b.action!=='string')return fail();
  const sql=postgres(Deno.env.get('SUPABASE_DB_URL')!,{prepare:false,max:1,connect_timeout:6});
  try{return await sql.begin((tx:any)=>run(tx,b))}

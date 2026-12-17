@@ -125,6 +125,10 @@
       const b=document.createElement('button');b.id='enlPkManage';b.type='button';b.textContent='간편 로그인 등록';
       b.onclick=()=>{menu.classList.add('hide');window.enlPasskeys.manage(currentUser())};menu.insertBefore(b,logout);
     }
+    if(u.role==='safety'&&window.enlPasskeys&&!document.getElementById('enlSignCenter')){
+      const b=document.createElement('button');b.id='enlSignCenter';b.type='button';b.textContent='전자서명 관리';
+      b.onclick=()=>{menu.classList.add('hide');window.enlPasskeys.center(currentUser())};menu.insertBefore(b,logout);
+    }
     if(!document.getElementById('enlChangePassword420')){const b=document.createElement('button');b.id='enlChangePassword420';b.type='button';b.textContent='비밀번호 변경';b.onclick=()=>{menu.classList.add('hide');openSelfChange()};menu.insertBefore(b,logout)}
   }
 

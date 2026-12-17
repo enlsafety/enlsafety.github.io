@@ -274,9 +274,10 @@ async function info(invite=''){
 }
 Deno.serve(async req=>{
  const origin=req.headers.get('origin'),site='https://enlsafety.github.io';
- const headers={'Content-Type':'application/json','Cache-Control':'no-store','Access-Control-Allow-Origin':site,'Access-Control-Allow-Headers':'content-type','Access-Control-Allow-Methods':'POST, OPTIONS','Vary':'Origin'};
+ const allowed=!origin||origin===site||origin==='https://safety.enlife.co.kr';
+ const headers={'Content-Type':'application/json','Cache-Control':'no-store','Access-Control-Allow-Origin':allowed&&origin?origin:site,'Access-Control-Allow-Headers':'content-type','Access-Control-Allow-Methods':'POST, OPTIONS','Vary':'Origin'};
  const json=(v:unknown,status=200)=>new Response(JSON.stringify(v),{status,headers});
- if(origin&&origin!==site)return json({error:'forbidden'},403);
+ if(!allowed){const denied=new Headers(headers);denied.delete('Access-Control-Allow-Origin');return new Response(JSON.stringify({error:'forbidden'}),{status:403,headers:denied});}
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
  if(req.method!=='POST')return json({error:'method_not_allowed'},405);
  try{
@@ -284,13 +285,12 @@ Deno.serve(async req=>{
   const raw=await req.text();if(raw.length>800000)fail(413,'too_large');
   let b;try{b=JSON.parse(raw)}catch{fail(400,'invalid_json')}
   const op=req.headers.get('x-enl-solo-op');
-  if(op&&!origin&&['diag','initial','verify'].includes(b?.action)){
+  if(op&&!origin&&['diag','verify'].includes(b?.action)){
    const [ok]=await pool`delete from enl_solo_test.ops where digest=${await hash(op)} and action=${b.action} and expires_at>now() returning action`;
    if(!ok)fail(403,'forbidden');
    if(b.action==='diag'){
     const data=await health();await pool`update enl_solo_test.campaign set config=${pool.json(data)}`;return json(data);
    }
-   if(b.action==='initial')await flush(pool);
    return json(await info());
   }
   if(!['manager','safety'].includes(b?.actor?.role)||!text(b.actor.id,150)||!validDigest(b.deviceSession))fail(401,'login_required');
@@ -316,7 +316,7 @@ Deno.serve(async req=>{
    if(!['status','links','open','sign','receipt'].includes(b.action)||(!['open','sign'].includes(b.action)&&b.id!==campaign.case_id))fail(403,'forbidden');
    const direct={id,caseId:campaign.case_id,role:'executive',accountRole:'manager',siteId:'',position:campaign.position,name:campaign.name,operator:b.actor.id,proof:'authenticated_test_approver',hasCredential:true};
    const result=await handle(b,direct);
-   if(result.changedCase){delete result.changedCase;EdgeRuntime.waitUntil(flush(pool).catch(()=>{}));}
+   delete result.changedCase;
    return json(result);
   }
   if(b.action==='solo_info')return json(await info(text(b.invite,50)));
@@ -341,12 +341,12 @@ Deno.serve(async req=>{
   const [actor]=await pool`select a.id,a.name,a.position,a.site_id as "siteId",a.role from enl_solo_test.accounts a join enl_solo_test.role_sessions s on s.account_id=a.id
     where s.digest=${await hash(text(b.roleSession,80))} and s.device_hash=${device} and expires_at>now() and not exists(select 1 from enl_solo_test.assigned_reviewers r where r.case_id=${campaign.case_id} and r.account_id=a.id)`;
   if(!actor)fail(401,'invalid_login');
-  if(b.action==='solo_send'&&actor.role==='safety'){
+  if(b.action==='solo_send'&&actor.role==='safety'&&b.confirmPaid===true){
    const status=await health();await pool`update enl_solo_test.campaign set config=${pool.json(status)}`;await flush(pool);return json(await info());
   }
   if(!allowedActions.has(b.action)||(!['open','sign'].includes(b.action)&&b.id!==campaign.case_id))fail(403,'forbidden');
   const result=await handle(b,{...actor,operator:campaign.owner_id,accountRole:'safety',proof:'solo_rehearsal',hasCredential:true});
-  if(result.changedCase){delete result.changedCase;EdgeRuntime.waitUntil(flush(pool).catch(()=>{}));}
+  delete result.changedCase;
   return json(result);
  }catch(e){const status=e.status||e.httpStatus||(e.code==='23505'?409:500);
  return json({error:status===500?'server_error':e.code==='23505'?'signature_already_used':e.message},status);}

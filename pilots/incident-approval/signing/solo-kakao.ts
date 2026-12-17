@@ -13,7 +13,7 @@ async function solapi(path:string,body?:unknown){
 }
 const registeredNames=['API_KEY','API_SECRET','PFID','TEMPLATE_SIGN','TEMPLATE_NOTICE','TEMPLATE_RESULT'];
 const site='https://enlsafety.github.io/';
-const signedUrls=[site+'?sign=#{서명토큰}',site+'stable412.html#test-sign=#{서명토큰}',site+'stable412.html#solo=#{서명토큰}'];
+const signedUrls=['https://safety.enlife.co.kr/?sign=#{서명토큰}'];
 const noticeUrls=[site,site+'#{업무경로}',site+'stable412.html'];
 const vars:Record<string,string[]>={SIGN:['성명','사업장명','서명대상','실시일','요청자','서명토큰'],NOTICE:['성명','사업장명','업무구분','요청사항','요청일자','업무경로'],RESULT:['성명','사업장명','업무구분','처리결과','처리일자','처리자','업무경로']};
 async function template(kind:string){
@@ -24,7 +24,7 @@ async function template(kind:string){
   const keys=[...new Set((JSON.stringify([t.content,t.buttons,t.emphasizeTitle,t.emphasizeSubtitle,t.header]).match(/#\{[^}]+\}/g)||[]).map(k=>k.slice(2,-1)))];
   const urls=(t.buttons||[]).flatMap((b:any)=>[b.linkMo,b.linkPc].filter(Boolean));
   const allowed=kind==='SIGN'?signedUrls:noticeUrls;
-  const matches=t.templateId===id&&t.channelId===env('SOLAPI_PFID')&&!t.isHidden&&!t.isDeleted&&urls.length>0&&urls.every((u:string)=>allowed.includes(u))&&keys.every(k=>vars[kind].includes(k))&&keys.includes('성명')&&(kind!=='SIGN'||keys.includes('서명토큰'));
+  const matches=t.templateId===id&&t.channelId===env('SOLAPI_PFID')&&!t.isHidden&&!t.isDeleted&&urls.length>0&&urls.every((u:string)=>allowed.includes(u))&&keys.every(k=>vars[kind].includes(k))&&keys.includes('성명')&&(kind!=='SIGN'||['사업장명','실시일','요청자','서명토큰'].every(k=>keys.includes(k)));
   return {state:['APPROVED','PENDING','INSPECTING','REJECTED'].includes(t.status)?t.status:'UNKNOWN',usable:t.status==='APPROVED'&&matches,linkAndFieldsMatch:matches,variables:keys.filter(k=>vars[kind].includes(k))};
  }catch(e){return {state:String(e.message).match(/^provider_http_\d+$/)?.[0]||'LOOKUP_FAILED',usable:false,variables:[]};}
 }

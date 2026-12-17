@@ -35,3 +35,13 @@
  .safety-ui .login-v411 .login-remember>div{display:grid;grid-template-columns:1fr 1.13fr;gap:3px}
  .safety-ui .login-v411 .login-remember>div label{font-size:12px;min-height:34px;gap:4px;padding:0}
 }
+.enl-pk .pk-template{display:block;margin-bottom:15px;font-weight:750;color:#145996;text-decoration:underline;text-underline-offset:4px}
+.enl-pk .pk-paper label:not(.pk-check){display:block;margin-bottom:12px}
+.enl-pk .pk-paper input:not([type=checkbox]){display:block;box-sizing:border-box;min-height:45px;width:100%;min-width:0;border-radius:9px;border:1px solid #a5bbd0;font:inherit;padding:8px;color:#193451;background:#fff}
+.enl-pk .pk-paper img{width:100%;max-height:38vh;object-fit:contain}
+.enl-pk button[hidden]{display:none!important}
+.enl-pk.pk-wide{width:min(790px,94vw)}
+.enl-pk article{margin:12px 0;padding:12px;border:1px solid #bfd3e1;border-radius:12px;overflow-wrap:anywhere}
+.enl-pk section{white-space:pre-wrap}
+.enl-pk .pk-tools{display:flex;flex-wrap:wrap;margin-bottom:14px;gap:8px}
+.enl-pk hr{margin:18px 0;border:0;border-top:1px solid #b6cce0}

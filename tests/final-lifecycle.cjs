@@ -110,7 +110,10 @@ async function run(){const f=await fixture();await f.db.exec(read("supabase/migr
  r=await push('field',x=>{x.corrective.status='submitted';x.corrective.afterPhotos.push({name:'QA사진.png',mime:'image/png',path:'action/site-qa-site/QA.png'})});check(r.status===200,'action resubmission');
  r=await push('safety',x=>{x.corrective.status='approved';x.status='closed'});assert.equal(r.status,200,JSON.stringify(r));check(i.status==='approved'&&i.corrective.reviewedBy==='QA 안전','safety submits for executive approval');
  const decision={action:'executive_decide',incidentId:i.id,decision:'approve',expectedVersion:i._syncVersion};
- if(process.env.TEST_PASSKEY_APPROVAL==='1'){
+ {
+  await f.db.exec(read('supabase/migrations/20261217080500_enl_sign_controls.sql'));
+  check((await f.call('executive',decision)).status===403,'unregistered executive cannot sign');
+  await f.db.exec("insert into private.enl_sign_consent(account_key,person,affiliation,version,signed_on,scan,fingerprint,collector,collector_name) values('hq:qa-executive','QA 경영','QA','ENL-ES-01 v1',current_date,repeat('x',200),'sha','qa','qa')");
   const token='test-exec-session',digest=require('node:crypto').createHash('sha256').update(token).digest('hex');
   await f.db.exec(`create table private.enl_device_sessions(token_hash text, account_key text,expires_at timestamptz);
    insert into private.enl_passkeys(id,account_key,handle,pub,counter) values ('test-id','hq:qa-executive','test','test',0)`);

@@ -39,7 +39,7 @@ async function detail(id){
  }
  const controls=$('#testControls');controls.replaceChildren();
  if(state.owner){
-  const btn=el('button','알림톡 상태 확인 및 대기 건 발송');btn.onclick=()=>run(async()=>{btn.disabled=true;try{showDelivery(await call('solo_send'));}finally{btn.disabled=false;}});controls.append(btn);
+  const btn=el('button','대기 중인 검수 알림톡 발송 (유료)');btn.onclick=()=>run(async()=>{btn.disabled=true;try{if(confirm('지정된 검수 수신 번호로 대기 중인 알림톡을 발송합니다. 요금이 발생합니다. 진행할까요?'))showDelivery(await call('solo_send',{confirmPaid:true}));}finally{btn.disabled=false;}});controls.append(btn);
   const purge=el('button','이 테스트 사고 전체 삭제');purge.className='back';purge.onclick=()=>run(async()=>{
    if(!confirm('테스트 사고 '+id.slice(-6)+'의 서명, 결재 이력, 첨부 사진과 발송 기록을 모두 삭제할까요? 복구할 수 없습니다.'))return;
    await call('purge',{id,version:state.version,confirmId:id});roleEpoch++;roleSession='';panel('');$('#roles').hidden=true;$('#delivery').textContent='';message('선택한 테스트 사고와 관련 자료를 삭제했습니다.');
@@ -97,8 +97,8 @@ const roles=$('#roles');
 function showDelivery(data){
  const statuses={waiting:'차례 대기',ready:'발송 대기',claimed:'접수 확인 중',accepted:'솔라피 접수',unconfirmed:'발송 결과 확인 필요'};
  const kinds={SIGN:'서명요청',NOTICE:'업무알림'};
- const budget=Number.isInteger(data.maxAttempts)?'알림톡 발송 시도 '+data.attempts+'건 / 승인 한도 '+data.maxAttempts+'건. ':'';
- $('#delivery').textContent=budget+Object.entries(kinds).map(([k,v])=>v+' '+({APPROVED:'승인',PENDING:'검수 전',INSPECTING:'검수 중',REJECTED:'반려',MISSING_CONFIG:'연결 설정 확인 필요'}[data.templates[k]?.state]||'상태 확인 필요')).join(' / ')+' — '+data.accounts.map(a=>a.name+' '+statuses[a.state]).join(', ');
+ const budget='모의 서명은 자동 발송되지 않습니다. '+(Number.isInteger(data.maxAttempts)?'알림톡 발송 시도 '+data.attempts+'건 / 승인 한도 '+data.maxAttempts+'건. ':'');
+ $('#delivery').textContent=budget+Object.entries(kinds).map(([k,v])=>v+' '+(data.templates[k]?.state==='APPROVED'&&!data.templates[k]?.usable?'승인 · 연결 확인 필요':{APPROVED:'승인',PENDING:'검수 전',INSPECTING:'검수 중',REJECTED:'반려',MISSING_CONFIG:'연결 설정 확인 필요'}[data.templates[k]?.state]||'상태 확인 필요')).join(' / ')+' — '+data.accounts.map(a=>a.name+' '+statuses[a.state]).join(', ');
 }
 function clearRole(){
  roleEpoch++;roleSession='';user=null;token='';review=null;resetInk();panel('');message('');$('#acting').textContent='';

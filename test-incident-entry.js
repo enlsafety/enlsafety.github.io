@@ -40,7 +40,7 @@
         const data=await response.json();if(!response.ok)throw Error(data.error||'staging_error');return data;
       }
     };
-    frame.enlTestHost=host;frame.src='pilots/incident-approval/signing/web/?embedded=1&solo=4';
+    frame.enlTestHost=host;frame.src='pilots/incident-approval/signing/web/?embedded=1&solo=5';
     dialog.append(close,frame);document.body.append(dialog);opened=dialog;
     close.onclick=()=>dialog.close();
     dialog.onclose=()=>{opened=null;dialog.remove();if(route)history.replaceState(null,'',location.pathname+location.search);};
