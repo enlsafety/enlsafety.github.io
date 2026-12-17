@@ -16,7 +16,7 @@
   const isFieldManager=u=>!!u&&u.role==='field'&&FIELD_TITLES.includes(text(u.position||u.jobTitle));
   const ownManager=(u,p,siteId)=>isFieldManager(u)&&!!u.id&&siteId===u.siteId&&p?.site_id===siteId&&
     p.active===true&&p.access_role==='field'&&FIELD_TITLES.includes(p.job_title)&&String(p.personnel_id)===String(u.id);
-  let hqSyncing=false;
+  const hqRequests=new Map();
 
   async function callPersonnel(body,timeout=15000){
     const ctl=typeof AbortController!=='undefined'?new AbortController():null;
@@ -93,7 +93,13 @@
       .pm434-controls span{grid-column:1/-1;text-align:center;color:#526d83;font-size:14px}
       .pm434-controls button{width:100%;min-width:0;min-height:40px;font-size:14px;padding-inline:4px}
       .pm434-controls [data-retire]{grid-column:2;grid-row:1}
-      .pm434-controls [data-pm434-edit]{grid-column:1;grid-row:1;color:#154b78;background:#eff7ff;border-color:#a3c2dd}
+      .pm434-controls [data-pm434-edit],.pm434-controls [data-pm434-hq-edit],.pm434-controls [data-go-site]{grid-column:1;grid-row:1;color:#154b78;background:#eff7ff;border-color:#a3c2dd}
+      .pm434-controls.hq-tools{grid-template-columns:1.25fr 1fr}
+      .pm434-controls [data-pm434-hq-pw]{background:#fff6f6;border-color:#edbfc4;color:#a12b36}
+      .pm434-controls [data-go-site]{grid-column:1/-1}
+      .pm434-row .employment{display:inline-block;font-weight:750;border-radius:6px;padding:2px 8px;background:#f0f3f6}
+      .pm434-row .role .regular{color:#164f80;background:#e9f4ff}
+      .pm434-row .role .daily{color:#8a440e;background:#fff0d8}
       .pm434-row button:hover{filter:brightness(.96)}
       [data-roster] [data-note]:not(:empty){padding:10px 0;font-size:14px;color:#305375}
       [data-roster][hidden]{display:none}
@@ -148,7 +154,7 @@
         <label>소속 사업장 *
           <select required name="destination"><option value="">소속 선택</option><option value="s24">용평</option><option value="s25">버치힐</option></select>
         </label>
-        ${employmentSelect('pm434AssignEmployment',null)}
+        ${employmentSelect('pm434AssignEmployment',p.employment_type)}
         <p>소속 확정 후 해당 사업장에서만 조회됩니다. 초기 비밀번호는 휴대폰 끝 4자리입니다.</p>
         <div role="status"></div>
         <div class="pm434-actions"><button type="button" data-close>취소</button><button type="submit" class="primary">소속 확정</button></div>
@@ -176,20 +182,31 @@
       }finally{end?.()}
     };
   }
-  function roster(root,u,siteId,{edit,live,initial,onChange}){
+  const normalizeSearch=value=>text(value).toLowerCase().replace(/[\s-]/g,'');
+  const matches=(p,key)=>[p.name,p.phone].some(v=>normalizeSearch(v).includes(key));
+  function employmentBadge(value){
+    const kind=value==='일용직'?'daily':value==='상용직'?'regular':'';
+    return '<small class="employment '+kind+'">'+ex(value||'미지정')+'</small>';
+  }
+  function filters(){
+    return '<label>근무자 검색<input data-name-phone type="search" autocomplete="off" maxlength="80" placeholder="이름 또는 전화번호"></label>'+
+      '<label data-emp-label>고용형태<select data-employment><option value="">전체</option><option>상용직</option><option>일용직</option><option>미지정</option></select></label>';
+  }
+  function roster(root,u,siteId,{edit,live,initial,onChange,tools}){
     let people=[],seq=0,saving=false;
     root.innerHTML='<div class="pm434-title"><div><h3>근무자 명단</h3><p data-total></p></div>'+
-      '<div class="pm434-filter"><input type="search" aria-label="근무자 검색" placeholder="이름·직책·전화번호">'+
-      '<select aria-label="근무상태 필터"><option value="all">전체</option><option value="on">근무중</option><option value="off">퇴사</option></select></div></div>'+
+      '<div class="pm434-filter">'+(tools?'':filters())+
+      '<select data-status aria-label="근무상태 필터"><option value="all">전체</option><option value="on">근무중</option><option value="off">퇴사</option></select></div></div>'+
       '<div role="status" data-note></div><div class="pm434-list"></div>';
-    const q=s=>root.querySelector(s),list=q('.pm434-list'),search=q('input'),filter=q('select'),note=q('[data-note]');
+    const q=s=>root.querySelector(s),list=q('.pm434-list'),search=(tools||root).querySelector('[data-name-phone]'),emp=(tools||root).querySelector('[data-employment]'),filter=q('[data-status]'),note=q('[data-note]');
     const valid=()=>mounted(root)&&live();
     function draw(){
-      const key=search.value.toLowerCase().replace(/[\s-]/g,'');
+      const key=normalizeSearch(search.value);
       const active=people.filter(p=>p.active!==false).length;
       q('[data-total]').textContent='전체 '+people.length+'명 · 근무중 '+active+'명 · 퇴사 '+(people.length-active)+'명';
       const rows=people.filter(p=>(filter.value==='all'||(p.active===false?'off':'on')===filter.value)&&
-        [p.name,p.phone,p.job_title,p.employment_type||'미지정'].some(v=>text(v).toLowerCase().replace(/[\s-]/g,'').includes(key)));
+        matches(p,key)&&(!emp.value||emp.value===(p.employment_type||'미지정')));
+      if(key||emp.value||filter.value!=='all')q('[data-total]').textContent+=' · 검색 결과 '+rows.length+'명';
       list.replaceChildren();
       for(const p of rows){
         const inactive=p.active===false,manager=p.access_role!=='worker'||FIELD_TITLES.includes(p.job_title);
@@ -198,7 +215,7 @@
         const row=document.createElement('div');
         row.className='pm434-row'+(inactive?' inactive':'');
         row.innerHTML='<div><b>'+ex(p.name)+(self?' (본인)':'')+'</b><small>'+(p.pending?'용평·버치힐 · 소속 미정':inactive?'퇴사':'근무중')+'</small></div>'+
-          '<div class="role">'+ex(p.job_title||'일반근로자')+(manager&&u.role==='safety'&&siteId==='s15'?(p.site_id==='s16'?' · 700':' · 회원제'):'')+'<small>'+ex(p.employment_type||'미지정')+'</small></div>'+
+          '<div class="role">'+ex(p.job_title||'일반근로자')+(manager&&u.role==='safety'&&siteId==='s15'?(p.site_id==='s16'?' · 700':' · 회원제'):'')+employmentBadge(p.employment_type)+'</div>'+
           '<div class="phone">'+ex(formatPhone(p.phone)||'전화번호 미등록')+'</div><div class="pm434-controls"></div>';
         const controls=row.lastElementChild;
         if(canEdit){
@@ -234,7 +251,7 @@
       }
       if(!rows.length)list.textContent=people.length?'조건에 맞는 근무자가 없습니다.':'등록된 근무자가 없습니다.';
     }
-    search.oninput=filter.onchange=draw;
+    search.oninput=emp.onchange=filter.onchange=draw;
     async function reload(message='',retiredId){
       const token=++seq;
       people=[];list.replaceChildren();q('[data-total]').textContent='';
@@ -254,7 +271,7 @@
     if(initial){people=initial;draw();}else reload();
     return reload;
   }
-  window.enlPersonnelUI={mounted,employmentSelect,bindPhone,formatPhone,confirmRetire,roster};
+  window.enlPersonnelUI={filters,employmentBadge,mounted,employmentSelect,bindPhone,formatPhone,confirmRetire,roster};
 
   function countsFrom(list){return {activeWorkers:list.filter(p=>p.active!==false&&p.access_role==='worker').length,activeField:list.filter(p=>p.active!==false&&p.access_role==='field').length,inactiveTotal:list.filter(p=>p.active===false).length}}
 
@@ -373,16 +390,31 @@
     const box=target||document.getElementById('registrationHqList')||document.getElementById('sa415HqList');
     if(!box||!mounted(box))return;
     const users=sortHqUsers((serverUsers||[]).filter(x=>HQ_ROLES.includes(String(x.role||''))));
-    box.innerHTML=users.map(x=>`<div class="sa415-hq-row"><div><b>${ex(x.name)} ${x.active===false?'(비활성)':''}</b><span>${ex(x.department||'소속 미등록')} · ${ex(x.position||'직급 미등록')}</span></div><div><span class="sa415-role">${ex(typeof roleName==='function'?roleName(roleNorm(x.role)):roleNorm(x.role))}</span></div><div><span>${ex(x.email?(x.emailEnabled===false?'이메일 OFF · '+x.email:'이메일 ON · '+x.email):'이메일 미등록')}</span></div><div class="sa415-hq-actions"><button type="button" data-pm434-hq-edit="${ex(x.id)}">정보·권한 수정</button><button type="button" data-pm434-hq-pw="${ex(x.id)}">비밀번호</button></div></div>`).join('')||'<div class="sa415-empty">본사 사용자가 없습니다.</div>';
-    box.querySelectorAll('[data-pm434-hq-edit]').forEach(b=>b.onclick=()=>window.openUserModal?.((data.users||[]).find(x=>String(x.id)===String(b.dataset.pm434HqEdit)),currentUser?.()));
-    box.querySelectorAll('[data-pm434-hq-pw]').forEach(b=>b.onclick=()=>window.openAdminPasswordReset?.((data.users||[]).find(x=>String(x.id)===String(b.dataset.pm434HqPw)),currentUser?.()));
+    const registration=box.id==='registrationHqList';
+    const search=registration&&box.closest('.registration-page')?.querySelector('[data-name-phone]');
+    function draw(){
+      const shown=search?users.filter(x=>matches(x,normalizeSearch(search.value))):users;
+      const total=box.parentNode.querySelector('[data-total]');
+      if(total)total.textContent='전체 '+users.length+'명'+(search?.value?' · 검색 결과 '+shown.length+'명':'');
+      box.innerHTML=shown.map(x=>`<div class="${registration?'pm434-row':'sa415-hq-row'}${x.active===false?' inactive':''}"><div><b>${ex(x.name)} ${x.active===false?'(비활성)':''}</b><small>${ex(x.department||'소속 미등록')} · ${ex(x.position||'직급 미등록')}</small></div><div><span class="sa415-role">${ex(typeof roleName==='function'?roleName(roleNorm(x.role)):roleNorm(x.role))}</span></div><div class="phone">${registration?ex(formatPhone(x.phone)||'전화번호 미등록'):''}<small>${ex(x.email?(x.emailEnabled===false?'이메일 OFF · '+x.email:'이메일 ON · '+x.email):'이메일 미등록')}</small></div><div class="${registration?'pm434-controls hq-tools':'sa415-hq-actions'}"><button type="button" data-pm434-hq-edit="${ex(x.id)}">정보·권한 수정</button><button type="button" data-pm434-hq-pw="${ex(x.id)}">비밀번호</button></div></div>`).join('')||'<div class="sa415-empty">조건에 맞는 본사 사용자가 없습니다.</div>';
+      box.querySelectorAll('[data-pm434-hq-edit]').forEach(b=>b.onclick=()=>window.openUserModal?.(users.find(x=>String(x.id)===String(b.dataset.pm434HqEdit)),currentUser?.()));
+      box.querySelectorAll('[data-pm434-hq-pw]').forEach(b=>b.onclick=()=>window.openAdminPasswordReset?.(users.find(x=>String(x.id)===String(b.dataset.pm434HqPw)),currentUser?.()));
+    }
+    if(search)search.oninput=draw;
+    draw();
     if(box.id==='sa415HqList')setTimeout(()=>window.enlRenderHqNotificationStatus?.(true),0);
   }
   window.enlSyncHqUsers=async function(u=currentUser?.(),target){
-    if(hqSyncing||roleNorm(u?.role)!=='safety')return null;hqSyncing=true;
-    try{const r=await baseAuthApi({action:'hq_list',actor:actor(u)},15000);const users=Array.isArray(r?.users)?r.users:[];if(currentUser()?.id!==u.id||currentUser()?.role!=='safety')return null;mergeHqBatch(users);renderHqListDom(users,target);return users}
-    catch(e){console.warn('[personnel-v434] HQ sync skipped',e);return null}
-    finally{hqSyncing=false}
+    if(roleNorm(u?.role)!=='safety')return null;
+    const key=String(u.id);
+    if(!hqRequests.has(key))hqRequests.set(key,baseAuthApi({action:'hq_list',actor:actor(u),roster:true},15000).finally(()=>hqRequests.delete(key)));
+    try{
+      const r=await hqRequests.get(key);
+      if(!Array.isArray(r?.users)||currentUser()?.id!==u.id||currentUser()?.role!=='safety')return null;
+      mergeHqBatch(r.users);
+      renderHqListDom(r.users,target);
+      return r.users;
+    }catch(e){console.warn('[personnel-v434] HQ sync skipped',e);return null}
   };
 
   function augmentSafetyDelete(){

@@ -4,7 +4,7 @@ import postgres from "npm:postgres@3.4.5";
 
 const ORIGIN="https://enlsafety.github.io";
 const CLIENT="incident-report-v2";
-const VERSION="4.8.13-personnel-r237";
+const VERSION="4.8.13-personnel-r245";
 const sharedSite=(id:string)=>id==="s24"||id==="s25";
 const alp=(id:string)=>id==="s15"||id==="s16";
 const FIELD_TITLES=["현장소장","파트장","서무"];
@@ -311,11 +311,30 @@ Deno.serve(async(req:Request)=>{
     if(action==="personnel_pull"){
       const siteId=clean(body.siteId),v=await verifiedActor();if(!siteId)return json({ok:false,message:"site_required"},400);
       if(!(v?.role==="safety"||(v?.role==="field"&&v.siteId===siteId)))return json({ok:false,message:"forbidden"},403);
+      if(siteId==="*"&&body.roster===true){
+        if(v.role!=="safety")return json({ok:false,message:"forbidden"},403);
+        const key=clean(body.query).toLowerCase().replace(/[\s-]/g,"").slice(0,80);
+        const emp=clean(body.employment);
+        if((!key&&!emp)||!["","상용직","일용직","미지정"].includes(emp))return json({ok:true,personnel:[]});
+        const rows=await sql`with directory as (
+          select p.site_id,p.name,p.phone,p.job_title,p.employment_type,p.active
+            from public.enl_site_personnel p join public.enl_site_master s using(site_id)
+            where s.active and p.source is distinct from 'role-demonstration'
+          union all select 'shared',name,phone,'일반근로자',employment_type,true from private.enl_shared_roster
+          union all select 'hq',h.name,c.phone,h.position,null,h.active from public.enl_hq_users h
+            left join private.enl_talk_contacts c on c.user_id=h.user_id and c.person=h.name and c.email=lower(trim(h.email))
+            where ${emp}='' and h.source is distinct from 'role-demonstration'
+        ) select * from directory where (${emp}='' or coalesce(employment_type,'미지정')=${emp})
+          and (strpos(regexp_replace(lower(name),'[[:space:]-]','','g'),${key})>0 or
+               strpos(regexp_replace(coalesce(phone,''),'[[:space:]-]','','g'),${key})>0)
+          order by active desc,name,site_id`;
+        return json({ok:true,personnel:rows});
+      }
       const combined=body.roster===true&&alp(siteId);
       const rows=await sql`select personnel_id,site_id,name,job_title,access_role,phone,employment_type,email,push_enabled,email_enabled,active,created_at,updated_at,updated_by_name,updated_by_role,updated_by_position,case when ${v.role}='safety' then array(select d.duty from private.enl_duty_assignments d where d.source='site' and d.account_id=p.personnel_id::text and d.ended_at is null order by d.duty) else '{}'::text[] end as duties from public.enl_site_personnel p where site_id=${siteId} or
         (${combined} and site_id in ('s15','s16') and (${v.role}='safety' or (access_role='worker' and job_title='일반근로자'))) order by active desc,case when job_title='현장소장' then 0 when job_title='파트장' then 1 when job_title='서무' then 2 else 3 end,name`;
       if(body.roster===true&&sharedSite(siteId)){
-        const pending=await sql`select id::text as personnel_id,name,phone,updated_at,true as pending,
+        const pending=await sql`select id::text as personnel_id,name,phone,employment_type,updated_at,true as pending,
           true as active,'worker' as access_role,'일반근로자' as job_title from private.enl_shared_roster order by name`;
         rows.unshift(...pending);
       }
@@ -368,7 +387,7 @@ Deno.serve(async(req:Request)=>{
           return json({ok:false,message:"duplicate_personnel"},409);
         const [saved]=await sql`insert into public.enl_site_personnel(site_id,name,job_title,access_role,phone,email,employment_type,active,pin_hash,
           source,created_at,updated_at,updated_by_id,updated_by_name,updated_by_role,updated_by_position)
-          values(${dest},${row.name},'일반근로자','worker',${row.phone},${row.email},${emp},true,${await workerPin(row.phone)},
+          values(${dest},${row.name},'일반근로자','worker',${row.phone},${row.email},${emp??row.employment_type??null},true,${await workerPin(row.phone)},
           'roster-xlsx',${now},${now},${v.id},${v.name},${v.role},${v.position}) returning *`;
         await audit(saved,null,v,"create");
         await sql`delete from private.enl_shared_roster where id=${row.id}`;

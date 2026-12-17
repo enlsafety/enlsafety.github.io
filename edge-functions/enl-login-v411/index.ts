@@ -263,10 +263,61 @@ Deno.serve(async(req:Request)=>{
       return json({ok:true,passwordPolicy:await schedule(sql,key)});
     }
     if(action==="hq_list"){
-      const v=await verifiedActor();if(v?.role!=="safety")return json({ok:false,message:"forbidden"},403);const rows=await sql`select * from public.enl_hq_users order by active desc,name`;return json({ok:true,users:rows.map(publicHq)});
+      const v=await verifiedActor();if(v?.role!=="safety")return json({ok:false,message:"forbidden"},403);
+      if(body.roster===true){
+        const rows=await sql`select h.*,c.phone as contact_phone from public.enl_hq_users h
+          left join private.enl_talk_contacts c on c.user_id=h.user_id and c.person=h.name
+            and c.email=lower(trim(h.email)) order by h.active desc,h.name`;
+        return json({ok:true,users:rows.map((r:any)=>({...publicHq(r),phone:r.contact_phone||""}))});
+      }
+      const rows=await sql`select * from public.enl_hq_users order by active desc,name`;
+      return json({ok:true,users:rows.map(publicHq)});
     }
     if(action==="hq_upsert"){
-      const v=await verifiedActor();if(v?.role!=="safety")return json({ok:false,message:"forbidden"},403);const u=body.user||{},name=clean(u.name),requestedId=clean(u.id),role=hqAllowed(u.role)?hqRole(u.role):"manager",passwordHash=clean(u.passwordHash),hasEmail=Object.prototype.hasOwnProperty.call(u,"email"),hasPush=Object.prototype.hasOwnProperty.call(u,"pushEnabled"),hasMail=Object.prototype.hasOwnProperty.call(u,"emailEnabled");if(!name)return json({ok:false,message:"name_required"},400);let prev:any=null;if(requestedId){const r=await sql`select * from public.enl_hq_users where user_id=${requestedId} limit 1`;prev=r[0]||null;}if(!prev)prev=await findHqByName(name);const email=hasEmail?clean(u.email).toLowerCase():clean(prev?.email),pushEnabled=hasPush?u.pushEnabled!==false:prev?.push_enabled!==false,emailEnabled=hasMail?u.emailEnabled!==false:prev?.email_enabled!==false;if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return json({ok:false,message:"invalid_email"},400);const userId=prev?.user_id||requestedId||`hq-${crypto.randomUUID()}`,hash=passwordHash||clean(prev?.password_hash);if(!hash)return json({ok:false,message:"password_required"},400);const rows=await sql`insert into public.enl_hq_users(user_id,name,normalized_name,password_hash,role,department,position,email,push_enabled,email_enabled,active,source,created_at,updated_at,updated_by_id,updated_by_name,updated_by_role) values(${userId},${name},${norm(name)},${hash},${role},${clean(u.department)},${clean(u.position)},${email},${pushEnabled},${emailEnabled},${u.active!==false},${clean(u.source)||prev?.source||"app-v411"},${prev?.created_at||now},${now},${v.id},${v.name},${v.role}) on conflict(user_id) do update set name=excluded.name,normalized_name=excluded.normalized_name,password_hash=excluded.password_hash,role=excluded.role,department=excluded.department,position=excluded.position,email=excluded.email,push_enabled=excluded.push_enabled,email_enabled=excluded.email_enabled,active=excluded.active,source=excluded.source,updated_at=excluded.updated_at,updated_by_id=excluded.updated_by_id,updated_by_name=excluded.updated_by_name,updated_by_role=excluded.updated_by_role returning *,private.enl_assign_duties('hq',user_id,null,${u.duties===undefined?null:sql.json(u.duties)}::jsonb,${v.id}) as duty_saved`;return json({ok:true,user:publicHq(rows[0])});
+      const v=await verifiedActor();
+      if(v?.role!=="safety")return json({ok:false,message:"forbidden"},403);
+      const u=body.user||{},name=clean(u.name),requestedId=clean(u.id),role=hqAllowed(u.role)?hqRole(u.role):"manager";
+      const has=(k:string)=>Object.prototype.hasOwnProperty.call(u,k);
+      const phone=clean(u.phone).replace(/[- ]/g,""),passwordHash=clean(u.passwordHash);
+      if(!name)return json({ok:false,message:"name_required"},400);
+      if(has("phone")&&(typeof u.phone!=="string"||(phone&&!/^010[0-9]{8}$/.test(phone))||(!phone&&clean(u.phone))))
+        return json({ok:false,message:"invalid_phone"},400);
+      return await sql.begin(async(tx:any)=>{
+        const [prev]=await tx`select * from public.enl_hq_users where user_id=${requestedId} or normalized_name=${norm(name)}
+          order by (user_id=${requestedId}) desc limit 1 for update`;
+        const conflict=()=>json({ok:false,message:"hq_changed"},409);
+        if(prev&&requestedId&&requestedId!==prev.user_id)return conflict();
+        if(prev&&u.expectedUpdatedAt!==undefined&&new Date(prev.updated_at).getTime()!==new Date(u.expectedUpdatedAt).getTime())return conflict();
+        if(prev?.user_id===v.id&&(role!=="safety"||u.active===false))return json({ok:false,message:"forbidden"},403);
+        const email=has("email")?clean(u.email).toLowerCase():clean(prev?.email);
+        const pushEnabled=has("pushEnabled")?u.pushEnabled!==false:prev?.push_enabled!==false;
+        const emailEnabled=has("emailEnabled")?u.emailEnabled!==false:prev?.email_enabled!==false;
+        if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return json({ok:false,message:"invalid_email"},400);
+        const userId=prev?.user_id||requestedId||`hq-${crypto.randomUUID()}`,hash=passwordHash||clean(prev?.password_hash);
+        if(!hash)return json({ok:false,message:"password_required"},400);
+        if(has("phone")){
+          // Serialize edits with incident-recipient registration, including the first number.
+          await tx`lock table private.enl_talk_contacts in share row exclusive mode`;
+          const [contact]=await tx`select * from private.enl_talk_contacts where user_id=${userId}`;
+          const existing=contact&&contact.person===prev?.name&&contact.email===clean(prev?.email).toLowerCase()?contact.phone:"";
+          if(existing!==clean(u.expectedPhone))return conflict();
+          if(phone){
+            await tx`insert into private.enl_talk_contacts(user_id,person,email,phone,updated_by)
+              values(${userId},${name},${email},${phone},${v.id})
+              on conflict(user_id) do update set person=excluded.person,email=excluded.email,
+                phone=excluded.phone,updated_at=now(),updated_by=excluded.updated_by
+              where (enl_talk_contacts.person,enl_talk_contacts.email,enl_talk_contacts.phone)
+                is distinct from (excluded.person,excluded.email,excluded.phone)`;
+          }else if(existing){
+            await tx`delete from private.enl_talk_contacts where user_id=${userId}`;
+          }
+        }
+        const rows=await tx`insert into public.enl_hq_users(user_id,name,normalized_name,password_hash,role,department,position,email,push_enabled,email_enabled,active,source,created_at,updated_at,updated_by_id,updated_by_name,updated_by_role)
+          values(${userId},${name},${norm(name)},${hash},${role},${clean(u.department)},${clean(u.position)},${email},${pushEnabled},${emailEnabled},${u.active!==false},${clean(u.source)||prev?.source||"app-v411"},${prev?.created_at||now},${now},${v.id},${v.name},${v.role})
+          on conflict(user_id) do update set name=excluded.name,normalized_name=excluded.normalized_name,password_hash=excluded.password_hash,role=excluded.role,department=excluded.department,position=excluded.position,email=excluded.email,push_enabled=excluded.push_enabled,email_enabled=excluded.email_enabled,active=excluded.active,source=excluded.source,updated_at=excluded.updated_at,updated_by_id=excluded.updated_by_id,updated_by_name=excluded.updated_by_name,updated_by_role=excluded.updated_by_role
+          returning *,private.enl_assign_duties('hq',user_id,null,${u.duties===undefined?null:tx.json(u.duties)}::jsonb,${v.id}) as duty_saved`;
+        return json({ok:true,user:publicHq(rows[0])});
+      });
     }
     if(action==="personnel_pull"){
       const siteId=clean(body.siteId);if(!siteId)return json({ok:false,message:"site_required"},400);const v=await verifiedActor();if(!(v?.role==="safety"||(v?.role==="field"&&v.siteId===siteId)))return json({ok:false,message:"forbidden"},403);const rows=await sql`select personnel_id,site_id,name,job_title,access_role,phone,active,created_at,updated_at,updated_by_name,updated_by_role,updated_by_position from public.enl_site_personnel where site_id=${siteId} order by active desc,name`;return json({ok:true,personnel:rows});

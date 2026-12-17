@@ -64,10 +64,20 @@
       .sa415-tools{display:flex;gap:7px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:12px}.sa415-search{display:flex;gap:6px;flex:1;max-width:560px}.sa415-search input{width:100%;min-height:44px;border:1.5px solid #c4d1dc;border-radius:10px;padding:0 12px;font-size:15px}.sa415-tools button,.sa415-primary{min-height:44px;border:0;border-radius:10px;background:#173b66;color:#fff;padding:0 14px;font-weight:900}
       .sa415-sites,.sa415-hq{display:grid;gap:8px}.sa415-site,.sa415-hq-row{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,.8fr) minmax(0,1fr) auto;gap:10px;align-items:center;border:1px solid #d8e3eb;border-radius:13px;background:#fff;padding:12px;color:inherit;text-align:left}.sa415-site{width:100%;cursor:pointer}.sa415-site:hover{border-color:#83aac8}.sa415-site h3,.sa415-hq-row b{margin:0;color:#173b66}.sa415-site p,.sa415-hq-row span{margin:4px 0 0;color:#6a7e91;font-size:12px}.sa415-counts{display:flex;gap:10px}.sa415-counts span{font-size:11px;color:#718397}.sa415-counts b{display:block;font-size:16px;color:#2a4862}.sa415-arrow{font-size:22px;color:#6f8aa1}
       .sa415-page{display:flex;justify-content:center;gap:7px;margin-top:11px;flex-wrap:wrap}.sa415-page button{min-width:42px;min-height:38px;border:1px solid #c7d4df;border-radius:8px;background:#fff;font-weight:900}.sa415-page button.on{background:#173b66;color:#fff}.sa415-empty{padding:24px;text-align:center;color:#708398;background:#f8fafc;border:1px dashed #cad7e1;border-radius:12px}
+      .registration-page:has([data-name-phone]:not(:placeholder-shown),[data-employment] option:checked:not([value=""]),#registrationSite option[value="hq"]:checked) .staff-import{order:2}
+      .registration-page .registration-filters:has([data-emp-label][hidden]){grid-template-columns:repeat(2,minmax(0,1fr))}
       .registration-page h2{margin:0 0 8px;font-size:22px;color:#173b66}
       .registration-page p{color:#516b83;font-size:14px;line-height:1.55}
       .registration-page label{display:grid;gap:6px;max-width:450px;font-weight:700;margin-top:20px}
-      .registration-page #registrationSite,.registration-actions button{width:100%;min-height:46px;padding:10px;border-radius:8px;border:1px solid #98b6cd;font:inherit}
+      .registration-filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(128px,.55fr);gap:12px;max-width:840px}
+      .registration-filters label{min-width:0}
+      .registration-filters [hidden]{display:none}
+      @media(max-width:680px){.registration-filters{grid-template-columns:minmax(0,1fr) minmax(110px,.6fr);gap:9px}
+        .registration-filters label:first-child{grid-column:1/-1;max-width:none}
+        .registration-filters label+label{margin-top:0}
+        .registration-filters:has([data-emp-label][hidden]) label:nth-child(2){grid-column:1/-1;max-width:none}}
+      .registration-filters input,.registration-filters select{min-width:0;box-sizing:border-box;background:white;color:#20486b}
+      .registration-filters input,.registration-filters select,.registration-actions button{width:100%;min-height:46px;padding:10px;border-radius:8px;border:1px solid #98b6cd;font:inherit}
       .registration-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:10px;margin-top:18px;max-width:840px}
       .registration-page .registration-actions button{background:#164f80;color:white;font-size:15px;font-weight:700}
       .registration-page .registration-actions button:hover{background:#0d3a62}
@@ -135,7 +145,7 @@
     installCss();
     const page=document.createElement('section');
     page.className='sa415 registration-page';
-    page.innerHTML='<section class="panel"><h2>근무자 등록</h2><p>소속을 선택하면 근무자를 등록하고 기존 명단을 관리할 수 있습니다.</p><div data-registration role="status">접근 권한을 확인하고 있습니다.</div></section><section class="panel" data-roster hidden></section>';
+    page.innerHTML='<section class="panel"><h2>근무자 등록</h2><p>이름이나 전화번호로 전체 명단을 검색하거나 소속을 선택해 근무자를 관리하세요.</p><div data-registration role="status">접근 권한을 확인하고 있습니다.</div></section><section class="panel" data-roster hidden></section>';
     root.replaceChildren(page);
     const resume=window.enlTakeUpdateLocation?.(u,'personnel');
     const box=page.querySelector('[data-registration]');
@@ -146,7 +156,7 @@
       const options=(await loadSites(u)).filter(s=>s.active!==false&&s.site_id!=='site-hq')
         .sort((a,b)=>a.site_name.localeCompare(b.site_name,'ko',{numeric:true}));
       if(!live())return;
-      box.innerHTML='<label>소속<select id="registrationSite"><option value="">소속 선택</option><option value="hq">본사</option></select></label><div class="registration-actions" data-actions></div>';
+      box.innerHTML='<div class="registration-filters"><label>소속<select id="registrationSite"><option value="">전체 소속</option><option value="hq">본사</option></select></label>'+window.enlPersonnelUI.filters()+'</div><div class="registration-actions" data-actions></div>';
       const select=box.querySelector('select'),actions=box.querySelector('[data-actions]');
       const combined=options.some(s=>s.site_id==='s15')&&options.some(s=>s.site_id==='s16');
       for(const site of options){
@@ -158,15 +168,52 @@
         button.onclick=()=>{if(live())run()};actions.append(button);
       };
       const rosterPage=page.querySelector('[data-roster]');
+      const search=box.querySelector('[data-name-phone]'),emp=box.querySelector('[data-employment]');
+      let generation=0,timer;
+      function directorySearch(){
+        clearTimeout(timer);
+        const token=++generation,query=search.value.trim().replace(/[\s-]/g,''),employment=emp.value;
+        rosterPage.hidden=!query&&!employment;
+        rosterPage.replaceChildren();
+        if(rosterPage.hidden)return;
+        rosterPage.textContent='검색 중입니다.';
+        timer=setTimeout(async()=>{
+          const valid=()=>live()&&!select.value&&generation===token;
+          try{
+            const result=await authApi({action:'personnel_pull',actor:actor(u),siteId:'*',roster:true,query,employment});
+            if(!valid())return;
+            const rows=result.personnel;
+            rosterPage.innerHTML='<div class="pm434-title"><h3>검색 결과 '+rows.length+'명</h3></div><div class="pm434-list"></div>';
+            const list=rosterPage.lastElementChild;
+            if(!rows.length)list.textContent='조건에 맞는 근무자가 없습니다.';
+            for(const x of rows){
+              const site=x.site_id==='shared'?'s24':combined&&x.site_id==='s16'?'s15':x.site_id;
+              const title=x.site_id==='shared'?'용평·버치힐 · 소속 미정':x.site_id==='hq'?'본사':options.find(s=>s.site_id===x.site_id)?.site_name;
+              const row=document.createElement('div');
+              row.className='pm434-row'+(x.active?'':' inactive');
+              row.innerHTML='<div><b>'+escx(x.name)+'</b><small>'+escx(title||'소속 확인 필요')+(x.active?'':' · 비활성')+'</small></div>'+
+                '<div class="role">'+escx(x.job_title||'직급 미등록')+(site==='hq'?'':window.enlPersonnelUI.employmentBadge(x.employment_type))+'</div>'+
+                '<div class="phone">'+escx(window.enlPersonnelUI.formatPhone(x.phone)||'전화번호 미등록')+'</div><div class="pm434-controls"><button type="button" data-go-site>소속 명단 보기</button></div>';
+              row.querySelector('button').onclick=()=>{if(valid()){select.value=site;select.onchange()}};
+              list.append(row);
+            }
+          }catch{if(valid())rosterPage.textContent='검색 결과를 불러오지 못했습니다. 다시 검색해 주세요.'}
+        },220);
+      }
       select.onchange=()=>{
+        clearTimeout(timer);generation++;
+        search.oninput=emp.onchange=null;
+        box.querySelector('[data-emp-label]').hidden=select.value==='hq';
+        if(select.value==='hq')emp.value='';
         actions.replaceChildren();
+        if(!select.value){search.oninput=emp.onchange=directorySearch;directorySearch();return}
         const list=document.createElement('div');
         rosterPage.replaceChildren(list);rosterPage.hidden=!select.value;
         if(select.value==='hq'){
           add('본사 사용자 등록',()=>window.openUserModal(null,u));
-          list.innerHTML='<div class="pm434-title"><h3>본사 사용자 명단</h3></div><div class="sa415-hq" id="registrationHqList">명단을 불러오는 중입니다.</div>';
+          list.innerHTML='<div class="pm434-title"><div><h3>본사 사용자 명단</h3><p data-total></p></div></div><div class="pm434-list" id="registrationHqList">명단을 불러오는 중입니다.</div>';
           window.enlSyncHqUsers(u,list.lastElementChild).then(users=>{
-            if(!users&&list.isConnected&&!list.querySelector('.sa415-hq-row'))list.lastElementChild.textContent='본사 사용자 명단을 불러오지 못했습니다.';
+            if(!users&&list.isConnected&&!list.querySelector('.pm434-row'))list.lastElementChild.textContent='본사 사용자 명단을 불러오지 못했습니다.';
           });
           return;
         }
@@ -174,7 +221,7 @@
         if(!site)return;
         const current=()=>live()&&rosterPage.contains(list)&&select.value===site.site_id;
         const reload=window.enlPersonnelUI.roster(list,u,site.site_id,{
-          live:current,edit:person=>start('edit',person.personnel_id,options.find(s=>s.site_id===person.site_id)||site)
+          live:current,tools:box,edit:person=>start('edit',person.personnel_id,options.find(s=>s.site_id===person.site_id)||site)
         });
         const start=(type,id,site=options.find(s=>s.site_id===select.value))=>{
           if(!current())return;
@@ -200,10 +247,11 @@
           const before=[...select.options].slice(2).find(o=>row.site_name.localeCompare(o.text,'ko',{numeric:true})<0);
           select.add(new Option(row.site_name,row.site_id),before||null);
         }
-        if(select.value&&select.value!=='hq')select.onchange();
+        if(select.value!=='hq')select.onchange();
       });
       if(combined&&resume?.site==='s16')resume.site='s15';
-      if(resume?.site&&[...select.options].some(o=>o.value===resume.site)){select.value=resume.site;select.onchange();}
+      if(resume?.site&&[...select.options].some(o=>o.value===resume.site)){select.value=resume.site;}
+      select.onchange();
     }catch{if(live())box.textContent='근무자 등록 권한과 사업장 목록을 확인할 수 없습니다. 다시 열어 주세요.';}
   };
 
@@ -446,48 +494,12 @@
     }catch(err){box.innerHTML='<div class="sa415-empty">근무자 명단을 불러오지 못했습니다.</div>';}
   }
 
-  function hqPositionRank(v){
-    const p=text(v).replace(/\s+/g,'');
-    if(!p)return 999;
-    if(p.includes('대표이사'))return 120;
-    if(p.includes('부사장'))return 100;
-    if(p.includes('사장'))return 110;
-    if(p.includes('전무'))return 90;
-    if(p.includes('상무'))return 80;
-    if(p.includes('이사'))return 70;
-    if(p.includes('부장'))return 60;
-    if(p.includes('차장'))return 50;
-    if(p.includes('과장'))return 40;
-    if(p.includes('대리'))return 30;
-    if(p.includes('계장'))return 25;
-    if(p.includes('주임'))return 20;
-    if(p.includes('사원'))return 10;
-    return 65;
-  }
-  function sortHqUsers(list){
-    return [...(list||[])].sort((a,b)=>
-      Number(a?.active===false)-Number(b?.active===false) ||
-      hqPositionRank(a?.position)-hqPositionRank(b?.position) ||
-      text(a?.position).localeCompare(text(b?.position),'ko') ||
-      text(a?.name).localeCompare(text(b?.name),'ko')
-    );
-  }
-
   async function renderHq(root,u){
     root.innerHTML=`<div class="sa415"><section class="panel"><div class="sa415-head"><div><div class="ey">HQ ACCOUNTS</div><h2>본사 사용자</h2><p>안전관리자, 본사실무자, 경영진 계정과 비밀번호를 관리합니다.</p></div>${tabsHtml()}</div></section><section class="panel"><div id="enl437Host"><div class="sa415-empty">경영진 앱·알림 상태를 확인하는 중입니다.</div></div><div class="sa415-tools"><div></div></div><div id="sa415HqList" class="sa415-hq"><div class="sa415-empty">본사 사용자를 불러오는 중입니다.</div></div></section></div>`;
     bindTabs(root,u);
     try{
-      await window.enlSyncHqUsers?.(u);
-      const users=sortHqUsers((data.users||[]).filter(x=>['safety','manager','executive','final'].includes(String(x.role||''))));
       const box=root.querySelector('#sa415HqList');
-      if(!box?.isConnected)return;
-      box.innerHTML=users.map(x=>{
-        const role=roleNorm(x.role);
-        return `<div class="sa415-hq-row"><div><b>${escx(x.name)} ${x.active===false?'(비활성)':''}</b><span>${escx(x.department||'소속 미등록')} · ${escx(x.position||'직급 미등록')}</span></div><div><span class="sa415-role">${escx(roleName(role))}</span></div><div><span>로그인 이름 ${escx(x.username||x.name)}</span></div><div class="sa415-hq-actions"><button type="button" data-sa415-hq-edit="${escx(x.id)}">정보·권한 수정</button><button type="button" data-sa415-hq-pw="${escx(x.id)}">비밀번호</button></div></div>`;
-      }).join('')||'<div class="sa415-empty">본사 사용자가 없습니다.</div>';
-      box.querySelectorAll('[data-sa415-hq-edit]').forEach(button=>button.onclick=()=>window.openUserModal?.(userById(button.dataset.sa415HqEdit),u));
-      box.querySelectorAll('[data-sa415-hq-pw]').forEach(button=>button.onclick=()=>window.openAdminPasswordReset?.(userById(button.dataset.sa415HqPw),u));
-      setTimeout(()=>window.enlRenderHqNotificationStatus?.(true),0);
+      if(!await window.enlSyncHqUsers(u,box))throw Error('hq_list');
     }catch(err){const box=root.querySelector('#sa415HqList');if(!box?.isConnected)return;box.innerHTML='<div class="sa415-empty">본사 사용자를 불러오지 못했습니다.</div>';setTimeout(()=>window.enlRenderHqNotificationStatus?.(true),0);}
   }
 
@@ -535,8 +547,8 @@
     const showRecord=()=>openModal('<div class="modal-head"><h2>설정 변경 기록</h2><button data-close>닫기</button></div><p>'+escx(row.sentence)+'</p><p>현재 설정 목록에는 해당 항목이 없습니다.</p>');
     if(row.kind==='personnel_delete'||row.kind==='site_delete')return showRecord();
     if(row.kind.startsWith('hq_')){
-      await window.enlSyncHqUsers?.(u);if(!live())return;
-      const target=userById(row.incident_id);
+      const users=await window.enlSyncHqUsers?.(u);if(!live())return;
+      const target=users?.find(x=>String(x.id)===String(row.incident_id));
       if(target){activeTab='hq';const content=await window.enlOpenSystemAdmin(u);if(content?.isConnected)return window.openUserModal(target,u);return;}
     }else{
       await loadSites(u);if(!live())return;
