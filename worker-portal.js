@@ -9,43 +9,141 @@
  function header(r,badge){
   return `<summary><span class="ws-tag">${kinds[r.category]}</span><strong>${esc(r.title)}</strong><span class="ws-state">${badge}</span></summary>`;
  }
+ // Share the home artwork and navigation glyphs without mounting management routes.
+ const pictures={tbm:'tbm',education:'training',risk:'risk',opinion:'voice'};
+ const icon=id=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><use href="assets/sidebar-outline-r188.svg#${id}"/></svg>`;
+ const glyph=path=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
+ const glass=glyph('M18 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M16 16l6 6');
+ const arrow=glyph('M6 9l6 6 6-6');
+ const grid=glyph('M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h6v6h-6z');
+ const labels={...kinds,education:'안전보건교육',opinion:'종사자의견청취'};
+ const nav=`<div class="hub-logo"><span class="hub-wordmark" role="img" aria-label="이앤엘 E&L"><span aria-hidden="true">E<span class="hub-wordmark-amp">&amp;</span>L</span><i aria-hidden="true"></i></span></div>
+  <nav aria-label="근로자 메뉴"><button data-home>${icon('home')}홈</button>
+   <h2>업무별 서명</h2>
+   ${Object.entries(labels).map(([id,title])=>`<button data-nav="${id}">${icon(pictures[id])}${title}</button>`).join('')}
+  </nav>`;
+ const requestTime=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'2-digit',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false});
+ function requestRow(r){
+  return `<summary><span class="wp-type">${kinds[r.category]}</span>
+   <span class="wp-subject"><strong>${esc(r.title)}</strong><small>${esc(r.author_name)} 요청 · ${requestTime.format(new Date(r.created_at))}</small></span>
+   <span class="wp-open">${r.signed_at?'서명 완료':'내용 보기'}</span>${arrow}</summary>
+   <div class="ws-text">${esc(r.content)}</div>`;
+ }
  window.enlRenderWorker=(app,u,logout)=>{
   if(!current(u))return;
   if(app.firstElementChild?.id==='workerPortal'&&app.firstElementChild.owner===u.id)return app.firstElementChild;
   document.querySelector('#enl418Overlay')?.remove();
   const root=document.createElement('main');root.id='workerPortal';root.className='ws';root.owner=u.id;
-  root.innerHTML=`<header class="ws-row"><div class="ws-brand"><img class="enl-system-mark" src="pwa-icon-512.png?v=4813-r53" alt="" width="44" height="44">이앤엘 안전보건관리 통합시스템</div>
-    <div class="ws-actions"><button data-password>비밀번호 변경</button><button id="logoutBtn">로그아웃</button></div></header>
-   <section class="ws-box"><div class="ws-row"><div><h1>내 서명함</h1><p data-name></p></div><button data-refresh>새로고침</button></div>
-    ${window.enlDeviceAuth.active()?.policy?.initial?'<p id="workerInitial">초기 비밀번호를 사용 중이면 상단에서 비밀번호를 변경해 주세요.</p>':''}
-    <div class="ws-filters"></div><div class="ws-actions"><button data-pending>서명 대기</button><button data-signed>서명 완료</button></div>
-    <p role="status"></p><div data-list></div></section>`;
+  root.innerHTML=`<aside class="wp-rail">${nav}</aside>
+   <dialog class="wp-drawer" aria-label="근로자 메뉴"><button data-close-nav aria-label="메뉴 닫기">${glyph('M5 5l14 14M19 5L5 19')}</button>${nav}</dialog>
+   <header class="wp-head">
+    <button data-menu aria-label="메뉴 열기">${glyph('M4 5h16M4 12h16M4 19h16')}</button>
+    <div class="wp-brand"><span><img class="enl-system-mark" src="pwa-icon-512.png?v=4813-r53" alt="" width="40" height="40"></span>
+     <div>이앤엘 <span>안전보건관리 통합시스템</span></div><small>${esc(u.name)}님, 환영합니다.</small>
+    </div>
+    <button data-search aria-label="내 서명 문서 검색" aria-expanded="false">${glass}</button>
+    <label class="wp-search">${glass}<input type="search" aria-label="내 서명 문서 검색" placeholder="제목, 요청자 검색" maxlength="120"></label>
+    <div class="wp-profile">
+     <button data-account aria-expanded="false" aria-label="내 계정"><span class="wp-avatar"></span>
+      <span><b>${esc(u.name)}</b><small data-name>일반근로자</small></span>${arrow}</button>
+     <div class="wp-pop" hidden><b>${esc(u.name)}</b><small data-site></small>
+      <button data-password>비밀번호 변경</button><button id="logoutBtn">로그아웃</button></div>
+    </div>
+   </header>
+   <div class="wp-tabs">
+    <button data-pending>${icon('approvals')}서명 대기 <b></b></button>
+    <button data-signed>${icon('incident-closed')}서명 완료 <b></b></button>
+    <button data-refresh aria-label="새로고침">${glyph('M20 11a8 8 0 1 0-1 5M20 4v7h-7')}<span>새로고침</span></button>
+   </div>
+   <div class="wp-page">
+    <div class="wp-banner hub-banner-slide hub-slide-original" aria-hidden="true">
+     <div class="hub-hero-image"></div>
+     <div class="hub-original-slogan"><b>E&amp;L</b><div><span>안전이 일상이 되는</span><strong>안전보건관리 통합시스템</strong></div></div>
+    </div>
+    <div class="wp-title"><h1>${grid}내 서명함</h1><span data-location></span></div>
+    <div class="wp-cards">
+     ${Object.entries(labels).map(([id,title])=>`<button data-category="${id}" data-kind="${id}">
+      <strong>${title}</strong><span></span><i aria-hidden="true"></i></button>`).join('')}
+    </div>
+    <section class="wp-inbox" aria-labelledby="workerListTitle">
+     <div class="wp-caption"><h2 id="workerListTitle"></h2><button data-category="">전체 보기</button></div>
+     <p role="status"></p><div data-list></div>
+    </section>
+    ${window.enlDeviceAuth.active()?.policy?.initial?`<div id="workerInitial">${glyph('M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3')}<span>초기 비밀번호를 사용 중입니다.</span><button data-change>비밀번호 변경</button></div>`:''}
+   </div>`;
   app.replaceChildren(root);
   const q=s=>root.querySelector(s),live=()=>root.isConnected&&current(u);
+  const drawer=q('.wp-drawer'),account=q('[data-account]'),pop=q('.wp-pop'),search=q('input[type=search]'),find=q('[data-search]');
+  function profile(open){pop.hidden=!open;account.setAttribute('aria-expanded',String(open))}
+  function searchBox(open){
+   q('.wp-search').classList.toggle('wp-visible',open);find.setAttribute('aria-expanded',String(open));
+   if(open)search.focus();
+   else if(search.value){search.value='';paint()}
+  }
+  q('[data-menu]').onclick=()=>drawer.showModal();
+  q('[data-close-nav]').onclick=()=>drawer.close();
+  drawer.onclick=e=>{if(e.clientX>drawer.getBoundingClientRect().right)drawer.close()};
+  find.onclick=()=>searchBox(find.getAttribute('aria-expanded')!=='true');
+  account.onclick=()=>profile(pop.hidden);
+  root.addEventListener('click',e=>{if(!e.target.closest('.wp-profile'))profile(false)});
+  root.addEventListener('focusin',e=>{if(!e.target.closest('.wp-profile'))profile(false)});
+  root.addEventListener('keydown',e=>{
+   if(e.key!=='Escape'||drawer.open)return;
+   if(!pop.hidden){profile(false);account.focus()}
+   else if(find.getAttribute('aria-expanded')==='true'){searchBox(false);find.focus()}
+  });
   q('#logoutBtn').onclick=logout;
-  q('[data-password]').onclick=()=>window.enlOpenSelfPasswordChange420('manual');
+  q('[data-password]').onclick=()=>{profile(false);window.enlOpenSelfPasswordChange420('manual')};
+  if(q('[data-change]'))q('[data-change]').onclick=q('[data-password]').onclick;
   let category='',signed=false,rows=[],person=null,loading=false;
   const list=q('[data-list]'),note=q('[role=status]'),refresh=q('[data-refresh]');
-  for(const [id,label] of Object.entries({'':'전체',...kinds})){
-   const b=document.createElement('button');b.textContent=label;b.dataset.category=id;
-   b.onclick=()=>{category=id;paint()};q('.ws-filters').append(b);
+  function select(id){
+   if(drawer.open)drawer.close();
+   category=id;paint();
   }
+  root.querySelectorAll('[data-home]').forEach(b=>b.onclick=()=>{searchBox(false);signed=false;select('');root.scrollTop=0});
+  root.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>select(b.dataset.nav));
+  root.querySelectorAll('[data-category]').forEach(b=>b.onclick=()=>{
+   const id=b.dataset.category;
+   if(!id)search.value='';
+   select(category===id?'':id);
+  });
   q('[data-pending]').onclick=()=>{signed=false;paint()};
   q('[data-signed]').onclick=()=>{signed=true;paint()};
+  search.oninput=()=>paint();
+  list.addEventListener('toggle',event=>{
+   const box=event.target;
+   if(box.open&&box.getBoundingClientRect().bottom>root.getBoundingClientRect().bottom)
+    box.scrollIntoView({block:'start'});
+  },true);
   function paint(){
    if(!live())return;
-   root.querySelectorAll('[data-category]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.category===category)));
-   const items=rows.filter(r=>!category||r.category===category);
+   const term=search.value.trim().toLowerCase();
+   const matches=rows.filter(r=>!term||(r.title+' '+r.author_name).toLowerCase().includes(term));
+   const items=matches.filter(r=>!category||r.category===category);
+   const visible=items.filter(r=>!!r.signed_at===signed);
+   if(signed)visible.sort((a,b)=>Date.parse(b.signed_at)-Date.parse(a.signed_at));
+   root.querySelectorAll('[data-home],[data-nav],[data-category]').forEach(b=>{
+    const id=b.dataset.category||b.dataset.nav||'';
+    b.setAttribute('aria-pressed',String(category===id));
+    if(!b.dataset.category)return;
+    const n=matches.filter(r=>r.category===id&&!!r.signed_at===signed).length;
+    b.querySelector('span').textContent=person?(signed?'완료 ':'대기 ')+n+'건':'확인 중';
+    b.classList.toggle('wp-due',!!n&&!signed);
+   });
    for(const done of [false,true]){
     const b=q(done?'[data-signed]':'[data-pending]');
-    b.setAttribute('aria-pressed',String(done===signed));b.textContent=(done?'서명 완료 ':'서명 대기 ')+items.filter(r=>!!r.signed_at===done).length+'건';
+    b.setAttribute('aria-pressed',String(done===signed));
+    b.querySelector('b').textContent=person?items.filter(r=>!!r.signed_at===done).length+'건':'';
    }
+   q('#workerListTitle').innerHTML=icon(signed?'incident-closed':'approvals')+(category?labels[category]+' · ':'')+(signed?'서명 완료':'서명 대기')+(term?' 검색 결과':'');
+   q('.wp-caption button').hidden=!category&&!term;
    list.replaceChildren();
    if(!person)return;
    note.textContent='';
-   for(const r of items.filter(r=>!!r.signed_at===signed)){
-    const box=document.createElement('details');
-    box.innerHTML=header(r,signed?'완료':'내용 보기')+details(r)+(signed?
+   for(const r of visible){
+    const box=document.createElement('details');box.dataset.kind=r.category;
+    box.innerHTML=requestRow(r)+(signed?
      `<p class="ws-done">${esc(r.signed_name)} 님 · ${time(r.signed_at)} 서명 완료</p>`:
      `<form><label class="ws-check"><input type="checkbox" required>위 내용을 읽고 본인이 직접 서명합니다.</label>
       <label>서명자 이름<input name="signature" required autocomplete="off" placeholder="본인 이름을 입력하세요" maxlength="80"></label>
@@ -66,7 +164,10 @@
     };
     list.append(box);
    }
-   if(!list.childElementCount)list.innerHTML='<p class="ws-empty">'+(signed?'완료한 서명이 없습니다.':'서명할 문서가 없습니다.')+'</p>';
+   if(!visible.length){
+    const empty=term?'검색 결과가 없습니다.':signed?'완료한 서명이 없습니다.':'서명할 문서가 없습니다.';
+    list.innerHTML='<div class="wp-empty">'+icon(signed?'history':'incident-closed')+'<strong>'+empty+'</strong></div>';
+   }
   }
   refresh.onclick=async()=>{
    if(loading||!live())return;
@@ -75,7 +176,9 @@
     const result=await api(u,'worker_list');
     if(!live())return;
     person=result.person;rows=result.rows;
-    q('[data-name]').textContent=person.site_name+' · '+person.name+' 님';paint();
+    q('[data-name]').textContent='일반근로자 · '+person.site_name;
+    q('[data-site]').textContent='일반근로자 · '+person.site_name;
+    q('[data-location]').textContent=person.site_name+' · '+person.name+' 님';paint();
    }catch{note.textContent='목록을 불러오지 못했습니다. 다시 새로고침해 주세요.'}
    finally{loading=false;refresh.disabled=false}
   };

@@ -4,7 +4,7 @@ const {tab,noOverflow}=require('./field-entry-table-browser.cjs');
 (async()=>{
  const browser=await chromium.launch(process.env.CHROME_EXE?{executablePath:process.env.CHROME_EXE,args:['--no-sandbox']}:{});
  try{
-  for(const [width,role] of [[390,'worker'],[320,'worker'],[1440,'worker'],[820,'field'],[1440,'safety']]){
+  for(const [width,role] of [[390,'worker'],[320,'worker'],[820,'worker'],[1440,'worker'],[820,'field'],[1440,'safety']]){
    const {p,c}=await tab(browser,width,role,[],role!=='worker');
    const name='검수 근로자',siteId='s01',site_name='가람CC',now=new Date().toISOString(),errors=[],calls=[];
    const person={personnel_id:'qa-worker',site_id:siteId,site_name,name,access_role:'worker',job_title:'일반근로자',active:true};
@@ -34,6 +34,22 @@ const {tab,noOverflow}=require('./field-entry-table-browser.cjs');
      assert.equal(await p.locator('#workerPortal summary').count(),4);
      assert.ok(calls.find(b=>b.action==='worker_list')?.deviceSession);
      assert.ok(!calls.some(b=>['pull','subscribe','claim_password_reminder','email_code_send'].includes(b.action)));
+     const logo=await p.locator('.wp-brand img').boundingBox();
+     assert.ok(logo.width<=40&&logo.height<=40);
+     assert.equal(await p.locator('.wp-cards button').count(),4);
+     if(width<1024){
+      await p.click('[data-menu]');await p.click('.wp-drawer [data-nav=risk]');
+      assert.equal(await p.locator('#workerPortal summary').count(),1);
+      await p.click('.wp-caption [data-category]');
+     }
+     if(width<800)await p.click('[data-search]');
+     await p.fill('.wp-search input','문서 1');
+     assert.equal(await p.locator('#workerPortal summary').count(),1);
+     await p.fill('.wp-search input','검색 결과 없음');
+     await p.waitForSelector('.wp-empty');
+     await p.click('.wp-caption [data-category]');
+     assert.equal(await p.locator('#workerPortal summary').count(),4);
+     if(width<800)await p.click('[data-search]');
      await p.click('[data-category=tbm]');await p.click('#workerPortal summary');
      await noOverflow(p);assert.equal(await p.locator('.ws-text b').count(),0);
      await p.check('.ws-check input');await p.fill('[name=signature]','다른 사람');await p.click('.ws-primary');
@@ -43,12 +59,12 @@ const {tab,noOverflow}=require('./field-entry-table-browser.cjs');
      assert.equal(await p.locator('.ws-primary').count(),0);
      await p.evaluate(()=>{currentView='incidents';renderShell(currentUser());renderCurrentView(currentUser())});
      await p.waitForSelector('#workerPortal');await p.reload();await p.waitForSelector('#workerPortal summary');
-     await p.click('[data-password]');await p.waitForSelector('dialog[open] #enl420Current');
+     await p.click('[data-account]');await p.click('[data-password]');await p.waitForSelector('dialog[open] #enl420Current');
      await noOverflow(p);await p.fill('#enl420Current','1234');await p.fill('#enl420New','new5678');await p.fill('#enl420New2','new5678');
      await p.click('#enl420SelfForm [type=submit]');await p.waitForSelector('#enl420Current',{state:'hidden'});
      assert.ok(calls.find(b=>b.action==='password_change_self')?.deviceSession);
      assert.equal(await p.locator('#workerInitial').count(),0);
-     await p.click('#logoutBtn');await p.waitForSelector('#loginName411');
+     await p.click('[data-account]');await p.click('#logoutBtn');await p.waitForSelector('#loginName411');
      assert.equal(calls.find(b=>b.action==='device_logout')?.actor.role,'worker');
     }else{
      await p.click('#userChip');await p.click('#userMenu button:has-text("근로자 서명 요청")');
