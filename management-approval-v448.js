@@ -98,67 +98,104 @@
   b.onclick=load;view.ontoggle=()=>{if(view.open)load()};
  }
  function startTalk(box,i,msg,review,button,note){
-  msg.textContent='조치 승인 대기 · 수신자를 확인한 뒤 건별로 발송하세요.';
-  const panel=document.createElement('div');panel.className='talk-panel';box.append(panel);
-  const opener=document.createElement('button');opener.type='button';opener.className='primary';opener.textContent='서명 알림톡 발송';opener.dataset.talkPreview='';
-  panel.append(opener);
-  const result=document.createElement('div');panel.append(result);
-  const viewer=actor(),base={actor:viewer,incidentId:i.id,expectedVersion:i._syncVersion};
-  const live=()=>panel.isConnected&&currentUser()?.id===viewer.id&&currentUser()?.role===viewer.role;
-  let busy=false;
-  async function preview(clerk){
-   if(busy||!live())return;
-   busy=true;opener.disabled=true;button.disabled=true;
-   result.textContent='수신자 확인 중…';
-   try{
-    const {targets,clerks,duplicate,stamp}=await window.enlIncidentApi({...base,action:'talk_preview',clerk});
-    if(!live())return;
-    const count=targets.length,first=count-5;
-    const choice=targets.find(u=>u.stage==='author')?.key;
-    const plan={...base,clerk:choice,stamp};
-    const ready=!duplicate&&targets.every(u=>u.valid);
-    result.innerHTML=(clerks.length>1?'<label>작성 담당 서무<select>'+clerks.map(c=>'<option value="'+e(c.key)+'" '+(c.key===choice?'selected':'')+'>'+e(c.name)+'</option>').join('')+'</select></label>':'')+
-     targets.map((u,n)=>(n===0?'<h4>① 지금 동시 발송 · '+first+'건</h4>':n===first?'<h4>② 작성·확인·검토 서명 완료 후 · 4건</h4>':n===count-1?'<h4>③ 경영진 전원 승인 후 · 1건</h4>':'')+
-     '<div class="talk-person"><span>'+duties[u.stage]+' · '+e(u.name)+' '+e(u.position)+'</span><strong>'+(u.valid?'끝자리 '+e(u.suffix):'번호 미등록')+'</strong></div>'+
-     (!u.valid&&u.key.startsWith('hq:')?'<div><input type="tel" inputmode="tel" autocomplete="off" aria-label="'+e(u.name)+' 휴대폰 번호" placeholder="010-0000-0000" maxlength="13"><button type="button" class="secondary" data-contact="'+n+'">번호 저장</button></div>':'')).join('')+
-     '<p>사고 1건당 최대 '+count+'건의 유료 알림톡이 발송됩니다. 검토 서명은 본인 휴대폰에서 별도로 진행하세요.</p>'+
-     (ready?'<button type="button" class="primary" data-talk-start>조치 승인 및 서명 알림톡 발송</button>':duplicate?'<p>동일한 휴대폰 번호가 있습니다. 수신자를 확인하세요.</p>':'<p>미등록 번호를 먼저 등록하세요. 현장 계정은 근무자 등록에서 수정할 수 있습니다.</p>')+
-     '<div role="status"></div>';
-    const select=result.querySelector('select');if(select)select.onchange=()=>preview(select.value);
-    const status=result.querySelector('[role=status]');
-    async function commit(body){
-     if(busy||!live())return;
-     busy=true;
-     const controls=[...panel.querySelectorAll('button,input,select'),button,review?.querySelector('#prev429Reject'),note].filter(Boolean);
-     controls.forEach(el=>el.disabled=true);
-     try{
-      const r=await window.enlIncidentApi({...plan,...body},20000);
-      if(!live())return;
-      if(body.action==='talk_start'){
-       window.enlAcceptSavedIncident(r.incident);closeModal();renderShell(currentUser());
-       alert('서명 알림톡 '+first+'건을 발송 대기열에 등록했습니다. 발송 현황에서 접수 결과를 확인하세요.');
-       window.openUnifiedCorrectiveModal(i.id,currentUser());
-      }
-     }catch{
-      status.textContent='요청 결과를 확인하지 못했습니다. 사고를 다시 열어 수신자와 발송 현황을 확인하세요.';return;
-     }finally{busy=false;controls.forEach(el=>el.disabled=false)}
-     if(body.action==='talk_contact')await preview(choice);
-    }
-    result.querySelectorAll('[data-contact]').forEach(b=>b.onclick=()=>{
-     const u=targets[Number(b.dataset.contact)],phone=b.previousElementSibling.value.replace(/[- ]/g,'');
-     if(!/^010[0-9]{8}$/.test(phone))return alert('010으로 시작하는 11자리 휴대폰 번호를 입력하세요.');
-     if(confirm(u.name+' '+u.position+' 님의 사고 서명 알림톡 번호로 '+phone+'을 저장할까요? 이후 사고에도 사용됩니다.'))commit({action:'talk_contact',key:u.key,phone,confirm:true});
-    });
-    if(ready)result.querySelector('[data-talk-start]').onclick=()=>{
-     const opinion=note?.value.trim()||'';
-     if(opinion.length>2000)return alert('의견은 2,000자 이내로 입력하세요.');
-     if(confirm('이 사고의 재발방지조치를 승인하고 지금 '+first+'명에게 서명을 요청할까요?\n작성·확인·검토 완료 시 경영진 4명, 전원 승인 시 사장 1명에게 자동 발송됩니다.\n유료 알림톡 최대 '+count+'건 · 중복 발송 불가'))commit({action:'talk_start',count,note:opinion,confirmPaid:true,confirmApproval:true});
-    };
-   }catch{result.textContent='현장소장 1명, 경영진 4명과 사장 1명의 계정 및 최신 조치 상태를 확인하세요.'}
-   finally{busy=false;opener.disabled=false;button.disabled=false}
+  if(!review){
+   msg.textContent='조치 승인 대기 · 재발방지조치 검토 화면에서 서명을 요청하세요.';
+   return;
   }
-  opener.onclick=()=>preview();
-  if(review){button.textContent='서명 알림톡 발송';button.disabled=false;review.onsubmit=ev=>{ev.preventDefault();panel.scrollIntoView({block:'start'});if(!result.childElementCount)preview()}}
+  msg.remove();
+  review.dataset.talkReview='';
+  button.textContent='조치 승인 및 서명 요청';
+  button.disabled=false;
+  const viewer=actor(),base={actor:viewer,incidentId:i.id,expectedVersion:i._syncVersion};
+  review.onsubmit=event=>{
+   event.preventDefault();
+   if(button.disabled||box.querySelector('.enl-talk-confirm[open]'))return;
+   const opinion=note?.value.trim()||'';
+   if(opinion.length>2000)return alert('검토 의견은 2,000자까지 입력하세요.');
+   const dialog=document.createElement('dialog');
+   dialog.className='enl-talk-confirm';
+   dialog.setAttribute('aria-labelledby','enlTalkTitle');
+   const site=window.ENLContracts?.site(i.siteId)?.site_name||window.siteById?.(i.siteId)?.name||window.ENL_SITE_DIRECTORY?.find(x=>x.id===i.siteId)?.name||i.siteId;
+   dialog.innerHTML='<header><small>'+e(site)+' · 재발방지조치</small><h2 id="enlTalkTitle">전자서명을 요청하시겠습니까?</h2></header>'+
+    '<div class="talk-body"><div data-recipients></div><div role="status"></div></div>'+
+    '<div class="talk-actions"><button type="button" data-talk-cancel autofocus>취소</button></div>';
+   box.append(dialog);
+   const result=dialog.querySelector('[data-recipients]'),status=dialog.querySelector('[role=status]');
+   const actions=dialog.querySelector('.talk-actions'),cancel=actions.firstElementChild;
+   const live=()=>dialog.isConnected&&dialog.open&&review.isConnected&&currentUser()?.id===viewer.id&&currentUser()?.role===viewer.role;
+   let saving=false;
+   dialog.oncancel=ev=>{if(saving)ev.preventDefault()};
+   dialog.onclose=()=>dialog.remove();
+   cancel.onclick=()=>{if(!saving)dialog.close()};
+   dialog.showModal();
+   function lock(value){
+    saving=value;
+    dialog.querySelectorAll('button,input,select').forEach(el=>el.disabled=value);
+   }
+   async function preview(clerk){
+    if(!live()||saving)return;
+    actions.querySelector('[data-talk-start]')?.remove();
+    result.replaceChildren();
+    status.textContent='수신자 확인 중…';
+    try{
+     const {targets,clerks,duplicate,stamp}=await window.enlIncidentApi({...base,action:'talk_preview',clerk});
+     if(!live())return;
+     const first=targets.filter(u=>!['executive','president'].includes(u.stage));
+     const exec=targets.filter(u=>u.stage==='executive'),last=targets.filter(u=>u.stage==='president');
+     if(!stamp||![2,3].includes(first.length)||exec.length!==4||last.length!==1)throw Error('talk_roster');
+     const choice=first.find(u=>u.stage==='author')?.key;
+     const plan={...base,clerk:choice,stamp};
+     const missing=targets.filter(u=>!u.valid);
+     const person=u=>e(u.name)+' '+e(u.position);
+     const row=u=>'<div class="talk-person"><span>'+duties[u.stage]+'</span><b>'+person(u)+'</b></div>';
+     result.innerHTML=(clerks.length>1?'<label>작성 담당 서무<select>'+clerks.map(c=>'<option value="'+e(c.key)+'" '+(c.key===choice?'selected':'')+'>'+e(c.name)+'</option>').join('')+'</select></label>':'')+
+      '<section><strong>지금 발송 · '+first.length+'명</strong>'+first.map(row).join('')+'</section>'+
+      '<details><summary>서명 완료 후 자동 발송</summary>'+exec.concat(last).map(row).join('')+'</details>'+
+      '<div class="talk-sequence">경영진 '+exec.length+'명 전원 승인 후 사장 최종결재</div>'+
+      '<small>유료 알림톡 최대 '+targets.length+'건 · 검토 서명은 휴대폰에서 진행하세요.</small>'+
+      missing.map((u,n)=>'<div class="talk-missing">'+person(u)+' · 번호 미등록'+(u.key.startsWith('hq:')?
+       '<div><input type="tel" inputmode="tel" aria-label="'+e(u.name)+' 휴대폰 번호" placeholder="010-0000-0000" maxlength="13"><button type="button" data-contact="'+n+'">번호 저장</button></div>':'<br>근무자 등록에서 번호를 확인하세요.')+'</div>').join('');
+     status.textContent=duplicate?'중복된 휴대폰 번호가 있어 발송할 수 없습니다. 근무자 등록에서 확인하세요.':'';
+     const select=result.querySelector('select');
+     if(select){select.onchange=()=>preview(select.value);if(clerk)select.focus({preventScroll:true})}
+     result.querySelectorAll('[data-contact]').forEach(b=>b.onclick=async()=>{
+      if(!live()||saving)return;
+      const u=missing[Number(b.dataset.contact)],phone=b.previousElementSibling.value.replace(/[- ]/g,'');
+      if(!/^010[0-9]{8}$/.test(phone))return alert('010으로 시작하는 11자리 휴대폰 번호를 입력하세요.');
+      if(!confirm(u.name+' '+u.position+' 님의 사고 서명 알림톡 번호로 '+phone+'을 저장할까요? 이후 사고에도 사용됩니다.'))return;
+      lock(true);
+      try{await window.enlIncidentApi({...plan,action:'talk_contact',key:u.key,phone,confirm:true},20000)}
+      catch{status.textContent='번호를 저장하지 못했습니다. 취소 후 수신자를 다시 확인하세요.';return}
+      finally{lock(false)}
+      await preview(choice);
+     });
+     if(duplicate||missing.length)return;
+     const send=document.createElement('button');
+     send.type='button';send.dataset.talkStart='';send.textContent='발송';
+     actions.append(send);
+     send.onclick=async()=>{
+      if(!live()||saving||!send.isConnected)return;
+      lock(true);send.textContent='발송 요청 중…';
+      let saved;
+      try{
+       saved=await window.enlIncidentApi({...plan,action:'talk_start',count:targets.length,note:opinion,confirmPaid:true,confirmApproval:true},20000);
+      }catch{
+       send.remove();cancel.disabled=false;saving=false;cancel.textContent='닫기';
+       status.textContent='발송 결과를 확인하지 못했습니다. 사고를 다시 열어 발송 현황과 수신자를 확인하세요.';
+       status.scrollIntoView({block:'nearest'});return;
+      }
+      if(!live())return;
+      dialog.close();
+      window.enlAcceptSavedIncident(saved.incident);closeModal();renderShell(currentUser());
+      alert('서명 알림톡 '+first.length+'건을 발송 대기열에 등록했습니다. 발송 현황에서 접수 결과를 확인하세요.');
+      window.openUnifiedCorrectiveModal(i.id,currentUser());
+     };
+    }catch{
+     status.textContent='수신자를 불러오지 못했습니다. 현장소장과 경영진 계정, 최신 조치 상태를 확인하세요.';
+    }
+   }
+   preview();
+  };
  }
  function openTalkLink(){
   const key='enl.incident.sign',match=location.hash.match(/^#incident-sign=([a-f0-9-]{36})$/);
@@ -428,13 +465,41 @@
  const style=document.createElement('style');style.textContent='[data-executive-record]{min-width:0;max-width:100%;box-sizing:border-box}[data-executive-record]>h3{font-size:14px}[data-executive-record]>p{font-size:12px}[data-executive-record] .closing-stage{font-size:15px;font-weight:700;color:#145486;background:#eaf5ff;border-left:4px solid #347fb9;padding:9px 12px;margin:10px 0;line-height:1.5;overflow-wrap:anywhere}[data-executive-record] [data-closing-sign]{margin:0;width:100%}[data-executive-record] button{min-height:44px;margin:5px;max-width:100%;white-space:normal}';
  style.textContent+=`
  [data-executive-record] .talk-panel{margin:12px 0;padding:12px;background:#f6faff;border:1px solid #c4dbed;border-radius:12px;color:#193c5c;font-size:14px;line-height:1.55;overflow-wrap:anywhere;scroll-margin:80px}
- .talk-panel summary,.talk-panel h4{font-weight:750;color:#145486;cursor:pointer;padding:6px 0;margin:0}
- .talk-panel h4{margin-top:12px}
+ .talk-panel summary{font-weight:750;color:#145486;cursor:pointer;padding:6px 0;margin:0}
  .talk-panel .talk-person{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;border-bottom:1px solid #d8e4ef;padding:8px 0}
  .talk-panel strong{font-size:13px;white-space:nowrap}
- [data-executive-record] .talk-panel button,.talk-panel input,.talk-panel select{max-width:100%;width:100%;box-sizing:border-box;margin:6px 0;min-height:44px;font-size:16px}
+ [data-executive-record] .talk-panel button{max-width:100%;width:100%;box-sizing:border-box;margin:6px 0;min-height:44px;font-size:16px}
  .talk-panel [role=status]:last-child{color:#9c321d}
  .talk-panel small{display:block}
+ #prev429ReviewForm[data-talk-review] .modal-actions>button{font-size:15px;min-height:46px;line-height:1.4;word-break:keep-all}
+ .enl-talk-confirm{position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(430px,calc(100vw - 28px));max-width:none;max-height:90vh;max-height:calc(100dvh - 32px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));padding:0;background:#fff;border:1px solid #c2d6e5;border-radius:18px;box-shadow:0 18px 65px #102e5140;color:#183956;font-size:15px;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere;text-align:left}
+ .enl-talk-confirm[open]{display:flex;flex-direction:column}
+ .enl-talk-confirm::backdrop{background:rgba(8,32,57,.48)}
+ .enl-talk-confirm header{padding:20px 20px 12px;flex:none}
+ .enl-talk-confirm header small{color:#15639b;font-weight:700;font-size:14px}
+ .enl-talk-confirm header h2{margin:5px 0 0;font-size:clamp(17px,4.8vw,20px);line-height:1.4;letter-spacing:-.035em;color:#102e4b}
+ .enl-talk-confirm .talk-body{overflow-y:auto;overscroll-behavior:contain;min-height:0;padding:0 20px}
+ .enl-talk-confirm section{background:#f3f8fd;border:1px solid #c9ddeb;padding:12px 14px;border-radius:12px}
+ .enl-talk-confirm section strong{display:block;margin:0 0 5px;color:#105a8d;font-size:14px}
+ .enl-talk-confirm .talk-person{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 8px;padding:6px 0;font-size:15px}
+ .enl-talk-confirm .talk-person+.talk-person{border-top:1px solid #dbe7f0}
+ .enl-talk-confirm .talk-person span{font-size:14px;color:#496079}
+ .enl-talk-confirm details{margin:12px 0 0}
+ .enl-talk-confirm summary{cursor:pointer;font-weight:700;color:#125b90;padding:6px 0}
+ .enl-talk-confirm .talk-sequence{font-size:14px;margin-bottom:10px}
+ .enl-talk-confirm .talk-body small{display:block;color:#526a80;font-size:13px}
+ .enl-talk-confirm .talk-missing,.enl-talk-confirm [role=status]:not(:empty){margin-top:10px;color:#a02c20;font-size:14px}
+ .enl-talk-confirm .talk-missing>div,.enl-talk-confirm .talk-actions{display:flex;gap:8px}
+ .enl-talk-confirm .talk-actions{flex:none;padding:18px 20px 20px}
+ .enl-talk-confirm input,.enl-talk-confirm select{min-width:0;width:100%;min-height:44px;font-size:16px;box-sizing:border-box;margin:4px 0 10px}
+ [data-executive-record] .enl-talk-confirm button{flex:1;margin:0;padding:9px 12px;border-radius:10px;border:1px solid #b8cddd;background:#f5f8fc;color:#234867;line-height:1.35;font-weight:700;font-size:16px;box-shadow:none}
+ [data-executive-record] .enl-talk-confirm [data-contact]{flex:none;font-size:14px;margin:4px 0 10px}
+ [data-executive-record] .enl-talk-confirm [data-talk-start]{background:#12724c;color:#fff;border-color:#12724c;flex:1.5}
+ [data-executive-record] .enl-talk-confirm button:hover:not(:disabled){filter:brightness(.94)}
+ .enl-talk-confirm button:disabled{opacity:.6}
+ @media(max-width:360px),(max-height:480px){.enl-talk-confirm header,.enl-talk-confirm .talk-actions{padding:12px}.enl-talk-confirm .talk-body{padding:0 12px}}
+ @media print{.enl-talk-confirm[open]{display:none}}
+
  
  [data-executive-record] details:has([data-approval-recall])>summary{cursor:pointer;font-weight:700;padding:12px 0;color:#254d73}
  [data-approval-recall] label{display:block}[data-approval-recall] input{display:block;box-sizing:border-box;width:100%;min-height:42px}
