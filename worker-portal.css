@@ -39,7 +39,7 @@ dialog.ws::backdrop{background:#0e294e73}
 #workerPortal :is(.wp-rail,.wp-drawer):after{content:"";position:absolute;bottom:0;left:0;right:0;height:20%;z-index:-1;background:linear-gradient(150deg,transparent 16%,#20538233 16% 34%,transparent 34% 58%,#20538222 58% 78%,transparent 78%)}
 #workerPortal .wp-drawer{width:min(265px,85vw);padding-left:max(8px,env(safe-area-inset-left))}
 .wp-drawer::backdrop{background:#061c3766}
-#workerPortal [data-close-nav]{position:absolute;color:#163d65;z-index:1;right:8px;top:calc(13px + env(safe-area-inset-top));width:43px}
+#workerPortal [data-close-nav]{position:absolute;color:#deebf8;z-index:1;right:8px;top:calc(16px + env(safe-area-inset-top));width:43px}
 #workerPortal nav h2{border-top:1px solid #ffffff26;margin:14px 6px 6px;padding:19px 6px 4px;font-size:13px;color:#b4cce4}
 #workerPortal nav button{width:100%;justify-content:flex-start;min-height:39px;padding:9px 12px;font-size:14px;font-weight:500;gap:11px;border-radius:8px}
 #workerPortal nav svg{width:17px;height:17px}
