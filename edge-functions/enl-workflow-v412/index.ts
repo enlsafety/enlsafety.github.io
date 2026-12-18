@@ -1,4 +1,5 @@
-import { restricted as Deno } from "../_shared/device-runtime.ts";
+import { restricted as Deno, isAllowedOrigin } from "../_shared/device-runtime.ts";
+import postgres from "npm:postgres@3.4.5";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -13,28 +14,101 @@ const norm=(v:any)=>clean(v).replace(/\s+/g,"").toLocaleLowerCase("ko-KR");
 const roleNorm=(v:any)=>clean(v)==="final"?"manager":clean(v);
 const uuid=()=>crypto.randomUUID();
 
+let pool:ReturnType<typeof postgres>|undefined;
+// Runs only after the device session and the account proof have been checked.
+async function inquiries(sql:any,v:any,body:any,action:string){
+  const deny=(message="forbidden",status=403)=>json({ok:false,message},status);
+  const sender=["field","worker","manager","executive"].includes(v.role);
+  if(action==="inquiry_create"){
+    if(!sender)return deny();
+    const category=INQUIRY_CATEGORIES.includes(clean(body.category))?clean(body.category):"기타";
+    const subject=clean(body.subject),message=clean(body.body);
+    if(!subject||!message)return deny("input_required",400);
+    if(subject.length>120||message.length>3000)return deny("too_long",400);
+    const [inquiry]=await sql`insert into public.enl_safety_inquiries
+      (inquiry_id,sender_id,sender_name,sender_role,sender_position,site_id,category,subject,body,status,created_at,updated_at)
+      values (${uuid()}::uuid,${v.id},${v.name},${v.role},${v.position},${v.siteId||null},${category},${subject},${message},'new',now(),now())
+      returning *`;
+    return json({ok:true,inquiry});
+  }
+  if(action==="inquiry_my_list"){
+    if(!sender)return deny();
+    const rows=await sql`select * from public.enl_safety_inquiries
+      where sender_id=${v.id} and deleted_at is null order by created_at desc limit 100`;
+    return json({ok:true,inquiries:rows});
+  }
+  if(v.role!=="safety")return deny();
+  if(action==="inquiry_count"){
+    const [row]=await sql`select count(*)::int as total from public.enl_safety_inquiries
+      where status='new' and deleted_at is null`;
+    return json({ok:true,count:row.total});
+  }
+  if(action==="inquiry_safety_list"){
+    const deleted=body.deleted===true||clean(body.deleted)==="1";
+    const status=clean(body.status);
+    const filter=!deleted&&["new","read","answered","closed"].includes(status)?status:null;
+    const rows=await sql`select * from public.enl_safety_inquiries
+      where (deleted_at is not null)=${deleted}::boolean and (${filter}::text is null or status=${filter})
+      order by created_at desc limit 200`;
+    return json({ok:true,inquiries:rows});
+  }
+  const id=clean(body.inquiryId);
+  if(!id)return deny("inquiry_required",400);
+  if(!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id))return deny("not_found",404);
+  const [prev]=await sql`select status,deleted_at from public.enl_safety_inquiries where inquiry_id=${id}::uuid for update`;
+  if(!prev)return deny("not_found",404);
+  if(action==="inquiry_purge"){
+    if(!prev.deleted_at)return deny("not_deleted_inquiry",409);
+    await sql`delete from public.enl_safety_inquiries where inquiry_id=${id}::uuid and deleted_at is not null`;
+    return json({ok:true,deleted:true,inquiryId:id});
+  }
+  if(action==="inquiry_restore"||action==="inquiry_delete"){
+    const remove=action==="inquiry_delete";
+    const [inquiry]=await sql`update public.enl_safety_inquiries set updated_at=now(),
+      deleted_at=case when ${remove} then now() else null end,
+      deleted_by_id=${remove?v.id:null},deleted_by_name=${remove?v.name:null}
+      where inquiry_id=${id}::uuid returning *`;
+    return json({ok:true,inquiry});
+  }
+  if(!["inquiry_read","inquiry_reply","inquiry_close"].includes(action))return deny("invalid_action",400);
+  if(prev.deleted_at)return deny("deleted_inquiry",409);
+  const reply=action==="inquiry_reply",close=action==="inquiry_close",answer=clean(body.body);
+  if(reply&&!answer)return deny("reply_required",400);
+  if(reply&&answer.length>3000)return deny("too_long",400);
+  const status=reply?"answered":close?"closed":prev.status==="new"?"read":prev.status;
+  const [inquiry]=await sql`update public.enl_safety_inquiries set updated_at=now(),status=${status},
+    safety_read_at=coalesce(safety_read_at,now()),safety_read_by_id=${v.id},safety_read_by_name=${v.name},
+    answer_body=case when ${reply} then ${answer} else answer_body end,
+    answered_at=case when ${reply} then now() else answered_at end,
+    answered_by_id=case when ${reply} then ${v.id} else answered_by_id end,
+    answered_by_name=case when ${reply} then ${v.name} else answered_by_name end,
+    closed_at=case when ${close} then now() else closed_at end
+    where inquiry_id=${id}::uuid returning *`;
+  return json({ok:true,inquiry});
+}
+
 Deno.serve(async(req:Request)=>{
   if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
   if(req.method!=="POST")return json({ok:false,message:"method_not_allowed"},405);
   const origin=req.headers.get("origin")||"";
-  if(origin&&origin!==ORIGIN)return json({ok:false,message:"origin_not_allowed"},403);
+  if(!isAllowedOrigin(origin))return json({ok:false,message:"origin_not_allowed"},403);
   if(req.headers.get("x-enl-app")!==CLIENT)return json({ok:false,message:"invalid_client"},403);
-  const url=Deno.env.get("SUPABASE_URL"),key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if(!url||!key)return json({ok:false,message:"server_not_configured"},500);
-  const db=createClient(url,key,{auth:{persistSession:false}});
   let body:any={};try{body=await req.json()}catch{return json({ok:false,message:"invalid_json"},400)}
   const action=clean(body.action),raw=body.actor||{},actor={id:clean(raw.id),name:clean(raw.name),role:roleNorm(raw.role),position:clean(raw.position),siteId:clean(raw.siteId)},now=new Date().toISOString();
 
-  async function verifiedActor(){
+
+  // Match the DB transport used for device sessions. Only the inquiry path
+  // moves off the REST gateway. Keep the same server-side credential checks.
+  async function verifiedActor(lookup:(hq:boolean)=>Promise<any>){
     if(!actor.id)return null;
     if(["safety","manager","executive"].includes(actor.role)){
-      const {data,error}=await db.from("enl_hq_users").select("user_id,name,role,position,department,active,password_hash").eq("user_id",actor.id).maybeSingle();
-      if(error)throw error;if(!data||data.active===false||roleNorm(data.role)!==actor.role||!clean(data.password_hash)||clean(body.actorPasswordHash)!==clean(data.password_hash))return null;
+      const data=await lookup(true);
+      if(!data||data.active===false||roleNorm(data.role)!==actor.role||!clean(data.password_hash)||clean(body.actorPasswordHash)!==clean(data.password_hash))return null;
       return {id:clean(data.user_id),name:clean(data.name),role:roleNorm(data.role),position:clean(data.position),siteId:"",passwordHash:clean(data.password_hash)};
     }
     if(["field","worker"].includes(actor.role)){
-      const {data,error}=await db.from("enl_site_personnel").select("personnel_id,site_id,name,job_title,access_role,active,pin_hash").eq("personnel_id",actor.id).maybeSingle();
-      if(error)throw error;if(!data||data.active===false||((actor.role==='field'||clean(data.pin_hash))&&(!clean(data.pin_hash)||clean(body.actorPinHash)!==clean(data.pin_hash))))return null;
+      const data=await lookup(false);
+      if(!data||data.active===false||((actor.role==='field'||clean(data.pin_hash))&&(!clean(data.pin_hash)||clean(body.actorPinHash)!==clean(data.pin_hash))))return null;
       const storedRole=clean(data.access_role)==="field"?"field":"worker";if(storedRole!==actor.role)return null;
       if(storedRole==="field"&&!FIELD_TITLES.includes(clean(data.job_title)))return null;
       if(actor.siteId&&clean(data.site_id)!==actor.siteId)return null;
@@ -42,6 +116,30 @@ Deno.serve(async(req:Request)=>{
     }
     return null;
   }
+
+  if(action.startsWith("inquiry_")){
+    const uri=Deno.env.get("SUPABASE_DB_URL");
+    if(!uri)return json({ok:false,message:"workflow_unavailable"},503);
+    try{
+      pool??=postgres(uri,{prepare:false,max:2,connect_timeout:5,idle_timeout:5});
+      return await pool.begin(async(sql:any)=>{
+        const v=await verifiedActor(async hq=>{
+          const [account]=hq
+            ?await sql`select user_id,name,role,position,active,password_hash from public.enl_hq_users where user_id=${actor.id}`
+            :await sql`select personnel_id,site_id,name,job_title,access_role,active,pin_hash from public.enl_site_personnel where personnel_id::text=${actor.id}`;
+          return account;
+        });
+        if(!v)return json({ok:false,message:"forbidden"},403);
+        return inquiries(sql,v,body,action);
+      });
+    }catch(e:any){
+      console.error("inquiry transaction failed",e?.code||e?.name||"unknown");
+      return json({ok:false,message:"workflow_unavailable"},503);
+    }
+  }
+  const url=Deno.env.get("SUPABASE_URL"),key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if(!url||!key)return json({ok:false,message:"server_not_configured"},500);
+  const db=createClient(url,key,{auth:{persistSession:false}});
   async function incidentRow(incidentId:string){
     const {data,error}=await db.from("enl_incident_active").select("incident_id,site_id,payload").eq("incident_id",incidentId).maybeSingle();if(error)throw error;return data;
   }
@@ -51,7 +149,13 @@ Deno.serve(async(req:Request)=>{
   function approved(row:any){return !!row&&["approved","closed"].includes(clean(row.payload?.status))&&!!clean(row.payload?.approvedAt)}
 
   try{
-    const v=await verifiedActor();
+    const v=await verifiedActor(async hq=>{
+      const {data,error}=hq
+        ?await db.from("enl_hq_users").select("user_id,name,role,position,department,active,password_hash").eq("user_id",actor.id).maybeSingle()
+        :await db.from("enl_site_personnel").select("personnel_id,site_id,name,job_title,access_role,active,pin_hash").eq("personnel_id",actor.id).maybeSingle();
+      if(error)throw error;
+      return data;
+    });
     if(!v)return json({ok:false,message:"forbidden"},403);
 
     if(action==="designate_manager"){
@@ -97,37 +201,6 @@ Deno.serve(async(req:Request)=>{
       const {data,error}=await db.from("enl_incident_comments").update(patch).eq("comment_id",id).select().single();if(error)throw error;const row=await incidentRow(clean(prev.incident_id));if(row)await incidentAudit(row,"update",v,prev,data);return json({ok:true,comment:data});
     }
 
-    if(action==="inquiry_create"){
-      if(!["worker","field","manager","executive"].includes(v.role))return json({ok:false,message:"forbidden"},403);const category=INQUIRY_CATEGORIES.includes(clean(body.category))?clean(body.category):"기타",subject=clean(body.subject),text=clean(body.body);if(!subject||!text)return json({ok:false,message:"input_required"},400);if(subject.length>120||text.length>3000)return json({ok:false,message:"too_long"},400);
-      const item={inquiry_id:uuid(),sender_id:v.id,sender_name:v.name,sender_role:v.role,sender_position:v.position,site_id:v.siteId||null,category,subject,body:text,status:"new",created_at:now,updated_at:now};const {data,error}=await db.from("enl_safety_inquiries").insert(item).select().single();if(error)throw error;return json({ok:true,inquiry:data});
-    }
-    if(action==="inquiry_my_list"){
-      if(!["worker","field","manager","executive"].includes(v.role))return json({ok:false,message:"forbidden"},403);const {data,error}=await db.from("enl_safety_inquiries").select("*").eq("sender_id",v.id).is("deleted_at",null).order("created_at",{ascending:false}).limit(100);if(error)throw error;return json({ok:true,inquiries:data||[]});
-    }
-    if(action==="inquiry_safety_list"){
-      if(v.role!=="safety")return json({ok:false,message:"forbidden"},403);let q=db.from("enl_safety_inquiries").select("*").order("created_at",{ascending:false}).limit(200);const deleted=body.deleted===true||clean(body.deleted)==="1";q=deleted?q.not("deleted_at","is",null):q.is("deleted_at",null);const status=clean(body.status);if(!deleted&&["new","read","answered","closed"].includes(status))q=q.eq("status",status);const {data,error}=await q;if(error)throw error;return json({ok:true,inquiries:data||[]});
-    }
-    if(action==="inquiry_count"){
-      if(v.role!=="safety")return json({ok:false,message:"forbidden"},403);const {count,error}=await db.from("enl_safety_inquiries").select("inquiry_id",{count:"exact",head:true}).eq("status","new").is("deleted_at",null);if(error)throw error;return json({ok:true,count:count||0});
-    }
-    if(action==="inquiry_purge"){
-      if(v.role!=="safety")return json({ok:false,message:"forbidden"},403);const id=clean(body.inquiryId);if(!id)return json({ok:false,message:"inquiry_required"},400);
-      const {data:prev,error:pErr}=await db.from("enl_safety_inquiries").select("inquiry_id,deleted_at").eq("inquiry_id",id).maybeSingle();if(pErr)throw pErr;if(!prev)return json({ok:false,message:"not_found"},404);if(!prev.deleted_at)return json({ok:false,message:"not_deleted_inquiry"},409);
-      const {error}=await db.from("enl_safety_inquiries").delete().eq("inquiry_id",id);if(error)throw error;return json({ok:true,deleted:true,inquiryId:id});
-    }
-    if(["inquiry_read","inquiry_reply","inquiry_close","inquiry_delete","inquiry_restore"].includes(action)){
-      if(v.role!=="safety")return json({ok:false,message:"forbidden"},403);const id=clean(body.inquiryId);if(!id)return json({ok:false,message:"inquiry_required"},400);const {data:prev,error:pErr}=await db.from("enl_safety_inquiries").select("*").eq("inquiry_id",id).maybeSingle();if(pErr)throw pErr;if(!prev)return json({ok:false,message:"not_found"},404);
-      const patch:any={updated_at:now};
-      if(action==="inquiry_restore"){Object.assign(patch,{deleted_at:null,deleted_by_id:null,deleted_by_name:null});}
-      else if(action==="inquiry_delete"){Object.assign(patch,{deleted_at:now,deleted_by_id:v.id,deleted_by_name:v.name});}
-      else {
-        if(prev.deleted_at)return json({ok:false,message:"deleted_inquiry"},409);
-        if(action==="inquiry_read"){Object.assign(patch,{status:prev.status==="new"?"read":prev.status,safety_read_at:prev.safety_read_at||now,safety_read_by_id:v.id,safety_read_by_name:v.name})}
-        if(action==="inquiry_reply"){const text=clean(body.body);if(!text)return json({ok:false,message:"reply_required"},400);if(text.length>3000)return json({ok:false,message:"too_long"},400);Object.assign(patch,{status:"answered",safety_read_at:prev.safety_read_at||now,safety_read_by_id:v.id,safety_read_by_name:v.name,answer_body:text,answered_at:now,answered_by_id:v.id,answered_by_name:v.name})}
-        if(action==="inquiry_close")Object.assign(patch,{status:"closed",closed_at:now,safety_read_at:prev.safety_read_at||now,safety_read_by_id:v.id,safety_read_by_name:v.name});
-      }
-      const {data,error}=await db.from("enl_safety_inquiries").update(patch).eq("inquiry_id",id).select().single();if(error)throw error;return json({ok:true,inquiry:data});
-    }
     return json({ok:false,message:"invalid_action"},400);
   }catch(e:any){return json({ok:false,message:e?.message||"workflow_failed"},500)}
 });

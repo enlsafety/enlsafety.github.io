@@ -118,15 +118,44 @@
       };
     }
     if(safety)root.querySelectorAll('[data-wf-filter]').forEach(b=>b.onclick=()=>renderInquiryCenter(b.dataset.wfFilter||''));
-    else document.getElementById('wf412InquiryForm').onsubmit=async ev=>{ev.preventDefault();if(inquiryBusy)return;const category=text(document.getElementById('wf412InquiryCategory').value),subject=text(document.getElementById('wf412InquirySubject').value),body=text(document.getElementById('wf412InquiryBody').value);if(!subject||!body)return;inquiryBusy=true;const btn=ev.currentTarget.querySelector('button');btn.disabled=true;try{await api({action:'inquiry_create',actor:a,category,subject,body});document.getElementById('wf412InquirySubject').value='';document.getElementById('wf412InquiryBody').value='';await loadInquiries(u,filter);alert('안전관리자에게 문의가 등록되었습니다.')}catch(e){alert('문의 등록에 실패했습니다.')}finally{inquiryBusy=false;btn.disabled=false}};
+    else document.getElementById('wf412InquiryForm').onsubmit=async ev=>{
+      ev.preventDefault();
+      if(inquiryBusy)return;
+      const form=ev.currentTarget,btn=form.querySelector('button[type=submit]');
+      const title=form.querySelector('#wf412InquirySubject'),message=form.querySelector('#wf412InquiryBody');
+      const category=text(form.querySelector('#wf412InquiryCategory').value),subject=text(title.value),body=text(message.value);
+      if(!subject||!body){alert('제목과 문의 내용을 모두 입력해 주세요.');(!subject?title:message).focus();return}
+      const label=btn.textContent;
+      inquiryBusy=true;btn.disabled=true;btn.textContent='문의 등록 중…';
+      try{
+        const saved=await api({action:'inquiry_create',actor:a,category,subject,body});
+        if(!saved.inquiry?.inquiry_id)throw Error('unconfirmed');
+      }catch(e){
+        if(form.isConnected){
+          if(e.status===403)alert('로그인 정보나 사업장 권한을 확인할 수 없습니다. 작성한 내용을 복사한 뒤 다시 로그인해 주세요.');
+          else if(e.status===400)alert('제목은 120자, 문의 내용은 3,000자 이내로 입력해 주세요.');
+          else alert('등록 결과를 확인하지 못했습니다. 내 문의 내역을 확인한 뒤 목록에 없으면 다시 등록해 주세요.');
+        }
+        return;
+      }finally{inquiryBusy=false;btn.disabled=false;btn.textContent=label}
+      // A later navigation or a failed list refresh cannot undo a saved inquiry.
+      if(!form.isConnected)return;
+      if(text(title.value)===subject&&text(message.value)===body){title.value='';message.value=''}
+      const list=loadInquiries(u,filter);
+      alert('안전관리자에게 문의가 등록되었습니다.');
+      await list;
+    };
     await loadInquiries(u,filter);markInquiryButton();
   }
   window.enlRenderSafetyInquiry=renderInquiryCenter;
 
   async function loadInquiries(u,filter=''){
     const a=actor(u),safety=a?.role==='safety',deletedView=filter==='deleted',box=document.getElementById('wf412InquiryList');if(!a||!box)return;
+    const request=Symbol();box.inquiryRequest=request;
     try{
-      const r=await api(safety?{action:'inquiry_safety_list',actor:a,status:deletedView?'':filter,deleted:deletedView}:{action:'inquiry_my_list',actor:a});const list=r.inquiries||[];const newCount=safety&&!deletedView?list.filter(x=>x.status==='new'&&!x.deleted_at).length:0;box.innerHTML=list.length?(newCount?`<strong class="task-chip">이 목록에서 열람할 새 문의 ${newCount}건</strong>`:'')+list.map(x=>inquiryCard(x,safety,deletedView)).join(''):'<div class="wf412-empty">등록된 문의사항이 없습니다.</div>';
+      const r=await api(safety?{action:'inquiry_safety_list',actor:a,status:deletedView?'':filter,deleted:deletedView}:{action:'inquiry_my_list',actor:a});
+      if(!box.isConnected||box.inquiryRequest!==request)return;
+      const list=r.inquiries||[];const newCount=safety&&!deletedView?list.filter(x=>x.status==='new'&&!x.deleted_at).length:0;box.innerHTML=list.length?(newCount?`<strong class="task-chip">이 목록에서 열람할 새 문의 ${newCount}건</strong>`:'')+list.map(x=>inquiryCard(x,safety,deletedView)).join(''):'<div class="wf412-empty">등록된 문의사항이 없습니다.</div>';
       if(!safety)return;
       box.querySelectorAll('[data-wf-inq-read]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await api({action:'inquiry_read',actor:a,inquiryId:b.dataset.wfInqRead});await loadInquiries(u,filter);markInquiryButton()}catch(e){b.disabled=false;alert('열람 처리를 저장하지 못했습니다.')}});
       box.querySelectorAll('[data-wf-inq-close]').forEach(b=>b.onclick=async()=>{if(!confirm('이 문의를 처리완료로 표시할까요?'))return;b.disabled=true;try{await api({action:'inquiry_close',actor:a,inquiryId:b.dataset.wfInqClose});await loadInquiries(u,filter);markInquiryButton()}catch(e){b.disabled=false;alert('처리완료 상태를 저장하지 못했습니다.')}});
@@ -134,7 +163,7 @@
       box.querySelectorAll('[data-wf-inq-restore]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await api({action:'inquiry_restore',actor:a,inquiryId:b.dataset.wfInqRestore});await loadInquiries(u,filter);markInquiryButton()}catch(e){b.disabled=false;alert('문의를 복원하지 못했습니다.')}});
       box.querySelectorAll('[data-wf-inq-purge]').forEach(b=>b.onclick=async()=>{if(!confirm('이 문의를 완전히 삭제할까요?\n완전삭제 후에는 복원할 수 없습니다.'))return;b.disabled=true;try{await api({action:'inquiry_purge',actor:a,inquiryId:b.dataset.wfInqPurge});await loadInquiries(u,filter);markInquiryButton()}catch(e){b.disabled=false;alert(e?.message==='not_deleted_inquiry'?'임시삭제된 문의만 완전삭제할 수 있습니다.':'문의 완전삭제에 실패했습니다.')}});
       box.querySelectorAll('[data-wf-inq-reply]').forEach(b=>b.onclick=()=>{const card=b.closest('.wf412-inq'),id=b.dataset.wfInqReply;if(!card)return;let form=card.querySelector('.wf412-comment-form');if(form){form.remove();return}card.insertAdjacentHTML('beforeend',`<form class="wf412-comment-form"><textarea maxlength="3000" required placeholder="문의에 대한 답변을 입력해 주세요."></textarea><button type="submit">답변 등록</button></form>`);form=card.querySelector('.wf412-comment-form');form.onsubmit=async ev=>{ev.preventDefault();const body=text(form.querySelector('textarea')?.value);if(!body)return;const btn=form.querySelector('button');btn.disabled=true;try{await api({action:'inquiry_reply',actor:a,inquiryId:id,body});await loadInquiries(u,filter);markInquiryButton()}catch(e){btn.disabled=false;alert('답변을 저장하지 못했습니다.')}}});
-    }catch(e){box.innerHTML='<div class="wf412-empty">문의사항을 불러오지 못했습니다.</div>'}
+    }catch(e){if(box.isConnected&&box.inquiryRequest===request)box.innerHTML='<div class="wf412-empty">문의사항을 불러오지 못했습니다.</div>'}
   }
 
   async function markInquiryButton(force=false){
