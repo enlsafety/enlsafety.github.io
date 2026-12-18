@@ -21,7 +21,7 @@ const origin='https://safety.enlife.co.kr';
    await p.evaluate(({n,substitute,position})=>{
     const i={id:'local-proof',status:'approved',approvedAt:'2026-12-17',siteId:'qa-site',category:'property',occurredAt:'2026-10-10',reportDetails:{incidentHow:'격리 검수'},_syncVersion:5+n,
       corrective:{status:'submitted',planDetail:'구역 분리',planAt:'2026-12-11',actionDetail:'조치 완료',actionDate:'2026-12-12',actionCompletedDate:'2026-12-13',submittedAt:'2026-12-13',actionOwner:'담당',afterPhotos:[]},
-      officialRecord:{signRequest:{version:5,author:substitute?'c':'a',chief:'c'},siteSigns:[{stage:'author',name:'검수 서무',version:6,at:'2026-12-14'},{stage:'chief',name:'검수 소장',version:7,at:'2026-12-15'}].slice(0,n)}};
+      officialRecord:{signRequest:{version:5,author:substitute?'c':'a',chief:'c',names:{author:substitute?'검수 소장':'검수 서무',chief:'검수 소장',safety:'검수 안전'}},siteSigns:[{stage:'author',name:'검수 서무',version:6,at:'2026-12-14'},{stage:'chief',name:'검수 소장',version:7,at:'2026-12-15'}].slice(0,n)}};
     data.incidents.unshift(i);window.__signCalls=[];const stage=['author','chief','safety'][n];
     const route={stage,substitute,canSign:position===[substitute?'현장소장':'서무','현장소장','안전관리자'][n],ready:true,hasChief:true};
     const orig=enlIncidentApi;
@@ -41,6 +41,8 @@ const origin='https://safety.enlife.co.kr';
    const group=panel.locator('[data-approval-group=origin]');
    assert.deepEqual(await group.locator('th').allTextContents(),['작성','확인','검토']);
    assert.equal(await group.locator('.done').count(),n);
+   assert.deepEqual(await group.locator('.enl-approval486-name').allTextContents(),[substitute?'검수 소장':'검수 서무','검수 소장','검수 안전']);
+   assert.equal(await group.locator('.enl-approval486-duty').first().textContent(),substitute?'소장 대행':'서무');
    assert.ok(await panel.evaluate(v=>v.scrollWidth<=v.clientWidth+2));
    const btn=p.locator('#prev429Approve:enabled,[data-closing-sign]');
    if(process.env.SAVE_QA)await panel.screenshot({path:'../'+position+width+'.png'});

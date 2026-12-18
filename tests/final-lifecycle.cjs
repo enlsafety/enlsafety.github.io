@@ -160,6 +160,7 @@ async function run(){const sent=[];
    assert.equal((await f.call('safety',act)).status,403);
    act.confirmPaid=true;
    const a=await f.call('safety',act);assert.equal(a.status,200,JSON.stringify(a.body));i=a.body.incident;
+   assert.deepEqual(i.officialRecord.signRequest.names,{author:sub?'QA 현장':'QA 서무',chief:'QA 현장',safety:'QA 안전'});
    assert.equal((await f.call('safety',act)).status,409);
    const rows=await f.db.query("select * from private.enl_talk_jobs where state='queued' and cycle=$1",[i.officialRecord.signRequest.cycle]);
    assert.equal(rows.rows.length,sub?2:3);

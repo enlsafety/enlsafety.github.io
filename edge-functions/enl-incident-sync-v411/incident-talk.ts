@@ -83,6 +83,7 @@ export async function talkAction(sql:any,p:any,b:any,now:string,json:any,audit:a
   next.officialRecord??={};
   next.officialRecord.siteSigns=[];
   next.officialRecord.signRequest={cycle,version:i._syncVersion+1,author:plan.author,chief:plan.chief,safety:k,
+    names:{author:plan.targets.find((u:any)=>u.key===plan.author).name,chief:plan.targets.find((u:any)=>u.key===plan.chief).name,safety:p.name},
     requestedByName:p.name,requestedAt:now,approvalNote:String(b.note||'').trim().slice(0,2000),
     roster:plan.targets.filter((u:any)=>special(u.stage)).map((u:any)=>({id:u.key.slice(3),name:u.name,position:u.position}))};
   Object.assign(next,{updatedAt:now,_syncBaseVersion:i._syncVersion,_syncMutationId:'sign-request:'+cycle,lastModifiedAt:now,lastModifiedBy:p.name,lastModifiedRole:p.role,lastModifiedPosition:p.position});

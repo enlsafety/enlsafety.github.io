@@ -220,8 +220,6 @@
    return;
   }
   setupKey(box);
-  const slot=box.querySelector('[data-approval-group="origin"] tbody td');
-  if(slot&&stage==='author')slot.querySelector('.enl-approval486-name').textContent=duty;
   msg.textContent=label+' 서명 대기 · '+duty;
 
   const text={author:'사고보고와 조치결과를 작성자로서 확인했습니다.',chief:'현장소장으로서 사고 내용과 재발방지조치 이행을 확인했습니다.',safety:'안전관리자로서 재발방지조치의 적정성을 검토했습니다. 작성·확인·검토 서명이 모두 완료되면 경영진에게 자동 발송합니다.'}[stage];
@@ -361,6 +359,27 @@
   markApprovalRows(root,kinds);
 
  }
+ // The PDF gets the full sheet directly. Only the live modal has a disclosure.
+ function mountDecisionToggle(box,modal,i){
+  const decisions=box.querySelector('.enl-approval486-decisions');
+  if(!decisions)return;
+  const button=document.createElement('button'),count=document.createElement('span');
+  button.type='button';button.className='enl-approval486-toggle';
+  decisions.id='enl-incident-executives';
+  button.setAttribute('aria-controls',decisions.id);
+  const cells=decisions.querySelectorAll('[data-approval-person]');
+  const signed=[...cells].filter(cell=>cell.querySelector('time')&&!cell.querySelector('.rejected,.enl-approval486-reject')).length;
+  count.textContent=decisions.querySelector('.rejected,.enl-approval486-reject')?'반려':signed+' / '+cells.length+'명 승인';
+  button.append('경영진 결재',count);
+  button.setAttribute('aria-expanded',String(modal.dataset.expandedExecutives===String(i.id)));
+  button.onclick=()=>{
+   const open=button.getAttribute('aria-expanded')!=='true';
+   button.setAttribute('aria-expanded',String(open));
+   if(open)modal.dataset.expandedExecutives=String(i.id);
+   else delete modal.dataset.expandedExecutives;
+  };
+  decisions.before(button);
+ }
  function decorate(){
   queued=false;const u=currentUser?.(),root=document.querySelector('#view');
   if(root)updateApprovalIndicators(root,u);
@@ -391,6 +410,7 @@
    }
   }
   box.innerHTML=signatures(i)+(a?'<h3>'+(a.state==='pending'?stageLabel(a):a.state==='rejected'?'경영진 반려 / 안전관리자 재검토':a.state==='recalled'?'재발방지조치 확인 대기':'경영진 결재 완료')+'</h3>'+(a.state==='pending'&&policy().describe(a).stage==='parallel'?'<p>경영진 '+policy().describe(a).parallel.length+'명 결재 후 사장 최종결재</p>':'')+(a.rejection&&a.state==='rejected'?'<p>반려 사유: '+e(a.rejection.note)+'</p>':''):'')+(i.officialRecord?.documentNumber?'<p>문서번호: <b>'+e(i.officialRecord.documentNumber)+'</b></p>':'');
+  mountDecisionToggle(box,modal,i);
   if(u.role==='safety'&&u.active!==false&&pendingReview(i))box.appendChild(recallControl(i));
   if(u.role==='safety'&&i.officialRecord?.signRequest?.cycle)talkLog(box,i);
   modal.querySelector('[data-approval-decisions]')?.remove();
