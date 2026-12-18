@@ -77,7 +77,12 @@
       target.innerHTML=list.length?list.map(c=>commentHtml(c,safety)).join(''):'<div class="wf412-empty">-</div>';
       target.querySelectorAll('[data-wf-comment-read]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await api({action:'comment_read',actor:actor(u),commentId:b.dataset.wfCommentRead});await loadComments(box,i,u)}catch(e){b.disabled=false;alert('열람 처리를 저장하지 못했습니다.')}});
       target.querySelectorAll('[data-wf-comment-reply]').forEach(b=>b.onclick=()=>{const id=b.dataset.wfCommentReply,card=b.closest('.wf412-comment');if(!card)return;let form=card.querySelector('.wf412-comment-form');if(form){form.remove();return}card.insertAdjacentHTML('beforeend',`<form class="wf412-comment-form" data-wf-reply-form="${ex(id)}"><textarea maxlength="2000" required placeholder="관리자·경영진 의견에 대한 답변을 입력해 주세요."></textarea><button type="submit">답변 등록</button></form>`);form=card.querySelector('.wf412-comment-form');form.onsubmit=async ev=>{ev.preventDefault();const body=text(form.querySelector('textarea')?.value);if(!body)return;const btn=form.querySelector('button');btn.disabled=true;try{await api({action:'comment_reply',actor:actor(u),commentId:id,body});await loadComments(box,i,u)}catch(e){btn.disabled=false;alert('답변을 저장하지 못했습니다.')}}});
-    }catch(e){box.querySelector('.wf412-comments-list').innerHTML='<div class="wf412-empty">-</div>'}
+    }catch(e){
+      const target=box.querySelector('.wf412-comments-list');
+      if(!target)return;
+      target.innerHTML='<div class="wf412-empty" role="status">의견을 불러오지 못했습니다. <button type="button">다시 시도</button></div>';
+      target.querySelector('button').onclick=()=>loadComments(box,i,u);
+    }
   }
   function mountIncidentExtras(){
     const root=document.getElementById('modalRoot');if(!root||!root.querySelector('.modal')||!root.textContent.includes('INCIDENT REVIEW'))return;
@@ -88,7 +93,23 @@
     const hq=['manager','executive'].includes(r);
     const html=`<section class="wf412-comments" data-wf-comments><div class="wf412-comments-head"><h3>관리자·경영진 의견</h3><span class="wf412-status">승인 사고 전용</span></div><div class="wf412-comments-list"></div>${hq?`<form class="wf412-comment-form" id="wf412CommentForm"><textarea id="wf412CommentBody" maxlength="2000" aria-required="false" data-enl-optional="1" placeholder="사고 내용 또는 조치사항에 대한 의견을 입력해 주세요. (선택)"></textarea><button type="submit">의견 등록</button></form>`:''}</section>`;
     modal.insertAdjacentHTML('beforeend',html);const box=modal.querySelector('[data-wf-comments]');
-    if(hq){const form=box.querySelector('#wf412CommentForm');form.onsubmit=async ev=>{ev.preventDefault();const body=text(box.querySelector('#wf412CommentBody')?.value);if(!body)return;const btn=form.querySelector('button');btn.disabled=true;try{await api({action:'comment_add',actor:actor(u),incidentId:i.id,body});box.querySelector('#wf412CommentBody').value='';await loadComments(box,i,u)}catch(e){btn.disabled=false;alert(e?.message==='not_approved'?'안전관리자 승인 후 의견을 등록할 수 있습니다.':'의견을 저장하지 못했습니다.')}}}
+    if(hq){
+      const form=box.querySelector('#wf412CommentForm'),field=form.querySelector('textarea'),btn=form.querySelector('button');
+      form.onsubmit=async ev=>{
+        ev.preventDefault();
+        const body=text(field.value);
+        if(!body||btn.disabled)return;
+        btn.disabled=true;
+        try{
+          const saved=await api({action:'comment_add',actor:actor(u),incidentId:i.id,body});
+          if(!saved.comment?.comment_id)throw Error('unconfirmed');
+          if(text(field.value)===body)field.value='';
+          if(box.isConnected)await loadComments(box,i,u);
+        }catch(e){
+          if(box.isConnected)alert(e?.message==='not_approved'?'안전관리자 승인 후 의견을 등록할 수 있습니다.':'저장 여부를 확인하지 못했습니다. 의견 목록을 확인해 주세요.');
+        }finally{btn.disabled=false}
+      };
+    }
     loadComments(box,i,u);
   }
 

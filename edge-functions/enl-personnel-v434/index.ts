@@ -4,7 +4,7 @@ import postgres from "npm:postgres@3.4.5";
 
 const ORIGIN="https://enlsafety.github.io";
 const CLIENT="incident-report-v2";
-const VERSION="4.8.13-personnel-r245";
+const VERSION="4.8.13-personnel-r256";
 const sharedSite=(id:string)=>id==="s24"||id==="s25";
 const alp=(id:string)=>id==="s15"||id==="s16";
 const FIELD_TITLES=["현장소장","파트장","서무"];
@@ -447,9 +447,15 @@ Deno.serve(async(req:Request)=>{
            (norm(stripTitle(contact))===norm(stripTitle(prev.name))||(!clean(contact)&&!shared)))await syncMaster(saved);
         return json({ok:true,person:{...saved,pin_hash:undefined},counts:await counts(siteId)});
       }
-      if(!targetId&&active&&accessRole==="field"&&p.expectedHolder!==undefined){
+      // Editing the phone or name of one of several incumbents is not a replacement.
+      const samePost=prev?.active&&prev.access_role==="field"&&prev.job_title===jobTitle;
+      const replacing=active&&accessRole==="field"&&!samePost;
+      const primary=jobTitle==="현장소장"?master?.manager_name:jobTitle==="파트장"?master?.part_name:master?.clerk_name;
+      const sharedPost=samePost&&list.some((r:any)=>r.personnel_id!==prev.personnel_id&&r.active&&r.access_role==="field"&&r.job_title===jobTitle);
+      if(replacing){
+        if(!master)return json({ok:false,message:'invalid_site'},404);
         const holders=list.filter((x:any)=>x.active!==false&&x.access_role==="field"&&x.job_title===jobTitle);
-        if(holders.length>1||clean(holders[0]?.personnel_id)!==p.expectedHolder)return json({ok:false,message:"holder_changed"},409);
+        if(holders.length>1||clean(holders[0]?.personnel_id)!==clean(p.expectedHolder))return json({ok:false,message:"holder_changed"},409);
       }
       let pinHash:string|null=null;
       if(accessRole==="field"){
@@ -461,7 +467,7 @@ Deno.serve(async(req:Request)=>{
         pinHash=await workerPin(phone);
       }
       if(prev&&isFieldTitle(prev.job_title)&&(accessRole!=="field"||jobTitle!==clean(prev.job_title)||!active))await clearMasterIfOwned(prev);
-      if(v.role==="safety"&&accessRole==="field"&&active){
+      if(v.role==="safety"&&replacing){
         for(const other of list){
           if(prev&&String(other.personnel_id)===String(prev.personnel_id))continue;
           if(other.active!==false&&clean(other.access_role)==="field"&&clean(other.job_title)===jobTitle){
@@ -472,7 +478,8 @@ Deno.serve(async(req:Request)=>{
       let rows:any[];
       if(prev)rows=await sql`update public.enl_site_personnel set name=${name},job_title=${jobTitle},access_role=${accessRole},phone=${phone},employment_type=${employment},email=${email},push_enabled=${pushEnabled},email_enabled=${emailEnabled},active=${active},pin_hash=case when access_role='worker' and ${accessRole}='worker' then pin_hash else ${pinHash} end,updated_at=${now},updated_by_id=${v.id},updated_by_name=${v.name},updated_by_role=${v.role},updated_by_position=${v.position},source=${prev.source||"app-v434"} where personnel_id=${prev.personnel_id} returning *,private.enl_assign_duties('site',personnel_id::text,site_id,${p.duties===undefined?null:sql.json(p.duties)}::jsonb,${v.id}) as duty_saved`;
       else rows=await sql`insert into public.enl_site_personnel(site_id,name,job_title,access_role,phone,employment_type,email,push_enabled,email_enabled,active,pin_hash,source,created_at,updated_at,updated_by_id,updated_by_name,updated_by_role,updated_by_position) values(${siteId},${name},${jobTitle},${accessRole},${phone},${employment},${email},${pushEnabled},${emailEnabled},${active},${pinHash},'app-v434',${now},${now},${v.id},${v.name},${v.role},${v.position}) returning *,private.enl_assign_duties('site',personnel_id::text,site_id,${p.duties===undefined?null:sql.json(p.duties)}::jsonb,${v.id}) as duty_saved`;
-      const saved=rows[0];await audit(saved,prev,v,!prev?"create":prev.active&&!active?"retire":!prev.active&&active?"reactivate":"update");await syncMaster(saved);
+      const saved=rows[0];await audit(saved,prev,v,!prev?"create":prev.active&&!active?"retire":!prev.active&&active?"reactivate":"update");
+      if(!sharedPost||norm(stripTitle(primary))===norm(stripTitle(prev.name)))await syncMaster(saved);
       return json({ok:true,person:{...saved,pin_hash:undefined},counts:await counts(siteId)});
     }
 

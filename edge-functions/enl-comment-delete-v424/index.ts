@@ -1,6 +1,6 @@
-import { hasHealth as Deno } from "../_shared/device-runtime.ts";
+import postgres from "npm:postgres@3.4.5";
+import { hasHealth as Deno, isAllowedOrigin } from "../_shared/device-runtime.ts";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const ORIGIN="https://enlsafety.github.io";
 const CLIENT="incident-report-v2";
@@ -9,15 +9,13 @@ const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,
 const clean=(v:any)=>String(v??"").trim();
 const roleNorm=(v:any)=>clean(v)==="final"?"manager":clean(v);
 
+let pool:ReturnType<typeof postgres>|undefined;
 Deno.serve(async(req:Request)=>{
   if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
   if(req.method!=="POST")return json({ok:false,message:"method_not_allowed"},405);
   const origin=req.headers.get("origin")||"";
-  if(origin&&origin!==ORIGIN)return json({ok:false,message:"origin_not_allowed"},403);
+  if(!isAllowedOrigin(origin))return json({ok:false,message:"origin_not_allowed"},403);
   if(req.headers.get("x-enl-app")!==CLIENT)return json({ok:false,message:"invalid_client"},403);
-  const url=Deno.env.get("SUPABASE_URL"),key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if(!url||!key)return json({ok:false,message:"server_not_configured"},500);
-  const db=createClient(url,key,{auth:{persistSession:false}});
   let body:any={};try{body=await req.json()}catch{return json({ok:false,message:"invalid_json"},400)}
   const action=clean(body.action);
   if(action==="health")return json({ok:true,version:"4.2.4-comment-delete1"});
@@ -30,23 +28,25 @@ Deno.serve(async(req:Request)=>{
   if(!clean(body.actorPasswordHash)||!["manager","executive"].includes(actor.role))return json({ok:false,message:"forbidden"},403);
 
   try{
-    const {data:user,error:uErr}=await db.from("enl_hq_users").select("user_id,name,role,position,active,password_hash").eq("user_id",actor.id).maybeSingle();
-    if(uErr)throw uErr;
-    if(!user||user.active===false||roleNorm(user.role)!==actor.role||clean(user.password_hash)!==clean(body.actorPasswordHash))return json({ok:false,message:"forbidden"},403);
-
-    const {data:comment,error:cErr}=await db.from("enl_incident_comments").select("*").eq("comment_id",commentId).maybeSingle();
-    if(cErr)throw cErr;
-    if(!comment)return json({ok:false,message:"not_found"},404);
-    if(clean(comment.author_id)!==clean(user.user_id))return json({ok:false,message:"not_owner"},403);
-
-    const {data:incident,error:iErr}=await db.from("enl_incident_active").select("incident_id,site_id,payload").eq("incident_id",comment.incident_id).maybeSingle();
-    if(iErr)throw iErr;
-    const status=clean(incident?.payload?.status);
-    if(!incident||!["approved","closed"].includes(status))return json({ok:false,message:"incident_not_available"},409);
-
-    const {error:dErr}=await db.from("enl_incident_comments").delete().eq("comment_id",commentId).eq("author_id",user.user_id);
-    if(dErr)throw dErr;
-    await db.from("enl_incident_audit").insert({incident_id:incident.incident_id,site_id:incident.site_id,action:"comment_delete",editor_id:user.user_id,editor_name:user.name,editor_role:roleNorm(user.role),editor_position:clean(user.position),changed_at:new Date().toISOString(),before_payload:comment,after_payload:null});
-    return json({ok:true,deleted:true,commentId});
-  }catch(e:any){return json({ok:false,message:e?.message||"delete_failed"},500)}
+    pool??=postgres(Deno.env.get('SUPABASE_DB_URL')||'',{prepare:false,max:2,idle_timeout:5,connect_timeout:5});
+    return await pool.begin(async(sql:any)=>{
+      const [user]=await sql`select user_id,name,role,position,password_hash from public.enl_hq_users
+        where user_id=${actor.id} and active for share`;
+      if(!user||roleNorm(user.role)!==actor.role||user.password_hash!==body.actorPasswordHash)return json({ok:false,message:'forbidden'},403);
+      const [comment]=await sql`select * from public.enl_incident_comments where comment_id::text=${commentId} for update`;
+      if(!comment)return json({ok:false,message:'not_found'},404);
+      if(comment.author_id!==user.user_id)return json({ok:false,message:'not_owner'},403);
+      const [incident]=await sql`select incident_id,site_id,payload from public.enl_incident_active where incident_id=${comment.incident_id}`;
+      if(!incident||!['approved','closed'].includes(incident.payload?.status))return json({ok:false,message:'incident_not_available'},409);
+      await sql`delete from public.enl_incident_comments where comment_id=${comment.comment_id} and author_id=${user.user_id}`;
+      // The audit table accepts update. Preserve the operation and the original comment together.
+      await sql`insert into public.enl_incident_audit(incident_id,site_id,action,editor_id,editor_name,editor_role,editor_position,changed_at,before_payload,after_payload)
+        values(${incident.incident_id},${incident.site_id},'update',${user.user_id},${user.name},${actor.role},${clean(user.position)},now(),
+        ${sql.json(comment)}::jsonb,${sql.json({operation:'comment_delete',comment_id:commentId})}::jsonb)`;
+      return json({ok:true,deleted:true,commentId});
+    });
+  }catch(e:any){
+    console.error('comment_delete transaction failed',e?.code||e?.name||'unknown');
+    return json({ok:false,message:'comment_delete_unavailable'},503);
+  }
 });

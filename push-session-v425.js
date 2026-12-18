@@ -7,7 +7,7 @@
   const SW_URL='/sw-v418.js?v='+encodeURIComponent(document.querySelector('meta[name="enl-build"]')?.content||'4.8.13-r60');
   const PREF_PREFIX='enl_push_preferences_v1_';
   const PENDING_TTL=30*60*1000;
-  let claimBusy=false,lastClaimKey='',lastClaimAt=0,openBusy=false,lastUserId='';
+  let claimAgain=false,claimBusy=false,lastClaimKey='',lastClaimAt=0,openBusy=false,lastUserId='';
   let readyTimer=null,pendingOpenTimer=null,claimTimer=null;
   let pendingRouteKey='',pendingRouteSeen=0;
 
@@ -43,16 +43,25 @@
     try{return await reg.pushManager.getSubscription()}catch(e){return null}
   }
   async function claimForCurrentUser(force=false){
-    const u=actor();if(!u||claimBusy||!('Notification' in window)||Notification.permission!=='granted')return false;
-    let sub=await currentSubscription();if(!sub&&typeof window.enlEnsurePushSubscription==='function'){try{sub=await window.enlEnsurePushSubscription()}catch(e){}}if(!sub)return false;
-    const key=userId(u)+'|'+String(sub.endpoint||'');if(!force&&key===lastClaimKey&&Date.now()-lastClaimAt<15*60*1000)return true;
+    const u=actor();if(!u||!('Notification' in window)||Notification.permission!=='granted')return false;
+    if(claimBusy){claimAgain=true;return false}
     claimBusy=true;
     try{
+      let sub=await currentSubscription();
+      if(!sub&&typeof window.enlEnsurePushSubscription==='function'){try{sub=await window.enlEnsurePushSubscription()}catch(e){}}
+      if(!sub||userId(actor())!==userId(u))return false;
+      const key=userId(u)+'|'+String(sub.endpoint||'');if(!force&&key===lastClaimKey&&Date.now()-lastClaimAt<15*60*1000)return true;
       const r=await fetch(CLAIM_API,{method:'POST',headers:{'Content-Type':'application/json','X-ENL-App':CLIENT},body:JSON.stringify({...window.enlIncidentAuthProof?.(),action:'claim',actor:u,subscription:sub.toJSON(),preferences:prefs(u),userAgent:navigator.userAgent}),cache:'no-store'});
       const j=await r.json().catch(()=>({}));if(!r.ok||j?.ok===false)throw new Error(j?.message||`http_${r.status}`);
       lastClaimKey=key;lastClaimAt=Date.now();return true;
     }catch(e){console.warn('push device ownership refresh skipped',e?.message||e);return false}
-    finally{claimBusy=false}
+    finally{
+      claimBusy=false;
+      if(claimAgain||userId(actor())!==userId(u)){
+        claimAgain=false;
+        if(actor())queueMicrotask(()=>claimForCurrentUser(userId(actor())!==userId(u)));
+      }
+    }
   }
   window.enlPushClaimCurrentDevice=()=>claimForCurrentUser(true);
 

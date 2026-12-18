@@ -1,4 +1,5 @@
-import { push as Deno } from "../_shared/device-runtime.ts";
+import { assignPushOwner } from "../_shared/push-owner.ts";
+import { push as Deno, isAllowedOrigin } from "../_shared/device-runtime.ts";
 import "./executive-approval-v482.js";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import postgres from "npm:postgres@3.4.5";
@@ -83,20 +84,7 @@ function allowed(sub:any,kind:string,pushEnabled=true){
 }
 async function subscribe(sql:any,body:any){
   const u=await verifiedActor(sql,body.actor,body);if(!u)return json({ok:false,message:"forbidden"},403);
-  const sub=body.subscription||{},endpoint=clean(sub.endpoint),p256dh=clean(sub.keys?.p256dh),auth=clean(sub.keys?.auth);
-  if(!endpoint||!p256dh||!auth)return json({ok:false,message:"invalid_subscription"},400);
-  const endpointHash=await sha(endpoint),preferences=body.preferences&&typeof body.preferences==="object"?body.preferences:{};
-  await sql`insert into public.enl_push_subscriptions(
-      endpoint_hash,endpoint,p256dh,auth,user_id,user_name,role,position,site_id,preferences,user_agent,updated_at,last_seen_at
-    ) values(
-      ${endpointHash},${endpoint},${p256dh},${auth},${u.id},${u.name},${u.role},${u.position},${u.siteId||null},
-      ${JSON.stringify(preferences)}::jsonb,${clean(body.userAgent).slice(0,300)},now(),now()
-    )
-    on conflict(endpoint_hash,user_id) do update set
-      endpoint=excluded.endpoint,p256dh=excluded.p256dh,auth=excluded.auth,user_name=excluded.user_name,role=excluded.role,
-      position=excluded.position,site_id=excluded.site_id,preferences=excluded.preferences,user_agent=excluded.user_agent,
-      updated_at=excluded.updated_at,last_seen_at=excluded.last_seen_at`;
-  return json({ok:true,userId:u.id,role:u.role});
+  return assignPushOwner(sql,u,body,json);
 }
 async function updatePreferences(sql:any,body:any){
   const u=await verifiedActor(sql,body.actor,body);if(!u)return json({ok:false,message:"forbidden"},403);
@@ -250,7 +238,7 @@ async function flush(sql:any,body:any){
 Deno.serve(async(req:Request)=>{
   if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
   if(req.method!=="POST")return json({ok:false,message:"method_not_allowed"},405);
-  const origin=req.headers.get("origin")||"";if(origin&&origin!==ORIGIN)return json({ok:false,message:"origin_not_allowed"},403);
+  const origin=req.headers.get("origin")||"";if(!isAllowedOrigin(origin))return json({ok:false,message:"origin_not_allowed"},403);
   let body:any={};try{body=await req.json()}catch{return json({ok:false,message:"invalid_json"},400)}
   const action=clean(body.action);
   const dbUrl=Deno.env.get("SUPABASE_DB_URL")||"";if(!dbUrl)return json({ok:false,message:"server_not_configured"},500);
@@ -261,7 +249,7 @@ Deno.serve(async(req:Request)=>{
     if(action==="health"){const c=await cfg(sql);return json({ok:true,version:VERSION,vapidPublicKey:c.vapid_public_key});}
     if(action==="profile_get")return await profileGet(sql,body);
     if(action==="profile_update")return await profileUpdate(sql,body);
-    if(action==="subscribe")return await subscribe(sql,body);
+    if(action==="subscribe")return await sql.begin((tx:any)=>subscribe(tx,body));
     if(action==="preferences")return await updatePreferences(sql,body);
     if(action==="unsubscribe")return await unsubscribe(sql,body);
     if(action==="test")return await testPush(sql,body);

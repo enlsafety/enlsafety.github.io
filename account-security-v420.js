@@ -135,8 +135,15 @@
   function injectFieldResetButtons(){
     const u=currentUser?.();if(roleNorm(u?.role)!=='safety')return;
     document.querySelectorAll('.sa415-person').forEach(row=>{
-      if(row.dataset.enl420Pw==='1')return;const edit=row.querySelector('[data-sa415-person]');const pos=String(row.querySelector('.position')?.textContent||'').trim();if(!edit||!FIELD_TITLES.includes(pos))return;
-      const id=String(edit.dataset.sa415Person||'');const name=String(row.querySelector('b')?.textContent||'').trim();const wrap=document.createElement('div');wrap.className='enl420-row-actions';row.replaceChild(wrap,edit);wrap.appendChild(edit);const reset=document.createElement('button');reset.type='button';reset.className='enl420-reset';reset.textContent='비밀번호 변경';reset.onclick=ev=>{ev.preventDefault();ev.stopPropagation();safetyResetTarget({kind:'site',id,name,position:pos})};wrap.appendChild(reset);row.dataset.enl420Pw='1';
+      if(row.dataset.enl420Pw==='1'||row.classList.contains('inactive'))return;
+      const edit=row.querySelector('[data-sa415-person]');
+      const position=edit?.dataset.resetPosition;
+      if(!edit||!FIELD_TITLES.includes(position))return;
+      const id=edit.dataset.sa415Person,name=row.querySelector('b')?.textContent?.trim()||'';
+      const reset=document.createElement('button');
+      reset.type='button';reset.className='enl420-reset';reset.textContent='비밀번호 변경';
+      reset.onclick=ev=>{ev.preventDefault();ev.stopPropagation();safetyResetTarget({kind:'site',id,name,position})};
+      edit.after(reset);row.dataset.enl420Pw='1';
     });
   }
 
