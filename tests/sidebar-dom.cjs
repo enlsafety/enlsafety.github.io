@@ -15,7 +15,10 @@ for(const m of config.modules)if(documentNames[m.key])m.displayName=documentName
  const w=dom.window,d=w.document;
  try{
   await until(()=>d.querySelector('.hub-document-menus'),'document group');const hub=d.querySelector('.platform-hub'),nav=d.querySelector('.hub-sidebar nav');
-  assert.equal(d.querySelector('.hub-wordmark').getAttribute('aria-label'),'이앤엘 E&L');assert.match(d.querySelector('.hub-wordmark').textContent,/E&L/);
+  const mark=d.querySelector('.hub-sidebar .hub-logo img.hub-wordmark');
+  assert.equal(mark.getAttribute('src'),'assets/brand/enl-official.png');
+  assert.equal(mark.alt,'이앤엘 Eighteen & Life');
+  assert.equal(d.querySelector('.topbar img.enl-system-mark').getAttribute('src'),'assets/brand/enl-name.webp');
   assert.equal(d.querySelectorAll('.hub-document-menus [data-hub]').length,17);
   assert.ok([...nav.querySelectorAll('use')].every(n=>n.getAttribute('href').startsWith('assets/sidebar-outline-r188.svg#')));
   assert.equal(!!nav.querySelector('[data-hub=personnel]'),['safety','field'].includes(role));

@@ -63,7 +63,10 @@ assert.ok(fs.existsSync('assets/login-golf-r46.png') && !html.includes('login-sc
 
 const manifest=JSON.parse(fs.readFileSync('manifest.webmanifest'));
 assert.equal(manifest.id,'/stable412.html','installed application identity stays stable');
-const launcherDir='/assets/app-icons/sky-r53/';
+const launcherDir='/assets/app-icons/enl-r252/';
+for(const name of ['assets/brand/enl-official.png','assets/brand/enl-name.webp',launcherDir.slice(1)+'badge.png']){
+ assert.ok(fs.existsSync(name)&&sw.includes('"/'+name+'"'),'brand artwork packaged and precached: '+name);
+}
 function checkLauncher(path){
  assert.ok(path.startsWith(launcherDir));
  const filename=path.slice(launcherDir.length);
