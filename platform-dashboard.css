@@ -1,5 +1,5 @@
 /* Home-only rules. Incident screens retain their existing styles. */
-.safety-ui #app:has(.platform-hub){--hub-ink:#0b1436;--hub-blue:#1558ff;--hub-art:url('assets/hub-golf-r56.webp');--hub-icons:url('assets/hub-icons-r43.png');--hub-sidebar-width:clamp(166px,12.7vw,204px);color:var(--hub-ink);background:#f2f7ff;font-family:'Pretendard','Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',Arial,sans-serif;-webkit-font-smoothing:antialiased}
+.safety-ui #app:has(.platform-hub){--hub-ink:#0b1436;--hub-blue:#1558ff;--hub-art:url('assets/banners/golf-r86.webp');--hub-icons:url('assets/hub-icons-r43.png');--hub-sidebar-width:clamp(166px,12.7vw,204px);color:var(--hub-ink);background:#f2f7ff;font-family:'Pretendard','Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',Arial,sans-serif;-webkit-font-smoothing:antialiased}
 .safety-ui #app:has(.platform-hub) .app-shell{padding-left:var(--hub-sidebar-width);background:linear-gradient(120deg,#f7fbff,#edf3ff)}
 .safety-ui #app:has(.platform-hub) .main{width:100%;max-width:none;margin:0;padding:12px 14px 20px 16px}
 .safety-ui #app:has(.platform-hub) .footer-note{display:none}
@@ -8,7 +8,7 @@
 .safety-ui #app:has(.platform-hub) .topbar .brand h1{font-size:clamp(20px,1.7vw,27px);font-weight:800;letter-spacing:-1px;color:#080e30;line-height:1.15;white-space:nowrap;overflow:visible;max-width:none;margin:0}
 .safety-ui #app:has(.platform-hub) .system-title-line{display:inline}
 .safety-ui #app:has(.platform-hub) .brand p{display:none}
-.safety-ui #app:has(.platform-hub) .logo{width:40px;height:40px;flex:none;border:0;border-radius:0;background:transparent;color:#0756ff;padding:0;box-shadow:none}
+.safety-ui #app:has(.platform-hub) .logo{width:66px;height:40px;flex:none;border:0;border-radius:0;background:transparent;color:#0756ff;padding:0;box-shadow:none}
 .safety-ui #app:has(.platform-hub) .logo .enl-system-mark{width:100%;height:100%;object-fit:contain}
 .safety-ui #app:has(.platform-hub) .topbar-tools{display:flex;flex:none;gap:12px;width:auto;max-width:none;margin:0}
 .safety-ui #app:has(.platform-hub) .topbar-tools>:not(.hub-search,.hub-bell,.harness-launch){display:none!important}
@@ -27,9 +27,9 @@
 .safety-ui #app:has(.platform-hub) .avatar svg{display:block;width:78%;height:78%;color:#fff}
 .platform-hub{display:block;max-width:none;margin:0;color:#0b1436}.platform-hub *{box-sizing:border-box}.platform-hub button{font:inherit;cursor:pointer}.platform-hub svg{width:23px;height:23px;flex:none}.platform-hub button:focus-visible{outline:3px solid #1558ff;outline-offset:3px}.platform-hub [hidden]{display:none!important}
 .platform-hub .hub-sidebar{position:fixed;inset:0 auto 0 0;width:var(--hub-sidebar-width);z-index:50;color:#e5eef8;background:linear-gradient(155deg,#12365a 0%,#0d2a49 45%,#092139 100%);border-right:1px solid #25496c;box-shadow:4px 0 18px #102b4312;overflow-x:hidden;overflow-y:auto;padding:0 7px 160px;scrollbar-width:thin;scrollbar-color:#5a7897 transparent;isolation:isolate}
-.hub-logo{position:relative;height:70px;flex:none;border-bottom:1px solid #a8cee222;margin:0 -7px 8px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:linear-gradient(150deg,transparent 16%,#20538244 16%,#20538244 34%,transparent 34%,transparent 58%,#071b3044 58%,#071b3044 78%,transparent 78%)}
-.hub-wordmark{position:relative;display:inline-block;color:#fff;font-family:Arial,Helvetica,sans-serif;font-weight:900;font-style:italic;font-size:38px;letter-spacing:-2.7px;line-height:1;padding:5px 9px 2px 0;transform:skewX(-5deg);isolation:isolate}
-.hub-wordmark-amp{font-size:.86em;margin:0 1px}.hub-wordmark i{position:absolute;z-index:-1;right:-2px;top:0;width:29px;height:11px;background:linear-gradient(100deg,#70daff,#1387eb);border-radius:100% 15% 100% 0;transform:rotate(-15deg)}
+.hub-logo{height:70px;flex:none;border-bottom:1px solid #d8e7f4;margin:0 -7px 8px;display:flex;align-items:center;justify-content:center;background:#fff}
+.hub-wordmark{display:block;width:102px;max-width:90%;height:auto;object-fit:contain}
+
 
 .hub-sidebar nav{display:grid;gap:2px}.platform-hub .hub-sidebar button{border:1px solid transparent;background:transparent;color:#deebf8;border-radius:7px;display:flex;align-items:center;gap:9px;text-align:left;padding:7px 10px;min-height:36px;width:100%;font-size:12.5px;font-weight:500;line-height:1.4;position:relative;z-index:1}.hub-sidebar button span{min-width:0;overflow-wrap:anywhere}.platform-hub .hub-sidebar nav .on{color:#fff;background:linear-gradient(110deg,#297fc7,#1254b6);border:1px solid #74b7ef55;box-shadow:inset 0 1px 0 #d1e9ff20,0 2px 7px #00122430;font-weight:700;margin-bottom:0}.platform-hub .hub-sidebar button:hover{background-color:#bedfff15;color:#fff}.platform-hub .hub-sidebar nav .on:hover{background:linear-gradient(110deg,#328ed6,#1c62c6)}
 
@@ -125,7 +125,7 @@
  .safety-ui #app:has(.platform-hub) .topbar .user-chip{display:grid!important;place-items:center!important;min-width:40px!important;width:40px!important;height:44px!important;min-height:44px!important;gap:0!important;padding:0!important}
  .safety-ui #app:has(.platform-hub) .user-chip>div:not(.avatar),.safety-ui #app:has(.platform-hub) .user-chip .chev{display:none!important}
  .safety-ui #app:has(.platform-hub) .avatar{display:grid!important;place-items:center!important;position:static!important;margin:0!important;padding:0!important;width:34px;height:34px;font-size:11px}
- .safety-ui #app:has(.platform-hub) .topbar .brand .logo{display:flex!important;width:28px;height:32px;min-width:28px;flex:none}
+ .safety-ui #app:has(.platform-hub) .topbar .brand .logo{display:flex!important;width:42px;height:32px;min-width:42px;flex:none}
  .safety-ui #app:has(.platform-hub) .topbar .brand h1{font-size:16px;line-height:1.4;white-space:normal;word-break:keep-all;letter-spacing:-.6px}
  .hub-bottom{grid-template-columns:1fr}.hub-welcome{max-width:80%}
 }
@@ -386,7 +386,7 @@
 .hub-slide-original .hub-hero-image{background-image:url('assets/banners/golf-r86.webp');background-position:center 42%}
 .hub-slide-original:after{content:'';position:absolute;inset:0;z-index:0;pointer-events:none;background:linear-gradient(90deg,#f1f8ff 0%,#f1f8fff0 14%,#f1f8ff9c 31%,#f1f8ff25 49%,transparent 65%)}
 .hub-original-slogan{position:absolute;top:25%;left:6%;z-index:1;display:flex;align-items:center;gap:18px;max-width:75%;color:#123b65;font-style:italic;text-shadow:0 1px 2px #fff,0 0 12px #ffffffed}
-.hub-original-slogan>b{font-family:Arial,sans-serif;font-size:clamp(37px,4.4vw,72px);font-weight:900;letter-spacing:-3px;line-height:1}
+.hub-original-slogan>.hub-slogan-name{display:block;flex:none;width:clamp(88px,10vw,168px);height:auto;filter:drop-shadow(0 0 6px #fff)}
 .hub-original-slogan>div{display:grid;gap:3px;padding-left:18px;border-left:1px solid #315b87a0}
 .hub-original-slogan span{font-size:clamp(15px,1.6vw,25px);line-height:1.4}
 .hub-original-slogan strong{font-size:clamp(18px,1.95vw,31px);line-height:1.35;letter-spacing:-.7px;word-break:keep-all}
@@ -404,16 +404,32 @@
 .hub-design-ppe{background:radial-gradient(ellipse at 25% 70%,#c9dcff,transparent 46%),#f5f3ff;color:#38457a;justify-content:flex-end}.hub-design-ppe .hub-design-art{left:7%;bottom:3%;height:95%;width:30%}.hub-ppe-copy{width:56%;max-width:640px}.hub-ppe-copy small{font:italic 700 12px/1.4 Georgia,serif;color:#7980b1;letter-spacing:2px;margin-bottom:12px}.hub-ppe-copy h2{font-family:'Apple SD Gothic Neo','Malgun Gothic',sans-serif;font-size:clamp(21px,2.15vw,34px);font-weight:600;line-height:1.35;letter-spacing:-1px}.hub-ppe-copy p{font-size:13px;line-height:1.8;margin-top:10px;padding-left:12px;border-left:2px solid #929ad6}.hub-ppe-stamp{position:absolute;right:5%;top:13%;font:700 10px/1.3 ui-monospace,monospace;letter-spacing:1px;color:#717fac;transform:rotate(7deg)}
 /* Prevention: dark green journal with a circular three-step path. */
 .hub-design-prevention{background:linear-gradient(125deg,#143c39,#275a50);color:#f1f1df}.hub-prevention-copy{width:51%;z-index:1}.hub-prevention-copy small{font:500 9px/1.3 ui-monospace,monospace;letter-spacing:2px;color:#9fc9b5;margin-bottom:10px}.hub-prevention-copy h2{font-family:'Noto Serif KR','Batang',Georgia,serif;font-size:clamp(25px,2.55vw,41px);font-weight:400;line-height:1.3;letter-spacing:-1px}.hub-prevention-copy h2 em{color:#c7df9e}.hub-prevention-copy p{font-size:12px;line-height:1.7;color:#c6ddd1;margin-top:12px}.hub-prevention-cycle{position:absolute;right:8%;top:22%;width:31%;height:62%;display:flex;align-items:center;justify-content:space-between;gap:4px}.hub-prevention-cycle span{z-index:1;display:grid;place-items:center;width:30%;aspect-ratio:1;border:1px solid #b2d2af85;border-radius:50%;font-size:12px;background:#224d43d9}
+/* Keep the title and the account controls apart as available width changes. */
+@media(min-width:851px){
+ .safety-ui #app:has(.platform-hub) .topbar .brand{flex-wrap:wrap;row-gap:0}
+ .safety-ui #app:has(.platform-hub) .topbar .brand .logo{height:29px}
+ #app .topbar .hub-header-welcome{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+}
+@media(min-width:851px) and (max-width:979px){
+ #app .topbar-tools .harness-launch .harness-launch-label{display:none}
+ #app .topbar-tools .harness-launch{min-width:36px;padding:0 4px}
+ .safety-ui #app:has(.platform-hub) .topbar .brand h1{white-space:normal;word-break:keep-all}
+}
 @media(max-width:1180px) and (min-width:851px){.safety-ui #app:has(.platform-hub) .topbar .brand h1{font-size:18px}#app .topbar .hub-header-welcome{font-size:12px;margin-left:2px}}
 @media(max-width:850px){
  .safety-ui #app:has(.platform-hub) .topbar .brand:has(.hub-header-welcome),#app .topbar .brand:has(.hub-header-welcome){display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 7px;align-items:center}
  #app .topbar .hub-header-welcome{grid-column:1/-1;font-size:11px;margin:0;white-space:normal}
  .safety-ui #app:has(.platform-hub) .topbar .brand h1{font-size:15px;line-height:1.3}
 }
+@media(max-width:407px){
+ .safety-ui #app:has(.platform-hub) .topbar .brand .logo{width:clamp(29px,calc(20vw - 35px),42px);min-width:0}
+ .safety-ui #app:has(.platform-hub) .topbar .brand h1{font-size:clamp(13px,3.6vw,14px)}
+ .safety-ui #app:has(.platform-hub) .topbar .brand:has(.hub-header-welcome){column-gap:4px}
+}
 @media(max-width:760px){
  .hub-slide-designed{padding:20px 34px 29px}
  .hub-original-slogan{top:29%;left:9%;max-width:82%;gap:9px}
- .hub-original-slogan>b{font-size:32px;letter-spacing:-1.5px}.hub-original-slogan>div{padding-left:9px;gap:3px}.hub-original-slogan span{font-size:12px}.hub-original-slogan strong{font-size:16px;line-height:1.4}
+ .hub-original-slogan>.hub-slogan-name{width:clamp(53px,16vw,82px)}.hub-original-slogan>div{padding-left:9px;gap:3px}.hub-original-slogan span{font-size:12px}.hub-original-slogan strong{font-size:16px;line-height:1.4}
  .hub-slide-original .hub-hero-image{background-position:62% center}.hub-slide-original:after{background:linear-gradient(90deg,#f1f8fff5,#f1f8ffd9 48%,#f1f8ff40 80%,transparent)}
  .hub-opening-copy{width:87%}.hub-design-opening:before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#071735eb,#071735a6 60%,#07173520)}.hub-design-opening .hub-design-background{object-position:63% center}.hub-opening-copy small{font-size:8px;letter-spacing:1px;margin-bottom:8px}.hub-opening-copy h2{font-size:23px}.hub-opening-copy p{font-size:11px;margin-top:10px}.hub-opening-route{font-size:10px;margin-top:9px;padding:5px 10px}
  .hub-design-health .hub-design-background{object-position:59% center;opacity:.6}.hub-health-copy{width:77%;align-self:flex-start;margin-top:5px}.hub-health-copy small{font-size:8px;letter-spacing:1px;margin-bottom:8px}.hub-health-copy h2{font-size:22px}.hub-health-copy p{font-size:10px;margin-top:10px}.hub-health-date{left:auto;right:9%;top:auto;bottom:20%;width:21%;transform:rotate(8deg)}.hub-health-date strong{font-size:29px}.hub-health-date small{font-size:9px}.hub-health-date span{font-size:8px}

@@ -1,36 +1,5 @@
-# Current app icon: r53 sky-blue E&L rounded square
+# 이앤엘 통합앱 로고
 
-`assets/enl-app-icon-r53.png` is the supplied master: a sky-blue gradient tile with white E&L lettering outlined in navy. The icon build strips the exterior white margin during packaging. Earlier masters are kept for history, not used at runtime.
+로그인 소개와 메뉴 상단에는 공식 로고 원본 `assets/brand/enl-official.png`를 사용합니다. 로그인 카드, 시스템 제목과 홈 배너에는 상호명 로고 원본 `assets/brand/enl-name.webp`를 사용합니다. 두 이미지의 고유 비율과 투명도를 유지합니다.
 
-- Login, integrated-home and module/system title marks use `pwa-icon-512.png?v=4813-r53`.
-- Desktop/Android any-purpose PNGs, small browser favicons and multi-size Windows ICO are rebuilt from the same master.
-- iOS/iPadOS 180px and its root fallback are opaque sky-blue derivatives.
-- The adaptive 512px icon fits the full mark inside the standard 40% safe-circle radius.
-- HTML, manifest and service-worker icon cache keys are refreshed. App identity, authentication, workflows and records stay unchanged.
-- Existing installed OS icons may update later than the website. Physical-device installation refresh is not exercised by the cloud-browser checks.
-
-The branding requirement is recorded in AGENTS.md. The separate E&L corporate wordmark remains unchanged.
-
-## Earlier releases (historical)
-
-# App icon release r47
-
-The approved E&L blue shield and green golf fairway mark replaces the previous generic app icon. The proposal board was separated with imagegen into `assets/enl-app-icon-r47.png`; original uploaded artwork is preserved. Runtime icon sizes are downsampled from this master without changing its internal design.
-
-- Browser: 16px/32px PNG plus multi-size ICO fallback.
-- Desktop/Android installation: transparent 192px/512px PNG.
-- iOS/iPadOS: opaque pale-blue 180px apple-touch-icon; matching root fallback.
-- Adaptive Android icon: separate opaque 512px asset with the entire shield inside the 40% radius safe circle.
-- Legacy icon paths remain available, and manifest/HTML icon URLs carry r47 cache keys. The service-worker cache is refreshed.
-
-Manifest identity, scope, start URL, authentication, permissions and operational data are unchanged. Existing OS-installed icons may update on the operating system/browser's schedule; deployment does not force an instant replacement of an already-installed OS shortcut. Native iOS/Android/Windows installation was not exercised in the cloud browser.
-
-Verification: icon formats/dimensions and alpha inspected; adaptive artwork checked inside the safe circle; release/cache test passed. References: https://web.dev/articles/maskable-icon and https://webkit.org/blog/13878/.
-
-## r48 desktop visible-size adjustment
-
-Repack the unchanged r47 source into a tighter transparent canvas, retaining a four-source-pixel gutter around the visible alpha bounds and a one-output-pixel guard (two at 256/512). This maximizes the shield inside the fixed OS icon slot without stretching or cropping the visible artwork. Desktop/any-purpose 192/512 PNGs, 16/32 favicons and ICO frames at 16/20/24/32/40/48/64/128/192/256 are rebuilt directly from the original source. iOS and adaptive maskable bitmap files remain unchanged. `scripts/build-desktop-icons.cjs` validates a fully transparent outer edge for every generated size. OS taskbar slot dimensions themselves are controlled by Windows; this release increases artwork coverage inside each slot.
-
-## r49 unified system title mark
-
-Login, integrated-home and module/system headers now reuse the same transparent app icon (`pwa-icon-512.png?v=4813-r48`). The integrated-home renderer no longer replaces the shared header image with a cross shield or restores a different mark on navigation. Mobile header displays the same mark with its existing compact title layout. The separate corporate E&L wordmark is preserved. This standard is recorded in AGENTS.md for future screen changes.
+브라우저, 홈 화면, 푸시 알림 아이콘은 공식 로고를 원본으로 `node scripts/build-desktop-icons.cjs`에서 만듭니다. 설치 앱의 식별자는 유지하고, 아이콘 원본이 바뀌면 HTML, 웹 매니페스트와 서비스 워커의 아이콘 경로를 함께 갱신합니다. 기존에 설치한 기기에서는 이전 아이콘이 캐시에 남을 수 있습니다.

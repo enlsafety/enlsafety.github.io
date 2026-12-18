@@ -40,7 +40,7 @@ function renderShell(u){
   const p=permissionFor(u);
   app.innerHTML=`<div class="app-shell app-v3">
     <header class="topbar">
-      <div class="brand"><div class="logo">E&L</div><div><h1>사고보고</h1><p>사고 접수 · 후속조치 · 사고목록</p></div></div>
+      <div class="brand"><div class="logo system-brand-logo"><img class="enl-system-mark" src="assets/brand/enl-name.webp" width="1860" height="688" alt="" aria-hidden="true"></div><div><h1>사고보고</h1><p>사고 접수 · 후속조치 · 사고목록</p></div></div>
       <div class="user-wrap">
         <button id="userChip" class="user-chip"><div class="avatar">${esc(u.name.slice(0,2))}</div><div><b>${esc(u.name)}</b><small>${roleName(u.role)} · ${esc(site)}</small></div><span class="chev">⌄</span></button>
         <div id="userMenu" class="user-menu ${accountMenuOpen?'':'hide'}">

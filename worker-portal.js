@@ -17,7 +17,7 @@
  const arrow=glyph('M6 9l6 6 6-6');
  const grid=glyph('M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h6v6h-6z');
  const labels={...kinds,education:'안전보건교육',opinion:'종사자의견청취'};
- const nav=`<div class="hub-logo"><span class="hub-wordmark" role="img" aria-label="이앤엘 E&L"><span aria-hidden="true">E<span class="hub-wordmark-amp">&amp;</span>L</span><i aria-hidden="true"></i></span></div>
+ const nav=`<div class="hub-logo"><img class="hub-wordmark" src="assets/brand/enl-official.png" width="834" height="415" alt="이앤엘 Eighteen &amp; Life"></div>
   <nav aria-label="근로자 메뉴"><button data-home>${icon('home')}홈</button>
    <h2>업무별 서명</h2>
    ${Object.entries(labels).map(([id,title])=>`<button data-nav="${id}">${icon(pictures[id])}${title}</button>`).join('')}
@@ -38,7 +38,7 @@
    <dialog class="wp-drawer" aria-label="근로자 메뉴"><button data-close-nav aria-label="메뉴 닫기">${glyph('M5 5l14 14M19 5L5 19')}</button>${nav}</dialog>
    <header class="wp-head">
     <button data-menu aria-label="메뉴 열기">${glyph('M4 5h16M4 12h16M4 19h16')}</button>
-    <div class="wp-brand"><span><img class="enl-system-mark" src="pwa-icon-512.png?v=4813-r53" alt="" width="40" height="40"></span>
+    <div class="wp-brand"><span><img class="enl-system-mark" src="assets/brand/enl-name.webp" width="1860" height="688" alt="" aria-hidden="true"></span>
      <div>이앤엘 <span>안전보건관리 통합시스템</span></div><small>${esc(u.name)}님, 환영합니다.</small>
     </div>
     <button data-search aria-label="내 서명 문서 검색" aria-expanded="false">${glass}</button>
@@ -58,7 +58,7 @@
    <div class="wp-page">
     <div class="wp-banner hub-banner-slide hub-slide-original" aria-hidden="true">
      <div class="hub-hero-image"></div>
-     <div class="hub-original-slogan"><b>E&amp;L</b><div><span>안전이 일상이 되는</span><strong>안전보건관리 통합시스템</strong></div></div>
+     <div class="hub-original-slogan"><img class="hub-slogan-name" src="assets/brand/enl-name.webp" width="1860" height="688" alt="이앤엘"><div><span>안전이 일상이 되는</span><strong>안전보건관리 통합시스템</strong></div></div>
     </div>
     <div class="wp-title"><h1>${grid}내 서명함</h1><span data-location></span></div>
     <div class="wp-cards">
