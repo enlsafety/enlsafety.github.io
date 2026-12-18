@@ -25,7 +25,36 @@
  .enl-approval486 th,.enl-approval486 td{border:0;border-right:1px solid #d4dae2;text-align:center;padding:4px 2px;vertical-align:top;font-size:12px;line-height:1.4;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
  .enl-approval486 tr>*:last-child{border-right:0}
  .enl-approval486 th{background:#f0f2f4;border-bottom:1px solid #ccd3dc;color:#40576d;font-weight:500}
- .enl-approval486 td{height:58px;color:#1b3d5e}
+ .enl-approval486 td{color:#1b3d5e}
+ .enl-approval486-line th{font-size:14px;font-weight:600;padding:6px 2px}
+ .enl-approval486-line td{height:96px;padding:8px 3px;vertical-align:middle}
+ .enl-approval486-line .enl-approval486-name{font-size:16px;font-weight:700;line-height:1.35}
+ .enl-approval486-line .enl-approval486-status{width:fit-content;max-width:100%;margin:6px auto 0;padding:3px 8px;box-sizing:border-box;font-size:13px;line-height:1.4}
+ .enl-approval486-duty{display:block;font-size:12px;color:#40576d;line-height:1.35;margin-bottom:2px}
+ .enl-approval486-line td[data-passkey-mark] .enl-approval486-name{font-size:19px;color:#113e68}
+ .enl-approval486-line td[data-passkey-mark] .enl-approval486-status{font-weight:700;border:1px solid currentColor;border-radius:6px}
+ .enl-approval486-line td[data-passkey-mark] .done{color:#08634c;background:#e7f8f1}
+ .enl-approval486-line time{margin-top:5px;font-size:12px;line-height:1.35;color:#40576d}
+ .enl-approval486-line time span{display:inline-block;white-space:nowrap}
+ @media screen{
+  .enl-approval486{container-type:inline-size}
+  .enl-approval486-prep{flex-basis:22rem}
+  .enl-approval486-decisions{flex-basis:calc(var(--decision-cols) * 7.4rem)}
+ }
+ @container (max-width:580px){
+  .enl-approval486-line td{padding:7px 2px}
+  .enl-approval486-line .enl-approval486-name{font-size:14px}
+  .enl-approval486-line td[data-passkey-mark] .enl-approval486-name{font-size:16px}
+  .enl-approval486-line .enl-approval486-status{font-size:12px;padding:2px 4px}
+  .enl-approval486-line time{font-size:11px}
+  .enl-approval486-decisions{flex-wrap:wrap}
+  .enl-approval486-decisions [data-approval-group="executives"]{flex-basis:100%}
+  .enl-approval486-decisions [data-approval-group="president"]{flex-basis:100%}
+ }
+ @container (max-width:335px){
+  .enl-approval486-line time span{display:block}
+  .enl-approval486-line .enl-approval486-status{padding:2px}
+ }
  .enl-approval486-reads{display:flex;gap:6px;min-width:0;margin-top:8px}
  .enl-approval486-reads .enl-approval486-group{flex:1}
  .enl-approval486-reads td{height:auto}
@@ -35,8 +64,14 @@
  .enl-approval486-status.done{color:#12876e}.enl-approval486-status.rejected{color:#b23b36}
  .enl-approval486 time{display:block;color:#5b7184;font-size:10px;font-variant-numeric:tabular-nums;white-space:normal}
  @media print{
-  .enl-approval486-line{flex-wrap:nowrap}
-  .enl-approval486-prep{flex:3 1 0}.enl-approval486-decisions{flex:var(--decision-cols) 1 0}
+  .enl-approval486-line{flex-wrap:wrap}
+  .enl-approval486 .enl-approval486-line th{font-size:12px;padding:4px 2px}
+  .enl-approval486 .enl-approval486-line td{height:72px;font-size:11px;padding:5px 2px;vertical-align:middle}
+  .enl-approval486-line .enl-approval486-name,.enl-approval486-line td[data-passkey-mark] .enl-approval486-name{font-size:14px}
+  .enl-approval486-line .enl-approval486-status{font-size:11px;margin-top:3px;padding:1px 4px}
+  .enl-approval486-duty{font-size:10px}
+  .enl-approval486 .enl-approval486-line time{font-size:10px;margin-top:3px}
+  .enl-approval486-prep,.enl-approval486-decisions{flex:1 1 100%}
   .enl-approval486-label{flex-basis:19px}
   .enl-approval486 th,.enl-approval486 td{font-size:10px;padding:5px 2px}
   .enl-approval486 time{font-size:9px}
@@ -44,7 +79,15 @@
   const maxColumns=4;
   const renderCell=(x,readOnly)=>{
    const d=date(x.at);
-   return '<td '+(readOnly?'data-reader-person':'data-approval-person')+'="'+e(x.id||x.role)+'"'+(x.note?' title="'+e(x.note)+'"':'')+'><span class="enl-approval486-name">'+e(x.name||'미지정')+'</span><span class="enl-approval486-status '+(x.done?'done':x.rejected?'rejected':'')+'">'+e(x.state)+'</span>'+(d?'<time datetime="'+e(x.at)+'" title="'+e(d.full)+'" aria-label="'+e(d.full)+'">'+e(d.short)+'</time>':'')+'</td>';
+   const verified=!readOnly&&x.passkey&&d&&(x.done||x.rejected);
+   const mark=verified?' data-passkey-mark="true"':'';
+   const status=verified?(x.rejected?'반려':x.state==='승인'?'승인 · 전자서명':'전자서명 완료'):x.state;
+   const stamp=d&&(readOnly?e(d.short):d.full.split(' ').map(v=>'<span>'+e(v)+'</span>').join(' '));
+   return '<td '+(readOnly?'data-reader-person':'data-approval-person')+'="'+e(x.id||x.role)+'"'+mark+(x.note?' title="'+e(x.note)+'"':'')+'>'+
+    (verified&&x.duty?'<span class="enl-approval486-duty">'+e(x.duty)+'</span>':'')+
+    '<span class="enl-approval486-name">'+e(x.name||'미지정')+'</span>'+
+    '<span class="enl-approval486-status '+(x.done?'done':x.rejected?'rejected':'')+'">'+e(status)+'</span>'+
+    (d?'<time datetime="'+e(x.at)+'" title="'+e(d.full)+'" aria-label="'+e(d.full)+'">'+stamp+'</time>':'')+'</td>';
   };
   function group(items,name,label){
    if(!items.length)return '';
@@ -93,11 +136,11 @@
    first=stage.map((role,n)=>{
     const m=signed.some(x=>x.stage)?signed.find(x=>x.stage===['author','chief','safety'][n]):signed[n];
     const req=i.officialRecord?.signRequest;
-    if(m)return {id:m.id,role,name:m.name,state:(m.substitute?'소장 대행':positions[n])+' · 서명완료',at:m.at,done:true};
+    if(m)return {id:m.id,role,name:m.name,passkey:m.authentication==='passkey',duty:m.substitute?'소장 대행':positions[n],state:(m.substitute?'소장 대행':positions[n])+' · 서명완료',at:m.at,done:true};
     return {role,name:n===0?(hasRequest(i)?(req.author===req.chief?'소장 대행':'서무'):'서무 또는 소장'):positions[n],state:i.status==='approved'&&c.status==='submitted'?(hasRequest(i)?'서명 대기':'요청 전'):'예정'};
    });
   }
-  const approver=u=>{const s=(a?.signatures||[]).find(x=>x.id===u.id&&x.decision==='approve'),r=a?.state==='rejected'&&a.rejection?.id===u.id?a.rejection:null;return {id:u.id,role:u.position||'경영진',name:u.name||'',state:s?'승인':r?'반려':a?.state==='pending'?'결재대기':'예정',at:s?.at||r?.at,done:!!s,rejected:!!r,note:s?.note||r?.note};};
+  const approver=u=>{const s=(a?.signatures||[]).find(x=>x.id===u.id&&x.decision==='approve'),r=a?.state==='rejected'&&a.rejection?.id===u.id?a.rejection:null;return {id:u.id,role:u.position||'경영진',name:u.name||'',state:s?'승인':r?'반려':a?.state==='pending'?'결재대기':'예정',at:s?.at||r?.at,done:!!s,rejected:!!r,passkey:(s||r)?.authentication==='passkey',note:s?.note||r?.note};};
   const decisionCols=Math.min(exec.length,maxColumns)+Math.min(final.length,maxColumns);
   const decisions=decisionCols?'<div class="enl-approval486-decisions" style="--decision-cols:'+decisionCols+'">'+group(exec.map(approver),'executives','경영진 결재')+group(final.map(approver),'president','사장 최종결재')+'</div>':'';
   return '<section class="enl-approval486" data-approval-sheet aria-label="사고보고 결재란"><div class="enl-approval486-line"><div class="enl-approval486-prep"><div class="enl-approval486-label">결재</div>'+group(first,'origin','사고보고 작성 및 검토')+'</div>'+decisions+'</div><div data-hq-readers>'+renderReaders(reads)+'</div></section>';
