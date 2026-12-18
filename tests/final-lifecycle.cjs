@@ -173,7 +173,7 @@ async function run(){const sent=[];
    return token;
  }
  const confirmFixture=async ticket=>f.db.query(`update private.enl_pk_receipts set evidence=jsonb_build_object('userVerified',true,'payload',
-  jsonb_build_array('test',account_key,cred,binding,(private.enl_sign_terms()-'text')||jsonb_build_object('person','QA','affiliation','QA','accepted',true))::text) where id=$1`,[ticket]);
+  jsonb_build_array('test',account_key,cred,binding,(private.enl_sign_terms()-'text')||jsonb_build_object('person','QA','affiliation','QA','accepted',true),'[[20,35,500,300,620,100]]'::jsonb)::text) where id=$1`,[ticket]);
  const pathFor=who=>f.call(who,{action:'closing_status',incidentId:i.id,expectedVersion:i._syncVersion});
  check((await pathFor('other')).status===403,'other site blocked');
  check((await pathFor('manager')).status===403,'read-only blocked');
@@ -207,9 +207,14 @@ async function run(){const sent=[];
  check((await pathFor('field')).body.route.substitute,'chief substitutes missing clerk');
 
  await signStep('field','author');check(i.officialRecord.siteSigns[0].substitute,'author delegated');
+ const authored=(await f.call('field',{action:'incident_ink',incidentId:i.id})).body.ink;
+ assert.equal(Object.keys(authored).length,1);
  check(!i.executiveApproval&&i.corrective.status==='submitted','executives not yet assigned');
  await signStep('field','chief');check(!await myPending(),'field inbox cleared');check(i.officialRecord.siteSigns.length===2,'two independent confirmations');
- r=await push('safety',x=>{x.corrective.status='rejected';x.corrective.reviewNote='다시 제출'});assert.equal(r.status,200,JSON.stringify(r));
+ const delegated=(await f.call('field',{action:'incident_ink',incidentId:i.id})).body.ink;
+ assert.equal(Object.keys(delegated).length,2);
+ r=await push('safety',x=>{x.corrective.status='rejected';x.corrective.reviewNote='다시 제출'});
+ assert.deepEqual((await f.call('field',{action:'incident_ink',incidentId:i.id})).body.ink,{});assert.equal(r.status,200,JSON.stringify(r));
  check(!i.officialRecord.siteSigns,'supplement invalidates old signatures');
  await f.db.exec("insert into enl_site_personnel(personnel_id,site_id,name,job_title,access_role,active,pin_hash) values('qa-clerk','qa-site','QA 서무','서무','field',true,'qa-proof')");
  f.actors.clerk={...f.actors.field,id:'qa-clerk'};
@@ -265,6 +270,17 @@ async function run(){const sent=[];
  }
  r=await f.call('executive',decision);assert.equal(r.status,200,JSON.stringify(r));i=(await f.call('safety',{action:'pull'})).body.incidents[0];check(i.status==='closed','executive closes');
  const closed=structuredClone(i);
+ const inkRequest={action:'incident_ink',incidentId:i.id};
+ assert.equal((await f.call('other',inkRequest)).status,403);
+ const visible=(await f.call('field',inkRequest)).body.ink;
+ assert.equal(Object.keys(visible).length,8);
+ for(const mark of [...i.officialRecord.siteSigns,...i.executiveApproval.signatures]){
+  assert.deepEqual(visible[mark.inkRef],[[20,35,500,300,620,100]]);
+ }
+ assert.ok(!JSON.stringify(i).includes('20,35,500,300'));
+ assert.equal((await f.call('other',{...inkRequest,action:'final_document'})).status,403);
+ console.log('PASS eight current signatures only, private strokes, scope and final PDF');
+
  check(await count("select count(*)::int n from enl_push_events where kind in ('action_approved','incident_closed') and user_id in ('qa-manager','qa-executive','qa-safety')")===1,'staff receives closure push');
  check(await count("select count(*)::int n from enl_email_events where kind in ('action_approved','incident_closed') and user_id in ('qa-manager','qa-executive','qa-safety')")===1,'staff receives closure email');
  r=await push('safety',x=>{x.status='approved';x.corrective=null});check(r.status===409,'destructive reopen blocked');
@@ -281,6 +297,7 @@ async function run(){const sent=[];
  r=await op('export_snapshot');check(r.status===200&&r.body.incident.summary==='정정된 가상 사고'&&!!r.body.snapshotHash,'export uses server revision snapshot');
  r=await op('revision_list',{},'executive');check(r.status===200&&r.body.revisions[0].changes[0].before===closed.summary,'readers see correction audit');
  await f.call('manager',{action:'view',incidentId:i.id});await f.call('manager',{action:'view',incidentId:i.id});check(await count('select count(*)::int n from enl_document_views')===1,'first view recorded once separate from approval');
+ assert.deepEqual((await f.call('safety',{...inkRequest,action:'final_document'})).body.ink,visible);
  await assert.rejects(()=>f.db.exec('delete from enl_incident_revisions'),/evidence_is_append_only/);checks++;
  await assert.rejects(()=>f.db.exec('delete from enl_incident_shared'),/incident_deletion_disabled/);checks++;
  const manual={...base,id:'qa-manual',_syncMutationId:'manual',recordMode:'historical_manual',status:'approved',approvedBy:'QA 안전',approvedAt:new Date().toISOString(),historicalImport:{enabled:true,erpApproved:false,workflowExempt:false,transferState:'approved'},historicalTransfer:{mode:'historical_manual',erpApproved:false}};

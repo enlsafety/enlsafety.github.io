@@ -20,8 +20,27 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
    if(panel.querySelector('[data-passkey-mark]'))throw Error('legacy record tagged');
    render({status:'approved',_syncVersion:7,corrective:{status:'submitted'},officialRecord:{signRequest:{version:5},siteSigns:[siteSigns[0]]}});
    if(panel.querySelector('[data-passkey-mark]'))throw Error('stale sign visible');
-   render({status:'closed',corrective:{status:'approved'},officialRecord:{siteSigns},executiveApproval});
+   const ink={};
+   [...siteSigns,...executiveApproval.signatures].forEach((s,n)=>{
+    s.inkRef=(n+1).toString().repeat(64);
+    ink[s.inkRef]=[[90,300,225,70+n*14,344,342,469,50,587,300,780,90+n*20],[70,365,840,314]];
+   });
+   const incident={id:'qa-ink',status:'closed',_syncVersion:19,corrective:{status:'approved'},officialRecord:{siteSigns},executiveApproval};
+   window.data={incidents:[incident]};
+   window.currentUser=()=>({role:'manager',id:'qa-viewer'});
+   window.enlIncidentReaderList=async()=>readers;
+   window.enlIncidentApi=async b=>{
+    if(b.incidentId!==incident.id||!['incident_ink','final_document'].includes(b.action))throw Error('unexpected call');
+    return {incident,ink:window.failInk?{}:ink,archived:true,documentNumber:'QA'};
+   };
+   window.enlCumulativeReportHtml=()=>'<p>가상 출력 검수</p>';
+   panel.parentElement.innerHTML='<div id="modalRoot"><div class="modal" data-incident-view="qa-ink"></div></div>';
+
   });
+  page.setDefaultTimeout(6000);
+  await page.addScriptTag({path:'management-approval-v448.js'});
+  await page.waitForFunction(()=>document.querySelectorAll('[data-ink-ref] img').length===8);
+  assert.equal(await page.evaluate(()=>new Set([...document.images].map(x=>x.src)).size),8);
   const prep=page.locator('[data-approval-group=origin] td').last();
   assert.equal(await page.locator('[data-passkey-mark]').count(),8);
   assert.equal(await page.locator('[data-reader-person][data-passkey-mark]').count(),0);
@@ -31,12 +50,25 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
   assert.ok(await fits(),'screen overflow '+width);
   if(process.env.SAVE_QA)await page.screenshot({path:'sheet-'+width+'.png',fullPage:true});
   if(width===1440){
-   // The standalone PDF window contains just the shared sheet CSS and report base styles.
-   await page.evaluate(()=>{const sheet=document.querySelector('.enl-approval486');document.body.replaceChildren(sheet);document.documentElement.className='';document.querySelectorAll('style:not(#enlApprovalSheet486Css)').forEach(s=>s.remove())});
-   await page.addStyleTag({content:'@page{size:A4;margin:14mm}*{box-sizing:border-box}body{margin:0;font:14px/1.6 Arial,sans-serif}table{width:100%;border-collapse:collapse}th,td{border:1px solid #b8c8d5;padding:8px;text-align:left}'});
-   await page.emulateMedia({media:'print'});
-   if(process.env.SAVE_QA)await page.pdf({path:'proof.pdf',format:'A4',margin:{left:'14mm',right:'14mm',top:'14mm',bottom:'14mm'}});
-   assert.ok(await fits(),'print overflow');
+   const openPrint=async()=>{
+    const popup=page.waitForEvent('popup');
+    await page.locator('[data-final-pdf]').click();
+    const win=await popup;win.setDefaultTimeout(4500);return win;
+   };
+   const win=await openPrint();
+   await win.waitForSelector('#print:enabled');
+   assert.equal(await win.locator('[data-ink-ref] img').count(),8);
+   assert.equal(await win.locator('[data-reader-person] img').count(),0);
+   await win.emulateMedia({media:'print'});
+   assert.ok(await win.evaluate(()=>[...document.querySelectorAll('td,th,time')].every(x=>x.scrollWidth<=x.clientWidth+1)),'print overflow');
+   const bytes=await win.pdf({format:'A4',...(process.env.SAVE_QA?{path:'proof.pdf'}:{})});
+   assert.ok(bytes.toString('latin1').match(/\/Subtype\s*\/Image/g)?.length>=8);
+   await win.close();
+   await page.evaluate(()=>window.failInk=true);
+   const missing=await openPrint();
+   await missing.getByText(/인쇄를 보류/).waitFor();
+   assert.equal(await missing.locator('#print').count(),0);
+   await missing.close();
   }
   await page.close();console.log('PASS',width);
  }

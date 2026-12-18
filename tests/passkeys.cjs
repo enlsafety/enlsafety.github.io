@@ -222,8 +222,42 @@ const origin='https://safety.enlife.co.kr';
   await db.query("insert into private.enl_talk_jobs(cycle,incident,stage,actor_key,recipient,phone_hash) select $1,'closing-demo','safety',$2,name,'qa' from enl_hq_users where user_id=$3",[cycle,sk,admin.identity.id]);
   const closing={id:'closing-demo',siteId:site,status:'approved',_syncVersion:4,corrective:{status:'submitted',actionCompletedDate:'2026-10-04',actionDate:'2026-10-04',submittedAt:'2026-10-04',planDetail:'QA',actionOwner:'QA',actionDetail:'QA',afterPhotos:[{}]},officialRecord:{signRequest:{cycle,safety:sk,author:'one',chief:'two',version:2},siteSigns:[{stage:'author',version:3},{stage:'chief',version:4}]}};
   await db.query("insert into public.enl_incident_active values ('closing-demo',$1,$2)",[JSON.stringify(closing),site]);
+  const pad=p.locator('.pk-ink[open]');
+  async function drawSignature(touch){
+   await pad.waitFor();
+   const submit=pad.locator('.pk-primary');
+   assert.ok(await submit.isDisabled());
+   for(const [width,height] of [[320,560],[740,360],[820,900],[390,844]]){
+    await p.setViewportSize({width,height});
+    assert.ok(await pad.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+   }
+   const {x,y,width,height}=await pad.locator('canvas').boundingBox();
+   const stroke=async()=>{
+    const coords=[[.1,.65],[.25,.2],[.4,.8],[.6,.25],[.77,.65],[.88,.4]].map(([a,b])=>({x:x+a*width,y:y+b*height}));
+    if(touch){
+     for(const [i,point] of coords.entries())await cdp.send('Input.dispatchTouchEvent',{type:i?'touchMove':'touchStart',touchPoints:[point]});
+     await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    }else{
+     await p.mouse.move(coords[0].x,coords[0].y);await p.mouse.down();
+     for(const point of coords.slice(1))await p.mouse.move(point.x,point.y,{steps:6});
+     await p.mouse.up();
+    }
+    await pad.locator('.pk-primary:enabled').waitFor();
+   };
+   await stroke();await pad.locator('[data-undo]').click();assert.ok(await submit.isDisabled());
+   await stroke();await pad.locator('[data-erase]').click();assert.ok(await submit.isDisabled());
+   await stroke();
+   if(process.env.SAVE_INK)await pad.screenshot({path:'/tmp/ink-pad.png'});
+   await submit.click();
+  }
+  async function assertInk(ticket){
+   const {evidence}= (await db.query("select evidence from private.enl_pk_receipts where id=$1",[ticket])).rows[0];
+   assert.ok(JSON.parse(evidence.payload)[5][0].length>=6);
+   assert.equal(createHash('sha256').update(evidence.payload).digest('base64url'),evidence.challenge);
+  }
   const adminSign=signFirst({kind:'closing',id:'closing-demo',stage:'safety',version:4,note:''});
-  await accept();const closingTicket=await adminSign;
+  await accept();await drawSignature(true);const closingTicket=await adminSign;
+  await assertInk(closingTicket);
   assert.equal(await countConsent(),1);
   const consumeClosing=async()=> (await db.query("select private.enl_pk_consume($1,$2,$3,binding) outcome from private.enl_pk_receipts where id=$3",[sk,hash(admin.deviceSession),closingTicket])).rows[0].outcome;
   await db.exec('begin');
@@ -247,9 +281,22 @@ const origin='https://safety.enlife.co.kr';
   },ex);
   await p.click('[data-mail]');await p.locator('.enl-pk [role=status]').filter({hasText:'보냈습니다'}).waitFor();
   await enroll(lastMail);
-  const executive=signFirst(decision);await accept();const proof=await executive;
+  const start={...ex,...decision,action:'sign_start',consentUI:1,confirm:true};
+  assert.equal((await pk(start)).body.message,'update_required');
+  start.inkUI=1;
+  const firstInk=(await pk(start)).body;
+  start.acceptance={checked:true,scope:firstInk.scope,version:firstInk.terms.version,digest:firstInk.terms.digest};
+  for(const ink of [[],[[0,0]],[[0,1,2,3]],[[10,10,400,500]],[[0,3,'100',40]],[[0,1,100]],'https://example.invalid/a']){
+   assert.equal((await pk({...start,ink})).body.message,'invalid_ink');
+  }
+  const cancelInk=signFirst(decision);await accept();await pad.locator('[data-cancel]').click();
+  assert.equal(await cancelInk,'ink_cancel');
+  const executive=signFirst(decision);await accept();await drawSignature(false);const proof=await executive;
+  await assertInk(proof);
   const use=async choice=>(await db.query("select private.enl_pk_consume($1,$2,$3,jsonb_build_object('type','executive','id',incident_id,'version',3,'round',1,'decision',$4::text,'note','','digest',encode(sha256(convert_to(payload::text,'UTF8')),'hex'))) result from public.enl_incident_active",[ek,hash(ex.deviceSession),proof,choice])).rows[0].result;
   assert.equal(await use('reject'),'deny');assert.equal(await countConsent(),2);assert.equal(await use('approve'),proof);assert.equal(await countConsent(),3);assert.equal(await use('approve'),'deny');
+  const again=signFirst(decision);await pad.locator('[data-cancel]').click();assert.equal(await again,'ink_cancel');
+  console.log('PASS touch and pointer ink bound to assertion, empty, malformed and legacy clients denied');
   console.log('PASS actual WebAuthn assertion, incident approval snapshot, changed decision and replay denied');
   console.log('PASS first electronic consent, rollback, cancel, independent signed review, action scoping, lost key, re-enrollment block, safety evidence export');
   await db.query("update enl_site_personnel set active=false where personnel_id=$1",[id]);

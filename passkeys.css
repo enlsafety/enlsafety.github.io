@@ -65,3 +65,19 @@
  .enl-pk.pk-consent section{line-height:1.45}
  .enl-pk.pk-consent [role=status]{padding:7px 12px}
 }
+
+.enl-pk.pk-ink{width:min(520px,94vw);max-height:92vh;max-height:92dvh}
+.pk-ink .pk-main{padding:14px 16px 0}
+.pk-ink canvas{display:block;box-sizing:border-box;width:100%;height:auto;aspect-ratio:1000/460;outline:2px solid #8bb6df;border-radius:10px;background:#fff;touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;cursor:crosshair}
+.pk-ink .pk-buttons,.pk-ink .pk-edit{display:grid;grid-template-columns:1fr 2fr;gap:8px;margin-top:12px}
+.pk-ink .pk-edit{grid-template-columns:1fr 1fr}
+.pk-ink .pk-edit button{background:#f6f9fc;border-color:#d3e1ef;color:#34526e}
+.pk-ink .pk-buttons button,.pk-ink .pk-edit button{width:100%;margin:0}
+@media(max-height:510px) and (orientation:landscape){
+ .pk-ink .pk-head{padding:6px 12px}
+ .pk-ink .pk-main{display:grid;grid-template-columns:minmax(0,1fr) 136px;gap:8px 14px}
+ .pk-ink .pk-main p{grid-column:1/-1;margin:0;font-size:13px}
+ .pk-ink canvas{grid-row:2/4;align-self:center}
+ .pk-ink .pk-edit,.pk-ink .pk-buttons{grid-template-columns:1fr;margin:0;gap:4px}
+ .pk-ink .pk-main button{min-height:38px;padding:4px}
+}

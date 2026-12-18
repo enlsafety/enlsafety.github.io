@@ -11,7 +11,7 @@ import postgres from "npm:postgres@3.4.5";
 
 const ORIGIN="https://enlsafety.github.io";
 const APP="incident-report-v2";
-const VERSION="4.8.13-talk-v1";
+const VERSION="4.8.13-ink-v1";
 const cors={"Access-Control-Allow-Origin":ORIGIN,"Access-Control-Allow-Headers":"content-type, x-client-info, apikey, authorization, x-enl-app","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"};
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:cors});
 const clean=(v:any)=>String(v??"").trim();
@@ -131,6 +131,37 @@ function historicalMeta(i:any){
 }
 function isMine(i:any,a:any){if(!i||!a||isHistoricalTransfer(i)||isBulkImported(i))return false;const rid=clean(i.reporterId);if(rid&&a.id&&rid===a.id)return true;return !!(clean(i.reporterName)&&a.name&&norm(i.reporterName)===norm(a.name));}
 function reportApproved(i:any){return ["approved","closed"].includes(clean(i?.status));}
+// Only the digest enters shared records, revisions, offline caches and notifications.
+// Consumption and the new mark are committed together in the approval transaction.
+async function receiptRef(sql:any,ticket:string){
+  const [row]=await sql`select evidence->>'payload' as proof from private.enl_pk_receipts
+    where id=${ticket} and consumed_at is not null`;
+  if(!row?.proof||!Array.isArray(JSON.parse(row.proof)[5]))rejectWrite('passkey_required');
+  return await sha256Hex(row.proof);
+}
+async function incidentInk(sql:any,record:any){
+  const official=record.officialRecord,approval=record.executiveApproval;
+  const marks=[...(official?.siteSigns||[]),...(approval?.state==='recalled'?[]:approval?.signatures||[])];
+  if(approval?.state==='rejected'&&approval.rejection)marks.push(approval.rejection);
+  const refs=new Map<string,any>();
+  for(const mark of marks)if(mark?.authentication==='passkey'&&/^[a-f0-9]{64}$/.test(mark.inkRef))refs.set(mark.inkRef,mark);
+  const result:Record<string,any>={};
+  if(!refs.size)return result;
+  const rows=await sql`select account_key,binding,evidence->>'payload' as proof from private.enl_pk_receipts
+    where binding->>'id'=${record.id} and binding->>'type' in ('closing','executive')
+    and consumed_at is not null and evidence->'userVerified'='true'::jsonb`;
+  for(const row of rows){
+    if(!row.proof)continue;
+    const ref=await sha256Hex(row.proof),m=refs.get(ref),b=row.binding;
+    if(!m||row.account_key!==(m.role==='field'?'site:':'hq:')+m.id)continue;
+    if(b.type==='closing'){
+      if(!m.stage||b.path?.stage!==m.stage||b.path.cycle!==official?.signRequest?.cycle)continue;
+    }else if(!m.decision||b.decision!==m.decision||b.round!==approval?.round)continue;
+    const ink=JSON.parse(row.proof)[5];
+    if(Array.isArray(ink))result[ref]=ink;
+  }
+  return result;
+}
 function reportVisibleToReaders(i:any){return ["reported","supplement","supplement_submitted","approved","closed"].includes(clean(i?.status));}
 function redact(v:any,names:any[]=[]){let s=clean(v).replace(/\s+/g," ");for(const n0 of names){const n=clean(n0);if(n&&n.length>=2)s=s.split(n).join("근로자");}s=s.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi,"[이메일 비공개]");s=s.replace(/(?:01[016789]|02|0[3-6][1-5])-?\d{3,4}-?\d{4}/g,"[연락처 비공개]");s=s.replace(/\b\d{6}-?[1-4]\d{6}\b/g,"[개인정보 비공개]");return s;}
 function readerMedicalText(value:any,details:any){let v=clean(value);for(const key of ['diagnosis','doctorOpinion','medicalCostDetail']){const token=clean(details?.[key]);if(token.length>=2)v=v.split(token).join('[의료정보 비공개]');}return v.replace(/(?:진단명|의사 소견|치료 상세)\s*:[^/\n]+/g,'[의료정보 비공개]');}
@@ -210,6 +241,17 @@ Deno.serve(async(req:Request)=>{
   const now=new Date().toISOString(),sql=postgres(dbUrl,{prepare:false,max:4,connect_timeout:5,idle_timeout:2});
   try{
     let actor=await verifyActor(sql,body,true);if(!actor)return json({ok:false,message:"auth_proof_required"},403);
+
+    if(action==="incident_ink"){
+      const field=actor.role==="field"&&["현장소장","파트장","서무"].includes(actor.position);
+      if(!field&&!["safety","manager","executive"].includes(actor.role))return json({ok:false,message:"forbidden"},403);
+      const id=clean(body.incidentId);
+      const [row]=await sql`select site_id,payload from public.enl_incident_active where incident_id=${id}`;
+      const doc=parsePayload(row?.payload);
+      if(!doc||doc.id!==id||bulkInactive(doc)||!reportVisibleToReaders(doc)||
+        (field&&(!actor.siteId||row.site_id!==actor.siteId||doc.siteId!==actor.siteId)))return json({ok:false,message:"forbidden"},403);
+      return json({ok:true,ink:await incidentInk(sql,doc)});
+    }
 
     if(action.startsWith("draft_"))return await formDraftRequest(sql,actor,body,json);
 
@@ -461,7 +503,7 @@ Deno.serve(async(req:Request)=>{
         const [proof]=await sql`select private.enl_pk_consume(${accountKey},${await sha256Hex(body.deviceSession||'')},${String(body.passkeyTicket||'')},${JSON.stringify(doc)}::text::jsonb) as receipt`;
         if(!proof||proof.receipt==='deny'||proof.receipt==='legacy')return json({ok:false,message:'passkey_required'},403);
         const next=structuredClone(prev),official=next.officialRecord||{},siteId=row.site_id;
-        const mark={id:actor.id,name:actor.name,position:actor.position,role:actor.role,stage:route.stage,substitute:route.stage==='author'&&route.substitute,at:now,authentication:'passkey',version:version+1,digest:row.digest};
+        const mark={id:actor.id,name:actor.name,position:actor.position,role:actor.role,stage:route.stage,substitute:route.stage==='author'&&route.substitute,at:now,authentication:'passkey',inkRef:await receiptRef(sql,proof.receipt),version:version+1,digest:row.digest};
         const req=official.signRequest;
         official.siteSigns=[...official.siteSigns,{...mark,note}];
         const done=official.siteSigns.length===3;
@@ -504,7 +546,7 @@ Deno.serve(async(req:Request)=>{
           const records=await sql`select payload,document_number from public.enl_final_documents where incident_id=${incidentId}`;
           const record=records[0]?.payload||prev;
           await sql`insert into public.enl_document_views(incident_id,document_type,viewer_id,viewer_name,viewer_role,first_viewed_at) values(${incidentId},'final_pdf',${actor.id},${actor.name},${actor.role},${now}) on conflict do nothing`;
-          return json({ok:true,incident:actor.role==='safety'||fieldPrint?record:readerIncident(record),documentNumber:records[0]?.document_number||null,archived:!!records.length});
+          return json({ok:true,ink:await incidentInk(sql,record),incident:actor.role==='safety'||fieldPrint?record:readerIncident(record),documentNumber:records[0]?.document_number||null,archived:!!records.length});
         }
         if(action==="approval_recall"){
           const ap=prev.executiveApproval,note=clean(body.note);
@@ -544,7 +586,7 @@ Deno.serve(async(req:Request)=>{
           from public.enl_incident_active where incident_id=${incidentId}`;
         if(!proof||proof.receipt==='deny')return json({ok:false,message:'passkey_required'},403);
         const next=structuredClone(prev),a=next.executiveApproval;
-        const signature={id:actor.id,name:actor.name,position:actor.position,role:actor.role,at:now,note,decision,...(proof.receipt==='legacy'?{}:{authentication:'passkey'})};
+        const signature={id:actor.id,name:actor.name,position:actor.position,role:actor.role,at:now,note,decision,...(proof.receipt==='legacy'?{}:{authentication:'passkey',inkRef:await receiptRef(sql,proof.receipt)})};
         if(decision==='reject'){
           a.state='rejected';a.history=[...(a.history||[]),{round:a.round,requestedAt:a.requestedAt,mode:a.mode,stage:a.stage,finalApproverId:a.finalApproverId,finalRequestedAt:a.finalRequestedAt,roster:a.roster,signatures:a.signatures,rejection:signature}];a.rejection=signature;
           next.corrective.status='submitted';next.corrective.reviewNote=note;

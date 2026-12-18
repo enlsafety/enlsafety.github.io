@@ -5,6 +5,8 @@
  const note={
   narrow:'조회 기간을 줄여 주세요. 한 번에 최대 32일, 1,000건까지 가능합니다.',
   update_required:'앱을 최신 버전으로 업데이트한 뒤 다시 시도하세요.',
+  ink_cancel:'자필서명을 취소했습니다.',
+  invalid_ink:'서명 칸에 다시 서명해 주세요.',
   consent_cancel:'전자서명 이용에 동의하지 않아 서명을 취소했습니다.',
   recovery:'안전관리자 승인과 신청 유형을 확인하세요. 승인 후 다시 열어 주세요.',
   unsupported:'safety.enlife.co.kr을 최신 Safari 또는 Chrome에서 열어 주세요.',
@@ -74,7 +76,7 @@
    '<div class="pk-buttons"><button type="button" data-cancel>취소</button><button type="submit" class="pk-primary" disabled>동의하고 서명하기</button></div></form>';
   q('section').textContent=terms.text;
   const check=q('input'),submit=q('[type=submit]');
-  if(doc.decision==='reject')submit.textContent='동의하고 반려 서명';
+  if(doc.kind==='closing'||doc.decision)submit.textContent='동의하고 자필서명';
   const hint=q('[role=status]');
   hint.textContent='패스키 인증 후 '+(duty==='서명'?'문서 서명':duty+' 서명')+'과 동의가 함께 저장됩니다.';
   check.checked=false;
@@ -91,15 +93,68 @@
    };
   });
  }
+ function drawInk(u,doc){
+  const duty=doc.kind==='closing'?({author:'작성',chief:'확인',safety:'검토'})[doc.stage]:doc.decision==='reject'?'반려':'승인';
+  const {d,body,q,status}=panel('사고보고 '+duty+' 서명',u.name+' · '+(u.position||u.jobTitle||duty));
+  d.classList.add('pk-ink');
+  body.innerHTML='<p>아래 칸에 직접 서명해 주세요. 패스키 인증 후 '+(doc.decision==='reject'?'이번 반려 기록에 표시됩니다.':'이번 사고보고 결재란과 종결보고서 PDF에 표시됩니다.')+'</p>'+
+   '<canvas width="1000" height="460" aria-label="손가락이나 펜으로 서명하는 칸"></canvas>'+
+   '<div class="pk-edit"><button data-undo>한 획 취소</button><button data-erase>다시 쓰기</button></div>'+
+   '<div class="pk-buttons"><button data-cancel>취소</button><button class="pk-primary" disabled>패스키로 서명</button></div>';
+  const pad=q('canvas'),undo=q('[data-undo]'),erase=q('[data-erase]'),submit=q('.pk-primary'),ink=[];
+  let pointer=null,points=0,overflow=false;
+  function repaint(){
+   const ok=window.ENLApprovalSheet.paintInk(pad,ink);
+   undo.disabled=erase.disabled=pointer!==null||!ink.length;
+   submit.disabled=!ok||overflow||pointer!==null;
+   status.textContent=overflow?'입력 한도를 넘었습니다. 한 획을 취소하거나 다시 써 주세요.':!ok&&ink.length&&pointer===null?'조금 더 크게 서명해 주세요.':'';
+  }
+  function point(e){
+   if(e.pointerId!==pointer||overflow)return;
+   const r=pad.getBoundingClientRect(),a=ink.at(-1);
+   const x=Math.round(1000*Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)));
+   const y=Math.round(460*Math.max(0,Math.min(1,(e.clientY-r.top)/r.height)));
+   if(a.length&&Math.hypot(x-a.at(-2),y-a.at(-1))<2)return;
+   if(points>=3500)overflow=true;
+   else{a.push(x,y);points++}
+   repaint();
+  }
+  pad.onpointerdown=e=>{
+   if(pointer!==null||!e.isPrimary||e.button!==0||overflow)return;
+   if(points>=3500||ink.length>=64){overflow=true;repaint();return}
+   e.preventDefault();pad.setPointerCapture(e.pointerId);pointer=e.pointerId;ink.push([]);point(e);
+  };
+  pad.onpointermove=point;
+  pad.onpointerup=e=>{if(e.pointerId===pointer){point(e);pointer=null;repaint()}};
+  function pop(){points-=(ink.pop()?.length||0)/2;overflow=false;repaint()}
+  pad.onpointercancel=pad.onlostpointercapture=e=>{if(e.pointerId===pointer){pointer=null;pop()}};
+  undo.onclick=pop;erase.onclick=()=>{ink.length=0;points=0;overflow=false;repaint()};
+  repaint();
+  return new Promise((resolve,reject)=>{
+   d.addEventListener('close',()=>{if(d.returnValue!=='signed')reject(Error('ink_cancel'))},{once:true});
+   q('[data-cancel]').onclick=()=>d.close();
+   submit.onclick=()=>{
+    if(!d.open||submit.disabled)return;
+    submit.disabled=true;resolve(ink);d.close('signed');
+   };
+  });
+ }
  async function sign(u,doc){
   requireSupport();
-  const request={...doc,consentUI:1,confirm:true},session=owner(u).deviceSession;
+  const incident=doc.kind==='closing'||['approve','reject'].includes(doc.decision);
+  const request={...doc,consentUI:1,inkUI:1,confirm:true},session=owner(u).deviceSession;
   let result=await api('sign_start',request,u);
-  if(result.needsConsent){
-   const acceptance=await askConsent(result,request);
+  if(result.needsConsent||result.needsInk){
+   if(result.needsConsent)request.acceptance=await askConsent(result,request);
    if(owner(u).deviceSession!==session)throw Error('session');
-   result=await api('sign_start',{...request,acceptance},u);
+   if(incident){
+    if(!window.ENLApprovalSheet?.paintInk)throw Error('update_required');
+    request.ink=await drawInk(u,doc);
+    if(owner(u).deviceSession!==session)throw Error('session');
+   }
+   result=await api('sign_start',request,u);
   }
+  if(incident&&(!request.ink||!result.inkBound))throw Error('update_required');
   const {registered,nonce,options}=result;
   if(!registered)throw Error('passkey_required');
   const response=await SimpleWebAuthnBrowser.startAuthentication({optionsJSON:options});
@@ -180,6 +235,15 @@
     '<h4>'+(x?'결재 정보 요약 · 원문은 검증 기록에 포함':'서명 문서 내용')+'</h4><section>'+esc(details)+'</section>'+
     '<h4>등록 및 승인 이력</h4>'+ (r.registration||[]).map(i=>line(({face_code:'대면 코드',mail_code:'메일 코드',register:'등록',remove:'해제',replace:'교체'})[i.event]||i.event,stamp(i.time))).join('')+
     (r.recovery||[]).map(h=>line(h.operation==='remove'?'해제':'재등록',h.requester+' → '+(h.reviewer||'대기')+(h.reviewed?' · '+(h.approved?'승인':'반려')+' '+stamp(h.reviewed):''))).join('');
+   if(x&&r.evidence?.payload){
+    const ink=JSON.parse(r.evidence.payload)[5];
+    if(ink){
+     const img=document.createElement('img');
+     img.src=window.ENLApprovalSheet.inkImage(ink);img.alt='자필서명';
+     img.style.cssText='display:block;width:160px;height:72px;object-fit:contain';
+     article.querySelector('div').append(img);
+    }
+   }
    if(!r.terms_text){
    const view=document.createElement('button');view.textContent='이전 동의서 확인';
    view.onclick=()=>ui.run(async()=>{
@@ -195,7 +259,10 @@
    const w=window.open('','_blank');if(!w){status.textContent='인쇄를 위해 팝업을 허용하세요.';return}
    const doc=w.document;doc.title='이앤엘 전자서명 증빙';
    const style=doc.createElement('style');style.textContent='@page{size:A4;margin:16mm}body{font:11pt/1.65 sans-serif;color:#153453;overflow-wrap:anywhere}article+article{break-before:page}h3{font-size:17pt;border-bottom:2px solid #195487;padding-bottom:10px}small,h4,b{color:#175584}section{white-space:pre-wrap}div{break-inside:avoid}button{display:none}img{display:block;break-before:page;max-height:250mm;object-fit:contain}';
-   doc.head.append(style);doc.body.append(content.cloneNode(true));w.opener=null;w.focus();w.print();
+   doc.head.append(style);doc.body.append(content.cloneNode(true));w.opener=null;
+   const images=[...doc.querySelectorAll('img[alt="자필서명"]')];
+   if(!images.length){w.focus();w.print();return}
+   Promise.all(images.map(img=>img.decode())).then(()=>{if(!w.closed){w.focus();w.print()}}).catch(()=>{w.close();status.textContent='서명을 불러오지 못해 인쇄를 보류했습니다. 다시 시도해 주세요.'});
   };
   q('[data-json]').onclick=()=>{
    const link=document.createElement('a');link.download='ENL-signatures-'+dateKR()+'.json';

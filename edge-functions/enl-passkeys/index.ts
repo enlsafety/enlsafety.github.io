@@ -113,6 +113,22 @@ async function secureOffice(t:any,p:any,b:any,s:string,cred:any){
  return reply({rows});
 }
 
+// A fixed coordinate system keeps the signature independent of device size.
+// Never accept an uploaded image, a remote URL or executable drawing commands.
+function validInk(ink:any){
+ if(!Array.isArray(ink)||!ink.length||ink.length>64)return false;
+ let points=0,length=0,left=1000,right=0,top=460,bottom=0;
+ for(const line of ink){
+  if(!Array.isArray(line)||line.length<2||line.length%2||(points+=line.length/2)>3500)return false;
+  for(let i=0;i<line.length;i+=2){
+   const x=line[i],y=line[i+1];
+   if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||x>1000||y<0||y>460)return false;
+   if(i)length+=Math.hypot(x-line[i-2],y-line[i-1]);
+   left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
+  }
+ }
+ return length>=60&&Math.max(right-left,bottom-top)>=32;
+}
 async function binding(t:any,p:any,b:any){
  if(b.kind==='closing'){
   if(!['field','safety'].includes(p.role)||b.confirm!==true||typeof b.id!=='string'||typeof b.note!=='string'||b.note.length>2000)return;
@@ -225,6 +241,8 @@ async function run(t:any,b:any){
   if(!cred)return fail('passkey_required');
   const doc=await binding(t,p,b);
   if(!doc)return fail('stale',409);
+  const handwritten=doc.type==='closing'||doc.type==='executive';
+  if(handwritten&&b.inkUI!==1)return fail('update_required',409);
   const nonce=random();
   let consent;
   if(['worker','executive','closing'].includes(doc.type)){
@@ -241,14 +259,20 @@ async function run(t:any,b:any){
     consent={...base,accepted:true};
    }else consent={...base,consentId:prior};
   }
-  // The same assertion authenticates this document and the terms shown to its signer.
-  const payload=JSON.stringify(consent?[nonce,key,cred.id,doc,consent]:[nonce,key,cred.id,doc]);
+  // The assertion covers the document, consent and the exact strokes for this action.
+  const parts:any[]=consent?[nonce,key,cred.id,doc,consent]:[nonce,key,cred.id,doc];
+  if(handwritten){
+   if(b.ink===undefined)return reply({needsInk:true});
+   if(!validInk(b.ink))return fail('invalid_ink',400);
+   parts.push(b.ink);
+  }
+  const payload=JSON.stringify(parts);
   const challenge=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(payload)));
   const options=await generateAuthenticationOptions({rpID:rp,challenge,userVerification:'required',timeout:90000,allowCredentials:[{id:cred.id}]});
   await t`delete from private.enl_pk_challenges where purpose='sign' and session_hash=${s}`;
   await t`insert into private.enl_pk_challenges(nonce,purpose,account_key,session_hash,challenge,data)
    values(${nonce},'sign',${key},${s},${options.challenge},${JSON.stringify({payload,doc,cred:cred.id})}::text::jsonb)`;
-  return reply({registered:true,nonce,options});
+  return reply({registered:true,nonce,options,inkBound:handwritten});
  }
  if(!['login_finish','register_finish','sign_finish'].includes(op)||typeof b.nonce!=='string'||!b.response?.response)return fail();
  const [challenge]=await t`delete from private.enl_pk_challenges where nonce=${b.nonce} and expires>clock_timestamp()
@@ -279,7 +303,8 @@ async function run(t:any,b:any){
  await t`update private.enl_passkeys set counter=${result.authenticationInfo.newCounter},last_used=now() where id=${cred.id}`;
  if(!login){
   if(['worker','executive','closing'].includes(info.doc.type)){
-   const identity=JSON.parse(info.payload)[4];
+   const parts=JSON.parse(info.payload),identity=parts[4];
+   if(info.doc.type!=='worker'&&!validInk(parts[5]))return fail('update_required',409);
    if(!identity||identity.person!==p.name.trim()||identity.affiliation!==(p.site_name?.trim()||'본사'))return fail('stale',409);
   }
   const ticket=random();
@@ -313,7 +338,7 @@ Deno.serve(async(req:Request)=>{
  const raw=await req.text();
  if(raw.length>64000)return fail('size',413);
  let b:any;try{b=JSON.parse(raw)}catch{return fail('json',400)}
- if(b?.action==='health')return reply({version:'passkeys-v5'});
+ if(b?.action==='health')return reply({version:'passkeys-v6'});
  if(!b||typeof b.action!=='string')return fail();
  const sql=postgres(Deno.env.get('SUPABASE_DB_URL')!,{prepare:false,max:1,connect_timeout:6});
  try{return await sql.begin((tx:any)=>run(tx,b))}

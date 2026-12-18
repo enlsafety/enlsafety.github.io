@@ -11,6 +11,47 @@
   const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(value)).map(x=>[x.type,x.value]));
   return {short:p.month+'.'+p.day+' '+p.hour+':'+p.minute,full:p.year+'.'+p.month+'.'+p.day+' '+p.hour+':'+p.minute};
  }
+ // Same renderer for the live pad and the tightly cropped image in both outputs.
+ function paintInk(canvas,ink,crop=false){
+  let left=1000,top=460,right=0,bottom=0,length=0,count=0;
+  if(!Array.isArray(ink)||ink.length>64)return false;
+  for(const a of ink){
+   if(!Array.isArray(a)||a.length<2||a.length%2||(count+=a.length/2)>3500)return false;
+   for(let j=0;j<a.length;j+=2){
+    const x=a[j],y=a[j+1];
+    if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||x>1000||y<0||y>460)return false;
+    if(j)length+=Math.hypot(x-a[j-2],y-a[j-1]);
+    left=Math.min(left,x);top=Math.min(top,y);right=Math.max(right,x);bottom=Math.max(bottom,y);
+   }
+  }
+  const valid=length>=60&&Math.max(right-left,bottom-top)>=32;
+  if(crop){
+   if(!valid)return false;
+   canvas.width=right-left+32;canvas.height=bottom-top+32;
+  }
+  const ctx=canvas.getContext('2d');
+  ctx.clearRect(0,0,canvas.width,canvas.height);ctx.save();
+  if(crop)ctx.translate(16-left,16-top);
+  ctx.strokeStyle='#122d50';ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=9;
+  for(const a of ink){
+   ctx.beginPath();ctx.moveTo(a[0],a[1]);
+   for(let j=2;j<a.length-2;j+=2)ctx.quadraticCurveTo(a[j],a[j+1],(a[j]+a[j+2])/2,(a[j+1]+a[j+3])/2);
+   ctx.lineTo(a.at(-2),a.at(-1));ctx.stroke();
+  }
+  ctx.restore();return valid;
+ }
+ function inkImage(ink){
+  const canvas=document.createElement('canvas');
+  if(!paintInk(canvas,ink,true))throw Error('서명 이미지를 확인할 수 없습니다. 문서를 다시 열어 주세요.');
+  return canvas.toDataURL('image/png');
+ }
+ function fillInk(container,ink){
+  for(const el of container.querySelectorAll('[data-ink-ref]')){
+   const img=el.ownerDocument.createElement('img');
+   img.alt='자필서명';img.src=inkImage(ink?.[el.dataset.inkRef]);
+   el.replaceChildren(img);
+  }
+ }
  const css=`
  .enl-approval486{margin:12px 0 18px;min-width:0;max-width:100%;box-sizing:border-box;break-inside:avoid}
  .enl-approval486-line,.enl-approval486-prep,.enl-approval486-decisions{display:flex;align-items:stretch;gap:6px;min-width:0}
@@ -36,6 +77,8 @@
  .enl-approval486-line td[data-passkey-mark] .done{color:#08634c;background:#e7f8f1}
  .enl-approval486-line time{margin-top:5px;font-size:12px;line-height:1.35;color:#40576d}
  .enl-approval486-line time span{display:inline-block;white-space:nowrap}
+ .enl-approval486-line [data-ink-ref]{display:flex;align-items:center;justify-content:center;height:68px;margin:3px auto;color:#476384;font-size:11px}
+ .enl-approval486-line [data-ink-ref] img{display:block;width:100%;height:100%;max-width:176px;object-fit:contain}
  @media screen{
   .enl-approval486{container-type:inline-size}
   .enl-approval486-prep{flex-basis:22rem}
@@ -51,6 +94,14 @@
   .enl-approval486-decisions [data-approval-group="executives"]{flex-basis:100%}
   .enl-approval486-decisions [data-approval-group="president"]{flex-basis:100%}
  }
+ @container (max-width:420px){
+  .enl-approval486-line [data-ink-ref]{height:54px}
+  .enl-approval486-line [data-approval-group="executives"] table:has([data-ink-ref]):has(td:nth-child(4)){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .enl-approval486-line [data-approval-group="executives"] table:has([data-ink-ref]):has(td:nth-child(4)) :is(thead,tbody,tr){display:contents}
+  .enl-approval486-line [data-approval-group="executives"] th:nth-child(n+3){grid-row:3;border-top:1px solid #ccd3dc}
+  .enl-approval486-line [data-approval-group="executives"] td:nth-child(n+3){grid-row:4}
+  .enl-approval486-line [data-approval-group="executives"] table:has([data-ink-ref]) td{height:auto}
+ }
  @container (max-width:335px){
   .enl-approval486-line time span{display:block}
   .enl-approval486-line .enl-approval486-status{padding:2px}
@@ -64,6 +115,7 @@
  .enl-approval486-status.done{color:#12876e}.enl-approval486-status.rejected{color:#b23b36}
  .enl-approval486 time{display:block;color:#5b7184;font-size:10px;font-variant-numeric:tabular-nums;white-space:normal}
  @media print{
+  .enl-approval486-line [data-ink-ref]{height:52px;margin:1px auto}
   .enl-approval486-line{flex-wrap:wrap}
   .enl-approval486 .enl-approval486-line th{font-size:12px;padding:4px 2px}
   .enl-approval486 .enl-approval486-line td{height:72px;font-size:11px;padding:5px 2px;vertical-align:middle}
@@ -81,11 +133,13 @@
    const d=date(x.at);
    const verified=!readOnly&&x.passkey&&d&&(x.done||x.rejected);
    const mark=verified?' data-passkey-mark="true"':'';
+   const ref=verified&&/^[a-f0-9]{64}$/.test(x.inkRef)?x.inkRef:'';
    const status=verified?(x.rejected?'반려':x.state==='승인'?'승인 · 전자서명':'전자서명 완료'):x.state;
    const stamp=d&&(readOnly?e(d.short):d.full.split(' ').map(v=>'<span>'+e(v)+'</span>').join(' '));
    return '<td '+(readOnly?'data-reader-person':'data-approval-person')+'="'+e(x.id||x.role)+'"'+mark+(x.note?' title="'+e(x.note)+'"':'')+'>'+
     (verified&&x.duty?'<span class="enl-approval486-duty">'+e(x.duty)+'</span>':'')+
     '<span class="enl-approval486-name">'+e(x.name||'미지정')+'</span>'+
+    (ref?'<span data-ink-ref="'+ref+'">서명 불러오는 중</span>':'')+
     '<span class="enl-approval486-status '+(x.done?'done':x.rejected?'rejected':'')+'">'+e(status)+'</span>'+
     (d?'<time datetime="'+e(x.at)+'" title="'+e(d.full)+'" aria-label="'+e(d.full)+'">'+stamp+'</time>':'')+'</td>';
   };
@@ -136,15 +190,15 @@
    first=stage.map((role,n)=>{
     const m=signed.some(x=>x.stage)?signed.find(x=>x.stage===['author','chief','safety'][n]):signed[n];
     const req=i.officialRecord?.signRequest;
-    if(m)return {id:m.id,role,name:m.name,passkey:m.authentication==='passkey',duty:m.substitute?'소장 대행':positions[n],state:(m.substitute?'소장 대행':positions[n])+' · 서명완료',at:m.at,done:true};
+    if(m)return {id:m.id,role,name:m.name,inkRef:m.inkRef,passkey:m.authentication==='passkey',duty:m.substitute?'소장 대행':positions[n],state:(m.substitute?'소장 대행':positions[n])+' · 서명완료',at:m.at,done:true};
     return {role,name:n===0?(hasRequest(i)?(req.author===req.chief?'소장 대행':'서무'):'서무 또는 소장'):positions[n],state:i.status==='approved'&&c.status==='submitted'?(hasRequest(i)?'서명 대기':'요청 전'):'예정'};
    });
   }
-  const approver=u=>{const s=(a?.signatures||[]).find(x=>x.id===u.id&&x.decision==='approve'),r=a?.state==='rejected'&&a.rejection?.id===u.id?a.rejection:null;return {id:u.id,role:u.position||'경영진',name:u.name||'',state:s?'승인':r?'반려':a?.state==='pending'?'결재대기':'예정',at:s?.at||r?.at,done:!!s,rejected:!!r,passkey:(s||r)?.authentication==='passkey',note:s?.note||r?.note};};
+  const approver=u=>{const s=(a?.signatures||[]).find(x=>x.id===u.id&&x.decision==='approve'),r=a?.state==='rejected'&&a.rejection?.id===u.id?a.rejection:null;return {id:u.id,role:u.position||'경영진',name:u.name||'',state:s?'승인':r?'반려':a?.state==='pending'?'결재대기':'예정',at:s?.at||r?.at,done:!!s,rejected:!!r,inkRef:(s||r)?.inkRef,passkey:(s||r)?.authentication==='passkey',note:s?.note||r?.note};};
   const decisionCols=Math.min(exec.length,maxColumns)+Math.min(final.length,maxColumns);
   const decisions=decisionCols?'<div class="enl-approval486-decisions" style="--decision-cols:'+decisionCols+'">'+group(exec.map(approver),'executives','경영진 결재')+group(final.map(approver),'president','사장 최종결재')+'</div>':'';
   return '<section class="enl-approval486" data-approval-sheet aria-label="사고보고 결재란"><div class="enl-approval486-line"><div class="enl-approval486-prep"><div class="enl-approval486-label">결재</div>'+group(first,'origin','사고보고 작성 및 검토')+'</div>'+decisions+'</div><div data-hq-readers>'+renderReaders(reads)+'</div></section>';
  }
- root.ENLApprovalSheet={render,renderReaders,css,activeMarks,nextLabel};
+ root.ENLApprovalSheet={render,renderReaders,css,activeMarks,nextLabel,paintInk,inkImage,fillInk};
  if(typeof document!=='undefined'&&!document.getElementById('enlApprovalSheet486Css')){const style=document.createElement('style');style.id='enlApprovalSheet486Css';style.textContent=css;document.head.appendChild(style);}
 })(globalThis);
