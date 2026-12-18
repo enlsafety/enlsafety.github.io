@@ -248,7 +248,7 @@ async function applyClosing(sql:any,prev:any,actor:any,note:string,route:any,dig
     c.reviewHistory=[...(c.reviewHistory||[]),{action:'prevention_action_confirmed',by:safety.name,byId:safety.id,at:safety.at,note:safety.note}];
     const roster=req.roster;
     const presidents=roster.filter((globalThis as any).ENLExecutiveApproval.isPresident);
-    if(presidents.length!==1||roster.length!==5)rejectWrite("president_approver_required");
+    if(presidents.length!==1||roster.length!==4)rejectWrite("president_approver_required");
     next.status="approved";next.closedAt=null;
     next.executiveApproval={state:"pending",mode:"parallel_then_president",stage:"parallel",finalApproverId:presidents[0].id,finalRequestedAt:null,round:Number(prev?.executiveApproval?.round||0)+1,requestedAt:now,requestedBy:safety.id,roster,signatures:[],history:prev?.executiveApproval?.history||[]};
     official.safetyActionApproval={id:safety.id,name:safety.name,role:safety.role,position:safety.position,at:safety.at,proof:safety.authentication};

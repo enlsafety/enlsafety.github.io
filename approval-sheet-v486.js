@@ -1,8 +1,9 @@
 /* Read-only approval sheet shared by the incident modal and final PDF. */
 (function(root){
  'use strict';
+ // Keep the old display order for previously signed reports. Only new blank slots change.
  const order=['이영균','이재민','김동석','박종태'];
- const planned=['상무','상무','전무','부사장','사장'].map(position=>({position}));
+ const planned=['상무','전무','부사장','사장'].map(position=>({position}));
  const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const key=v=>String(v||'').replace(/\s/g,'');
  const rank=u=>{const n=order.indexOf(key(u.name));return n<0?order.length:n;};
@@ -110,9 +111,9 @@
  @container (max-width:420px){
   .enl-approval486-line [data-approval-group="executives"] table:has(td:nth-child(4)){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
   .enl-approval486-line [data-approval-group="executives"] table:has(td:nth-child(4)) :is(thead,tbody,tr){display:contents}
-  .enl-approval486-line [data-approval-group="executives"] th:nth-child(n+3){grid-row:3;border-top:1px solid #ccd3dc}
-  .enl-approval486-line [data-approval-group="executives"] td:nth-child(n+3){grid-row:4}
-  .enl-approval486-line [data-approval-group="executives"] tr>*:nth-child(2){border-right:0}
+  .enl-approval486-line [data-approval-group="executives"] table:has(td:nth-child(4)) th:nth-child(n+3){grid-row:3;border-top:1px solid #ccd3dc}
+  .enl-approval486-line [data-approval-group="executives"] table:has(td:nth-child(4)) td:nth-child(n+3){grid-row:4}
+  .enl-approval486-line [data-approval-group="executives"] table:has(td:nth-child(4)) tr>*:nth-child(2){border-right:0}
  }
  @container (max-width:335px){
   .enl-approval486-line time span{display:block}

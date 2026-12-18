@@ -136,18 +136,20 @@ async function run(){const sent=[];
  alter table enl_hq_users alter column email set default 'qa@example.invalid'; update enl_hq_users set email='qa@example.invalid';
  insert into enl_hq_users(user_id,name,role,position,department,active,password_hash) select 'exec'||g,'QA'||g,'executive','상무','QA',true,'qa-proof' from generate_series(1,4) g;`);
  await f.db.exec(read('supabase/migrations/20261217102300_enl_incident_talk.sql'));
+ await f.db.exec(read('supabase/migrations/20261218064608_incident_approval_exclusions.sql'));
+ await f.db.exec("insert into private.enl_incident_approval_exclusions(user_id,reason) values('exec4','QA exclusion')");
  await f.db.exec(read('supabase/migrations/20261218042000_incident_password_signature.sql'));
  await f.db.exec(`create schema net;create schema cron;
  create function net.http_post(url text,headers jsonb,body jsonb,timeout_milliseconds int) returns int language sql as 'select 1';
  create function cron.schedule(text,text,text) returns int language sql as 'select 1';`);
  await f.db.exec(read('supabase/migrations/20261217102400_enl_incident_talk_delivery.sql'));
- await f.db.exec(`insert into private.enl_talk_contacts(user_id,person,email,phone,updated_by) select user_id,name,email,'0102010000'||row_number() over(), 'QA' from enl_hq_users where role in ('safety','executive') and user_id<>'exec4';`);
+ await f.db.exec(`insert into private.enl_talk_contacts(user_id,person,email,phone,updated_by) select user_id,name,email,'0102010000'||row_number() over(), 'QA' from enl_hq_users where role in ('safety','executive') and user_id<>'exec3';`);
  async function start(sub){
    const b={action:'talk_preview',incidentId:i.id,expectedVersion:i._syncVersion};
    assert.equal((await f.call('manager',b)).status,403);
    let preview=await f.call('safety',b);
    if(preview.body.targets?.some(u=>!u.valid)){
-    const patch={...b,action:'talk_contact',key:'hq:exec4',phone:'010-3000-0001',stamp:preview.body.stamp,confirm:true};
+    const patch={...b,action:'talk_contact',key:'hq:exec3',phone:'010-3000-0001',stamp:preview.body.stamp,confirm:true};
     assert.equal((await f.call('safety',{...b,action:'talk_start',stamp:patch.stamp,confirmApproval:true,confirmPaid:true,count:preview.body.targets.length})).status,409);
     assert.equal((await f.call('field',patch)).status,403);
     assert.equal((await f.call('safety',patch)).status,200);
@@ -156,12 +158,17 @@ async function run(){const sent=[];
     preview=await f.call('safety',b);
    }
    assert.equal(preview.status,200,JSON.stringify(preview.body));
-   assert.equal(preview.body.targets.length,sub?7:8);
+   assert.equal(preview.body.targets.length,sub?6:7);
+   assert.equal(preview.body.targets.filter(u=>u.stage==='executive').length,3);
+   assert.ok(!preview.body.targets.some(u=>u.key==='hq:exec4'));
    assert.ok(!JSON.stringify(preview.body).includes('01010000001'));
    const act={...b,action:'talk_start',stamp:preview.body.stamp,count:preview.body.targets.length,confirmApproval:true};
    assert.equal((await f.call('safety',act)).status,403);
    act.confirmPaid=true;
    const a=await f.call('safety',act);assert.equal(a.status,200,JSON.stringify(a.body));i=a.body.incident;
+   assert.equal(i.officialRecord.signRequest.roster.length,4);
+   assert.equal(await count("select count(*)::int n from private.enl_talk_jobs where actor_key='hq:exec4'"),0);
+   assert.equal(await count("select count(*)::int n from enl_hq_users where user_id='exec4' and role='executive' and active"),1);
    assert.deepEqual(i.officialRecord.signRequest.names,{author:sub?'QA 현장':'QA 서무',chief:'QA 현장',safety:'QA 안전'});
    assert.equal((await f.call('safety',act)).status,409);
    const rows=await f.db.query("select * from private.enl_talk_jobs where state='queued' and cycle=$1",[i.officialRecord.signRequest.cycle]);
@@ -262,7 +269,7 @@ async function run(){const sent=[];
   assert.equal((await send(chief,{decision:'approve'})).status,400);
   ok(await send(author));assert.equal((await send(author)).status,403);
   assert.equal((await open(job('author'),sha('new-test-only'))).status,403);
-  ok(await send(chief));ok(await send(safety,{note:'QA'}));await deliver(4);
+  ok(await send(chief));ok(await send(safety,{note:'QA'}));await deliver(3);
   const list=[];
   for(const j of jobs.filter(j=>j.stage==='executive'))list.push(ok(await open(j)));
   for(const a of list)ok(await send(a,{decision:'approve'}));
@@ -271,11 +278,11 @@ async function run(){const sent=[];
   assert.equal((await send(president,{decision:'reject'})).status,400);
   assert.equal(ok(await send(president,{decision:'approve'})).closed,true);
   const rec=await f.db.query('select * from private.enl_password_receipts');
-  assert.equal(rec.rows.length,8);
+  assert.equal(rec.rows.length,7);
   for(const row of rec.rows){assert.equal(sha(row.signed_source),row.binding.digest);assert.equal(sha(row.evidence.payload),row.ink_ref);assert.ok(!JSON.stringify(row).includes(proof))}
   const pdf=ok(await f.call('safety',{action:'final_document',incidentId:i.id,actorPasswordHash:proof}));
-  assert.equal(Object.keys(pdf.ink).length,8);
-  console.log('PASS limited access / stale links / initial change / lockout / parallel signing / all 8 signatures / PDF');
+  assert.equal(Object.keys(pdf.ink).length,7);
+  console.log('PASS limited access / stale links / initial change / lockout / parallel signing / all 7 signatures / PDF');
   await f.db.close();return;
  }
 
@@ -289,10 +296,10 @@ async function run(){const sent=[];
  const c2=await f.call('clerk',reqClerk);assert.equal(c2.status,200,JSON.stringify(c2.body));i=c2.body.incident;
  assert.deepEqual(i.officialRecord.siteSigns.map(s=>s.stage),['safety','chief','author']);
  check(i.status==='approved'&&i.corrective.reviewedBy==='QA 안전','preserve safety review when clerk signs last');
- check(await count("select count(*)::int n from private.enl_talk_jobs where state='queued' and stage='executive'")===4,'four executive notices');
- check(await count("select count(*)::int n from private.enl_talk_jobs where state='queued' and stage='president'")===0,'president must wait');await deliver(4);
+ check(await count("select count(*)::int n from private.enl_talk_jobs where state='queued' and stage='executive'")===3,'three executive notices');
+ check(await count("select count(*)::int n from private.enl_talk_jobs where state='queued' and stage='president'")===0,'president must wait');await deliver(3);
  { const version=i._syncVersion;
- for(let g=1;g<=4;g++){
+ for(let g=1;g<=3;g++){
   const id='exec'+g,k='hq:'+id;
   f.actors[id]={id,role:'executive'};
   await f.db.query("insert into private.enl_passkeys(id,account_key,handle,pub,counter) values ($1,$1,$1,'qa',0)",[k]);
@@ -304,7 +311,7 @@ async function run(){const sent=[];
   await confirmFixture(id);
   const res=await f.call(id,{action:'executive_decide',incidentId:i.id,decision:'approve',expectedVersion:version,approvalRound:i.executiveApproval.round,deviceSession:id,passkeyTicket:id});
   assert.equal(res.status,200,JSON.stringify(res.body));i=res.body.incident;
-  check(await count("select count(*)::int n from private.enl_talk_jobs where state='queued' and stage='president'")===(g===4?1:0),'president exactly once after 4');if(g===4)await deliver(1);
+  check(await count("select count(*)::int n from private.enl_talk_jobs where state='queued' and stage='president'")===(g===3?1:0),'president exactly once after 3');if(g===3)await deliver(1);
  }
  }
  const decision={action:'executive_decide',incidentId:i.id,decision:'approve',expectedVersion:i._syncVersion};
@@ -330,13 +337,13 @@ async function run(){const sent=[];
  const inkRequest={action:'incident_ink',incidentId:i.id};
  assert.equal((await f.call('other',inkRequest)).status,403);
  const visible=(await f.call('field',inkRequest)).body.ink;
- assert.equal(Object.keys(visible).length,8);
+ assert.equal(Object.keys(visible).length,7);
  for(const mark of [...i.officialRecord.siteSigns,...i.executiveApproval.signatures]){
   assert.deepEqual(visible[mark.inkRef],[[20,35,500,300,620,100]]);
  }
  assert.ok(!JSON.stringify(i).includes('20,35,500,300'));
  assert.equal((await f.call('other',{...inkRequest,action:'final_document'})).status,403);
- console.log('PASS eight current signatures only, private strokes, scope and final PDF');
+ console.log('PASS seven current signatures only, private strokes, scope and final PDF');
 
  check(await count("select count(*)::int n from enl_push_events where kind in ('action_approved','incident_closed') and user_id in ('qa-manager','qa-executive','qa-safety')")===1,'staff receives closure push');
  check(await count("select count(*)::int n from enl_email_events where kind in ('action_approved','incident_closed') and user_id in ('qa-manager','qa-executive','qa-safety')")===1,'staff receives closure email');

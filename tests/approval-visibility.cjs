@@ -3,16 +3,16 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
 (async()=>{
  const b=await chromium.launch({executablePath:process.env.CHROME_EXE,args:['--no-sandbox']});
  try{
- for(const width of [320,390,820,1440]){
+ for(const total of [7,8])for(const width of [320,390,820,1440]){
   const page=await b.newPage({viewport:{width,height:930},deviceScaleFactor:width===390?2:1});
   await page.setContent('<html class="safety-ui" lang="ko"><body><div id="app" style="max-width:1040px;margin:auto;padding:0 18px"><div data-executive-record></div></div></body></html>');
   for(const path of ['style.css','responsive-v432.css','safety-ui.css'])await page.addStyleTag({path});
   await page.addScriptTag({path:'approval-sheet-v486.js'});
-  await page.evaluate(()=>{
+  await page.evaluate(total=>{
    const at='2026-12-17T17:04:00Z',authentication='passkey';
    const siteSigns=['author','chief','safety'].map((stage,i)=>({stage,id:stage,name:['검수자A','검수자B','검수자C'][i],at,authentication,version:6+i}));
-   const roster=['상무','상무','전무','부사장','사장'].map((position,i)=>({position,id:'u'+i,name:'예시'+(i+1)}));
-   const executiveApproval={state:'approved',roster,finalApproverId:'u4',signatures:roster.map(u=>({...u,at,authentication,decision:'approve'}))};
+   const roster=['상무','상무','전무','부사장','사장'].slice(8-total).map((position,i)=>({position,id:'u'+i,name:'예시'+(i+1)}));
+   const executiveApproval={state:'approved',roster,finalApproverId:roster.at(-1).id,signatures:roster.map(u=>({...u,at,authentication,decision:'approve'}))};
    const readers=roster.slice(0,4).map(u=>({...u,position:'차장',first_viewed_at:at}));
    const panel=document.querySelector('[data-executive-record]');
    const render=(item)=>panel.innerHTML=ENLApprovalSheet.render(item,[],readers);
@@ -36,11 +36,11 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
    window.enlCumulativeReportHtml=()=>'<p>가상 출력 검수</p>';
    panel.parentElement.innerHTML='<div id="modalRoot"><div class="modal" data-incident-view="qa-ink"></div></div>';
 
-  });
+  },total);
   page.setDefaultTimeout(6000);
   await page.addScriptTag({path:'management-approval-v448.js'});
-  await page.waitForFunction(()=>document.querySelectorAll('[data-ink-ref] img').length===8);
-  assert.equal(await page.evaluate(()=>new Set([...document.images].map(x=>x.src)).size),8);
+  await page.waitForFunction(n=>document.querySelectorAll('[data-ink-ref] img').length===n,total);
+  assert.equal(await page.evaluate(()=>new Set([...document.images].map(x=>x.src)).size),total);
   const toggle=page.locator('.enl-approval486-toggle'),decision=page.locator('.enl-approval486-decisions');
   const mobile=width<700;
   assert.equal(await toggle.isVisible(),mobile);
@@ -48,23 +48,24 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
   if(mobile){
    await toggle.click();assert.ok(await decision.isVisible());
    assert.equal(await toggle.getAttribute('aria-expanded'),'true');
-   assert.equal(await decision.locator('img:visible').count(),5);
+   assert.equal(await decision.locator('img:visible').count(),total-3);
    await toggle.click();assert.equal(await decision.isVisible(),false);
   }
-  const heights=await page.evaluate(()=>{
+  const heights=await page.evaluate(total=>{
    const root=document.querySelector('[data-executive-record]');
    const copy=root.cloneNode(false);root.after(copy);
    const original=data.incidents[0],list=original.officialRecord.siteSigns;
    const ink=window.qaInk;
    const result=[];
-   for(let n=-1;n<=8;n++){
+   // Only the new seven-person line can be requested now. Check older records from their saved request onward.
+   for(let n=total===7?-1:0;n<=total;n++){
     const i=structuredClone(original);
-    if(n<8)i.status='approved';
+    if(n<total)i.status='approved';
     i._syncVersion=5+Math.max(n,0);
     i.officialRecord.siteSigns.length=Math.max(0,Math.min(n,3));
     if(n>=0)i.officialRecord.signRequest={version:5,author:'site:1',chief:'site:2',names:{author:'검수자A',chief:'검수자B',safety:'검수자C'},roster:i.executiveApproval.roster};
     if(n<3){i.corrective.status='submitted';delete i.executiveApproval}
-    else{i.executiveApproval.signatures.length=n-3;if(n<8)i.executiveApproval.state='pending'}
+    else{i.executiveApproval.signatures.length=n-3;if(n<total)i.executiveApproval.state='pending'}
     copy.innerHTML=ENLApprovalSheet.render(i,[],window.qaReads)+'<div id="qa-start">본문</div>';
     const group=copy.querySelector('[data-approval-group=origin]');
     if(n===-1&&group.textContent.includes('검수자'))throw Error('person before request');
@@ -82,11 +83,11 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
     result.push([closed,expanded]);
    }
    copy.remove();return result;
-  });
+  },total);
   assert.ok(heights.every(([a,b])=>a===heights[0][0]&&b===heights[0][1]),JSON.stringify(heights));
   console.log('Stable body position',width,heights[0]);
   const prep=page.locator('[data-approval-group=origin] td').last();
-  assert.equal(await page.locator('[data-passkey-mark]').count(),4);
+  assert.equal(await page.locator('[data-passkey-mark]').count(),Math.floor(total/2));
   assert.equal(await page.locator('[data-reader-person][data-passkey-mark],[data-reader-person][data-password-mark]').count(),0);
   assert.ok((await prep.boundingBox()).height>=96);
   assert.match(await prep.textContent(),/검수자C.*2026.12.18 02:04/);
@@ -104,14 +105,14 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
    assert.equal(await page.locator('[data-password-mark]').count(),4);
    const win=await openPrint();
    await win.waitForSelector('#print:enabled');
-   assert.equal(await win.locator('[data-ink-ref] img').count(),8);
+   assert.equal(await win.locator('[data-ink-ref] img').count(),total);
    assert.equal(await win.locator('[data-reader-person] img').count(),0);
    await win.emulateMedia({media:'print'});
    assert.equal(await win.locator('.enl-approval486-toggle').count(),0);
-   assert.equal(await win.locator('[data-ink-ref] img:visible').count(),8);
+   assert.equal(await win.locator('[data-ink-ref] img:visible').count(),total);
    assert.ok(await win.evaluate(()=>[...document.querySelectorAll('td,th,time')].every(x=>x.scrollWidth<=x.clientWidth+1)),'print overflow');
    const bytes=await win.pdf({format:'A4',...(process.env.SAVE_QA?{path:'proof.pdf'}:{})});
-   assert.ok(bytes.toString('latin1').match(/\/Subtype\s*\/Image/g)?.length>=8);
+   assert.ok(bytes.toString('latin1').match(/\/Subtype\s*\/Image/g)?.length>=total);
    await win.close();
    await page.evaluate(()=>window.failInk=true);
    const missing=await openPrint();
@@ -119,7 +120,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
    assert.equal(await missing.locator('#print').count(),0);
    await missing.close();
   }
-  await page.close();console.log('PASS',width);
+  await page.close();console.log('PASS',width,total);
  }
  }finally{await b.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

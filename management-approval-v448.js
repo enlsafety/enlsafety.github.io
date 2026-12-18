@@ -138,7 +138,7 @@
      if(!live())return;
      const first=targets.filter(u=>!['executive','president'].includes(u.stage));
      const exec=targets.filter(u=>u.stage==='executive'),last=targets.filter(u=>u.stage==='president');
-     if(!stamp||![2,3].includes(first.length)||exec.length!==4||last.length!==1)throw Error('talk_roster');
+     if(!stamp||![2,3].includes(first.length)||exec.length!==3||last.length!==1)throw Error('talk_roster');
      const choice=first.find(u=>u.stage==='author')?.key;
      const plan={...base,clerk:choice,stamp};
      const missing=targets.filter(u=>!u.valid);
