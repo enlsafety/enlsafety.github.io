@@ -24,7 +24,7 @@ async function template(kind:'SIGN'){
   return {state:['APPROVED','PENDING','INSPECTING','REJECTED'].includes(t.status)?t.status:'UNKNOWN',usable:t.status==='APPROVED'&&matches,linkAndFieldsMatch:matches,variables:keys.filter(k=>vars[kind].includes(k))};
  }catch(e){return {state:String(e.message).match(/^provider_http_\d+$/)?.[0]||'LOOKUP_FAILED',usable:false,variables:[]};}
 }
-const phaseNames:Record<string,string>={author:'작성',chief:'확인',both:'작성 및 확인',safety:'검토',executive:'경영진 결재',president:'사장 최종결재'};
+const phaseNames:Record<string,string>={author:'작성',chief:'확인',both:'작성 및 확인',safety:'검토',executive:'경영진 승인',president:'사장 최종 승인'};
 async function dispatch(pool:any,spec:any){
  // Commit the claim before any paid request. An interrupted submission is never automatically replayed.
  const jobs=await pool.begin(async(t:any)=>{
@@ -44,8 +44,8 @@ async function dispatch(pool:any,spec:any){
   return sending;
  });
  await Promise.all(jobs.map(async(j:any)=>{
-  const vals:Record<string,string>={'성명':j.recipient,'사업장명':j.site_name,'서명대상':'사고보고서 재발방지조치 · '+phaseNames[j.stage],
-    '실시일':String(j.day).slice(0,10),'요청자':j.issuer,'서명토큰':'inc_'+j.token};
+  const vals:Record<string,string>={'성명':j.recipient,'사업장명':j.site_name,'서명대상':'사고보고 결재 · '+phaseNames[j.stage],
+    '실시일':/^\d{4}-\d{2}-\d{2}T.*(Z|[+-]\d\d:\d\d)$/.test(j.day)&&Number.isFinite(Date.parse(j.day))?new Date(Date.parse(j.day)+32400000).toISOString().slice(0,10):String(j.day).slice(0,10),'요청자':j.issuer,'서명토큰':'inc_'+j.token};
   const variables=Object.fromEntries(spec.variables.map((k:string)=>['#{'+k+'}',vals[k]]));
   let result='unknown',group=null;
   try{

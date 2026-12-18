@@ -19,29 +19,49 @@ function validInk(ink:any){
  return length>=60&&Math.max(right-left,bottom-top)>=32;
 }
 
-function signDocument(d:any){
- const r=d.reportDetails||{},c=d.corrective||{};
+function signDocument(d:any,hqUpload=false){
+ const r=d.reportDetails||{},c=d.corrective||{},person=d.category==='person';
+ const cost=(raw:any,pending:boolean)=>{
+  if(pending)return '확인 중';
+  const s=String(raw??'').trim().replace(/,/g,'');
+  return s&&Number.isFinite(Number(s))?Number(s).toLocaleString('ko-KR')+'원':s;
+ };
+ const leave:Record<string,string>={none:'휴업 없음',under3:'3일 미만','3plus':'3일 이상',longterm:'장기치료·중상 가능',unknown:'확인 중',fatal:'사망'};
+ const timeUnknown=d.occurrenceTimeKnown===false||d.historicalImport?.occurrenceTimeKnown===false||d.historicalTransfer?.occurredTimeKnown===false;
  const fields=[
-  ['발생 일시',d.occurredAt],['사고 유형',d.eventType],['장소',r.place],['보고자',d.reporterName],
-  ['작업 내용',r.workAction||d.job],['사고 개요',d.summary],['사고 경위',r.incidentHow||r.incidentContent||r.generatedSummary],
-  ['피해 내용',r.damageDetail||r.damagedItem||r.injuryDetail],['초동 조치',d.immediateAction],
+  ['발생 일시',d.occurredAt],['사고 구분',person?'대인':d.category==='property'?'대물':''],
+  ['사고 유형',d.eventType],['장소',r.place],['보고자',d.historicalImport?.originalReporterName||d.historicalTransfer?.originalReporterName||d.reporterName],
+  ['담당 기안자',d.pastReport?.drafterName],['담당 안전관리자',d.pastReport?.safetyManagerName],
+  [person?'부상자':'작업자',person?r.injuredName||d.injuredName:r.workerName],['담당 업무',r.job||d.job],
+  ['작업 내용',r.workAction],['사고 개요',d.summary],['사고 경위',r.incidentHow||r.incidentContent||r.generatedSummary],
+  ['피해 대상',r.damagedItem],['피해 내용',r.damageDetail||r.injuryDetail],['진단명',r.diagnosis],['의사 소견',r.doctorOpinion],
+  ['휴업 예상',person?leave[d.leaveEstimate||r.leaveEstimate]:''],
+  ['진료비',person?cost(r.medicalCost,r.medicalCostPending):''],['진료비 상세',r.medicalCostDetail],
+  ['복구 예상비',person?'':cost(r.repairCost,r.repairCostPending)],['견적 상세',r.repairCostDetail],
+  ['초동 조치',d.immediateAction],['특이사항',r.specialNote],
   ['사고원인 분석',r.causeAnalysisNote||[r.environmentCause,r.behaviorCause,r.otherCause].filter(Boolean).join('\n')],
-  ['재발방지 계획',c.planDetail||r.preventionPlan],['조치 기한',c.dueDate],['조치 내용',c.actionDetail],
-  ['시행일',c.actionDate],['완료일',c.actionCompletedDate],['조치 담당자',c.actionOwner||c.ownerName],
-  ['추가 확인사항',c.additionalNotes],['제출자',c.submittedBy],['검토 의견',c.status==='approved'?c.reviewNote:null]
+  ['근본 원인',c.rootCause!==r.causeAnalysisNote?c.rootCause:null],['최초 예방 대책',r.preventionPlan!==c.planDetail?r.preventionPlan:null],['재발방지 계획',c.planDetail],
+  ['조치 기한',c.dueDate],['조치 내용',c.actionDetail],['시행일',c.actionDate],['완료일',c.actionCompletedDate||c.completedDate],
+  ['조치 담당자',c.actionOwner||c.ownerName],['추가 확인사항',c.additionalNotes],['제출자',c.submittedBy],
+  ['검토 의견',c.status==='approved'?c.reviewNote:null]
  ].filter(([,v])=>typeof v==='string'&&v.trim());
  const files:any[]=[];
  for(const [kind,list] of [['사고',d.photos],['조치',c.afterPhotos]]){
   for(const file of Array.isArray(list)?list:[]){
    const path=file?.path,parts=typeof path==='string'?path.split('/'):[];
-   const ok=parts.length>=3&&parts[0]===(kind==='사고'?'incident':'action')&&parts[1]==='site-'+d.siteId
-     &&parts.every((s:string)=>s&&s!=='.'&&s!=='..'&&!/[\\%?#]/.test(s))&&/\.(png|jpe?g|webp|gif|pdf)$/i.test(path);
+   const ext=parts.at(-1)?.match(/\.(png|jpe?g|webp|gif|pdf|xlsx)$/i)?.[1]?.toLowerCase();
+   const safe=ext&&parts.every((s:string)=>s&&s!=='.'&&s!=='..'&&!/[\\%?#\x00-\x1f]/.test(s));
+   const digest=parts.length===4&&/^[0-9a-f]{64}$/.test(file?.sha256)&&parts[3]==='sha256-'+file.sha256+'.'+ext;
+   // HQ historical uploads are bound to the original safety reporter, creation audit and file digest.
+   const owner=parts[1]==='site-'+d.siteId||
+     (hqUpload&&kind==='사고'&&digest&&parts[1]==='hq-'+d.reporterId&&parts[2]===d.reporterId);
+   const ok=safe&&parts.length>=3&&owner&&parts[0]===(kind==='사고'?'incident':'action')&&(ext!=='xlsx'||digest);
    const inline=typeof file==='string'?file:file?.dataUrl;
-   files.push({kind,name:file?.name||'첨부자료',path:ok?path:null,
+   files.push({kind,name:file?.name||'첨부자료',format:ok?ext:'image',path:ok?path:null,
      url:typeof inline==='string'&&/^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(inline)?inline:null});
   }
  }
- return {fields,files};
+ return {fields,files,timeUnknown,investigating:r.causeAnalysisStatus==='investigating'};
 }
 // Only evidence paths on the locked report are eligible. Never sign a path from the browser.
 async function signFiles(files:any[],env:any){
@@ -58,7 +78,7 @@ async function signFiles(files:any[],env:any){
     if(j.signedURL?.startsWith('/object/sign/enl-incident-files/'))url=base+'/storage/v1'+j.signedURL;
    }
   }catch{}
-  return {name:f.name,kind:f.kind,url};
+  return {name:f.name,kind:f.kind,format:f.format,url};
  }));
 }
 export async function passwordFlow(sql:any,b:any,env:any,closing:any,executive:any,json:any){
@@ -143,8 +163,15 @@ export async function passwordFlow(sql:any,b:any,env:any,closing:any,executive:a
    await t`insert into private.enl_signature_grants(digest,job,scope,stage,source_version,source_hash,credential_tag,via_link)
     values(${await hashPW(ticket)},${jobId}::uuid,${scope},${stage},${version},${digest},${await tag()},${viaLink})`;
    if(scope==='change')return {change:true,grant:ticket};
+   const report=JSON.parse(source.original);
+   let hqUpload=false;
+   if(report.reporterId&&Array.isArray(report.photos)&&report.photos.some((f:any)=>typeof f?.path==='string'&&f.path.startsWith('incident/hq-'))){
+    const [audit]=await t`select 1 as ok from public.enl_incident_audit where incident_id=${report.id}
+      and site_id=${report.siteId} and action='create' and editor_role='safety' and editor_id=${report.reporterId} limit 1`;
+    hqUpload=!!audit;
+   }
    return {grant:ticket,stage,substitute:!!current.route?.substitute,site:current.site_name,person:actor.name,position:actor.position,
-    terms:prior?null:terms,termsId:fingerprint,document:signDocument(JSON.parse(source.original)),
+    terms:prior?null:terms,termsId:fingerprint,document:signDocument(report,hqUpload),
     note:stage==='safety'?d.officialRecord.signRequest.approvalNote||'':''};
   }
   if(!validInk(b.ink)||b.confirm!==true||b.termsId!==fingerprint||(!prior&&b.consent!==true))badPW('signature_confirm',400);
