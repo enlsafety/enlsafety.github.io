@@ -218,7 +218,7 @@
  function showReport(u,ui,rows){
   const {body,q,status,d}=ui;
   status.textContent='';
-  if(!rows.length){body.innerHTML='<p>기간 내 패스키로 완료한 전자서명이 없습니다.</p>';return}
+  if(!rows.length){body.innerHTML='<p>기간 내 완료한 전자서명이 없습니다.</p>';return}
   d.classList.add('pk-wide');
   body.innerHTML='<p>서명 완료 '+rows.length+'건 · 한국 시간</p><div class="pk-tools"><button data-print>일괄 인쇄 / PDF 저장</button><button data-json>검증 기록 저장</button></div><p>개인정보가 포함됩니다. 업무용 보관 장소에만 저장하세요.</p>';
   const content=document.createElement('div');
@@ -230,7 +230,7 @@
    const line=(label,value)=>'<div><b>'+label+'</b>　'+esc(value)+'</div>';
    article.innerHTML='<small>이앤엘　/　전자서명 증빙　·　'+tag+'</small><h3>'+esc(title)+'</h3>'+
     line('서명자',r.signer+' · '+r.affiliation)+line('서명 시각',stamp(r.consumed_at))+line('문서 번호',b.id)+
-    line('패스키 확인',stamp(r.verified_at))+(r.terms_text?line('전자서명 이용 동의',r.version+' · '+stamp(r.received_at))+line('최초 서명 문서',r.first_document)+(r.first_signature?'<b>이 문서에 서명하면서 최초 동의함</b>':'')+'<section class="pk-terms-copy">'+esc(r.terms_text)+'</section>':line('기존 동의서',r.version+' · '+String(r.signed_on).slice(0,10)+' · 등록자 '+r.collector_name))+
+    line(r.evidence?.method==='password'?'통합앱 비밀번호 확인':'패스키 확인',stamp(r.verified_at))+(r.terms_text?line('전자서명 이용 동의',r.version+' · '+stamp(r.received_at))+line('최초 서명 문서',r.first_document)+(r.first_signature?'<b>이 문서에 서명하면서 최초 동의함</b>':'')+'<section class="pk-terms-copy">'+esc(r.terms_text)+'</section>':line('기존 동의서',r.version+' · '+String(r.signed_on).slice(0,10)+' · 등록자 '+r.collector_name))+
     line('동의 기록 번호',r.consent_id)+line('문서 SHA-256',b.digest)+line('동의 내용 SHA-256',r.fingerprint)+
     '<h4>'+(x?'결재 정보 요약 · 원문은 검증 기록에 포함':'서명 문서 내용')+'</h4><section>'+esc(details)+'</section>'+
     '<h4>등록 및 승인 이력</h4>'+ (r.registration||[]).map(i=>line(({face_code:'대면 코드',mail_code:'메일 코드',register:'등록',remove:'해제',replace:'교체'})[i.event]||i.event,stamp(i.time))).join('')+
@@ -318,7 +318,7 @@
    if(!d.open)return;
    body.innerHTML=`<p class="pk-state">${registered?'등록됨 · '+new Date(since).toLocaleDateString('ko-KR'):'등록 전'}</p>
     <p>${worker?'현장관리자 또는 안전관리자에게 대면 확인을 받고 등록 코드를 요청하세요.':'등록된 회사 이메일로 인증번호를 받아 주세요. 간편 로그인은 등록한 브라우저에서 이용할 수 있습니다.'}</p>
-    <p>개인 기기에서만 등록하세요. ${worker||u.role==='executive'?'서명·결재에는 패스키가 필요합니다. ':''}${registered?'재등록하면 이전 패스키는 해제됩니다.':''}</p>
+    <p>개인 기기에서만 등록하세요. ${worker?'근로자 서명에는 패스키가 필요합니다. ':''}${registered?'재등록하면 이전 패스키는 해제됩니다.':''}</p>
     <form><label>일회용 인증번호</label><div class="pk-code"><input aria-label="일회용 인증번호" required pattern="[0-9]{6}" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="숫자 6자리">${worker?'':'<button type="button" data-mail>인증번호 받기</button>'}</div>
     <button class="pk-primary" type="submit" ${removeOnly?'hidden disabled':''}>${registered?'패스키 재등록':'패스키 등록하기'}</button>
     ${removeOnly?'<button class="pk-remove" type="submit" value="remove">간편 로그인 해제</button>':''}</form>`;

@@ -109,7 +109,16 @@ async function secureOffice(t:any,p:any,b:any,s:string,cred:any){
    from private.enl_pk_receipts r join private.enl_passkeys k on k.id=r.cred join private.enl_sign_consent c on c.id=r.consent_id left join private.enl_pk_receipts first_proof on first_proof.id=c.first_receipt
    where r.consumed_at>=${b.from}::date::timestamp at time zone 'Asia/Seoul' and r.consumed_at<(${b.to}::date+1)::timestamp at time zone 'Asia/Seoul'
     and r.signed_source is not null order by r.consumed_at limit 1001`;
- if(rows.length>1000)return fail('narrow',409);
+ const passwordRows=await t`select r.signer,r.verified_at,r.consumed_at,r.binding,r.signed_source,r.evidence,r.ink_ref,
+   r.consent_id,r.terms_text,r.received_at=r.consumed_at as first_signature,r.fingerprint,r.received_at,r.affiliation,
+   '사고보고 비밀번호 인증 1' as version,
+   (select p.binding->>'id' from private.enl_password_receipts p where p.consent_id=r.consent_id order by p.consumed_at limit 1) as first_document
+   from private.enl_password_receipts r
+   where r.consumed_at>=${b.from}::date::timestamp at time zone 'Asia/Seoul' and r.consumed_at<(${b.to}::date+1)::timestamp at time zone 'Asia/Seoul'
+   order by r.consumed_at limit 1001`;
+ if(rows.length+passwordRows.length>1000)return fail('narrow',409);
+ rows.push(...passwordRows);
+ rows.sort((a:any,b:any)=>Date.parse(a.consumed_at)-Date.parse(b.consumed_at));
  return reply({rows});
 }
 

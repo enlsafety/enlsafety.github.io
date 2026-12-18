@@ -31,7 +31,7 @@ const origin='https://safety.enlife.co.kr';
      if(body.action!=='closing_sign')return orig(body);
      window.__signCalls.push(body);return {incident:{...i,_syncVersion:i._syncVersion+1}};
     };
-    window.enlPasskeys.sign=async (u,doc)=>{window.__doc=doc;return 'fixture-only'};
+    window.enlPasswordSign=async (id,options)=>{window.__signCalls.push({id,options});return {signed:false}};
     window.dispatchEvent(new Event('enl-incidents-pulled'));
     if(!route.canSign)window.openUnifiedCorrectiveModal(i.id,currentUser());
    },{n,substitute,position});
@@ -50,8 +50,8 @@ const origin='https://safety.enlife.co.kr';
    else{
     if(role==='safety')await p.fill('#prev429Review','검토 완료');
     await btn.click();await p.waitForFunction(()=>window.__signCalls.length===1);
-    const [call,doc]=await p.evaluate(()=>[__signCalls[0],__doc]);assert.equal(doc.stage,['author','chief','safety'][n]);
-    assert.equal(call.stage,doc.stage);assert.equal(call.passkeyTicket,'fixture-only');assert.equal(doc.note,role==='safety'?'검토 완료':'');
+    const call=await p.evaluate(()=>__signCalls[0]);assert.equal(call.id,'local-proof');
+    assert.equal(call.options.note,role==='safety'?'검토 완료':'');
    }
    assert.deepEqual(errors,[]);console.log('PASS',width,position,n);
   }catch(e){console.error(errors,(await p.locator('body').innerText()).slice(-390));throw e}finally{await p.close()}

@@ -54,6 +54,7 @@ function runtime(publicActions:string[]){
  }};
 }
 export const restricted=runtime([]);
+export const incident=runtime(['health','signature_access','signature_change','signature_submit']);
 export const hasHealth=runtime(['health']);
 export const directory=runtime(['site_directory']);
 export const push=runtime(['health','dispatch']);

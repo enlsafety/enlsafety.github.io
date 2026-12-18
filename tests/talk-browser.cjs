@@ -25,16 +25,11 @@ const origin='https://safety.enlife.co.kr';
       officialRecord:{signRequest:{version:5,author:substitute?'c':'a',chief:'c'},siteSigns:[{stage:'author',name:'검수 서무',version:6,at:'2026-12-14'},{stage:'chief',name:'검수 소장',version:7,at:'2026-12-15'}].slice(0,n)}};
 
     delete i.officialRecord.signRequest;
-    data.incidents.unshift(i);
+    window.__qaIncident=i;data.incidents.unshift(i);
     const orig=window.enlIncidentApi;window.__calls=[];window.enlIncidentPullNow=async()=>true;
     let saved=false;
     if(!siteById(i.siteId))data.sites.push({id:i.siteId,name:'검수 골프장'});
     window.enlIncidentApi=async body=>{
-     if(body.action==='talk_open'){
-      if(!data.incidents.some(x=>x.id===i.id))data.incidents.unshift(i);
-      if(body.token!=='12345678-1234-1234-1234-123456789012')throw Error('token');
-      window.__open=true;return {id:i.id};
-     }
      if(body.action==='closing_status')return {route:{stage:'start',ready:true,hasChief:true,waiting:!window.__accepted}};
      if(body.action==='talk_preview'){
       const clerks=window.__multi?[{key:'site:1',name:'검수서무'},{key:'site:2',name:'신규서무'}]:[];
@@ -53,13 +48,15 @@ const origin='https://safety.enlife.co.kr';
     };
     },20);
    });
-   await p.goto(origin+'/index.html?sign=inc_12345678-1234-1234-1234-123456789012');
+   await p.goto(origin+'/index.html');
    await p.waitForURL('**/stable412.html?*');
    await p.waitForSelector('#userChip');
    const open=p.locator('#prev429Approve:enabled'),dialog=p.locator('.enl-talk-confirm[open]');
    const cancel=async()=>{await dialog.locator('[data-talk-cancel]').click();await dialog.waitFor({state:'hidden'})};
+   await p.waitForFunction(()=>window.__calls&&currentUser()?.role==='safety');
+   await p.waitForTimeout(450);
+   await p.evaluate(()=>{if(!data.incidents.some(i=>i.id==='local-proof'))data.incidents.unshift(__qaIncident);window.openUnifiedCorrectiveModal('local-proof',currentUser())});
    await open.waitFor();
-   assert.equal(await p.evaluate(()=>window.__open),true);
    assert.equal(await p.locator('[data-talk-preview], [data-executive-record] .talk-panel').count(),0);
    assert.equal(await open.textContent(),'조치 승인 및 서명 요청');
    await p.fill('#prev429Review','검수용');

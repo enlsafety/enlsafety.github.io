@@ -147,8 +147,8 @@
   const maxColumns=4;
   const renderCell=(x,readOnly)=>{
    const d=date(x.at);
-   const verified=!readOnly&&x.passkey&&d&&(x.done||x.rejected);
-   const mark=verified?' data-passkey-mark="true"':'';
+   const verified=!readOnly&&(x.passkey||x.password)&&d&&(x.done||x.rejected);
+   const mark=verified?(x.password?' data-password-mark="true"':' data-passkey-mark="true"'):'';
    const ref=verified&&/^[a-f0-9]{64}$/.test(x.inkRef)?x.inkRef:'';
    const status=verified?(x.rejected?'반려':x.state==='승인'?'승인 · 전자서명':'전자서명 완료'):x.state;
    const stamp=d&&(readOnly?e(d.short):d.full.split(' ').map(v=>'<span>'+e(v)+'</span>').join(' '));
@@ -210,13 +210,13 @@
    first=stage.map((role,n)=>{
     const stageKey=['author','chief','safety'][n];
     const m=signed.some(x=>x.stage)?signed.find(x=>x.stage===stageKey):signed[n];
-    if(m)return {id:m.id,role,name:m.name,inkRef:m.inkRef,passkey:m.authentication==='passkey',duty:m.substitute?'소장 대행':positions[n],state:(m.substitute?'소장 대행':positions[n])+' · 서명완료',at:m.at,done:true};
+    if(m)return {id:m.id,role,name:m.name,inkRef:m.inkRef,password:m.authentication==='password',passkey:m.authentication==='passkey',duty:m.substitute?'소장 대행':positions[n],state:(m.substitute?'소장 대행':positions[n])+' · 서명완료',at:m.at,done:true};
     const duty=n===0?(!req?'서무 / 소장':req.author&&req.author===req.chief?'소장 대행':'서무'):positions[n];
     const name=req?.names?.[stageKey]||(n===2&&req?.requestedByName)||'';
     return {role,duty,name,state:i.status==='approved'&&c.status==='submitted'?(req?'서명 대기':'요청 전'):'예정'};
    });
   }
-  const approver=u=>{const s=!req&&(a?.signatures||[]).find(x=>x.id===u.id&&x.decision==='approve'),r=!req&&a?.state==='rejected'&&a.rejection?.id===u.id?a.rejection:null;return {id:u.id,role:u.position||'경영진',name:u.name||'',state:s?'승인':r?'반려':a?.state==='pending'?'결재대기':'예정',at:s?.at||r?.at,done:!!s,rejected:!!r,inkRef:(s||r)?.inkRef,passkey:(s||r)?.authentication==='passkey',note:s?.note||r?.note};};
+  const approver=u=>{const s=!req&&(a?.signatures||[]).find(x=>x.id===u.id&&x.decision==='approve'),r=!req&&a?.state==='rejected'&&a.rejection?.id===u.id?a.rejection:null;return {id:u.id,role:u.position||'경영진',name:u.name||'',state:s?'승인':r?'반려':a?.state==='pending'?'결재대기':'예정',at:s?.at||r?.at,done:!!s,rejected:!!r,inkRef:(s||r)?.inkRef,password:(s||r)?.authentication==='password',passkey:(s||r)?.authentication==='passkey',note:s?.note||r?.note};};
   const decisionCols=Math.min(exec.length,maxColumns)+Math.min(final.length,maxColumns);
   const decisions=decisionCols?'<div class="enl-approval486-decisions" style="--decision-cols:'+decisionCols+'">'+group(exec.map(approver),'executives','경영진 결재')+group(final.map(approver),'president','사장 최종결재')+'</div>':'';
   return '<section class="enl-approval486" data-approval-sheet aria-label="사고보고 결재란"><div class="enl-approval486-line"><div class="enl-approval486-prep"><div class="enl-approval486-label">결재</div>'+group(first,'origin','사고보고 작성 및 검토')+'</div>'+decisions+'</div><div data-hq-readers>'+renderReaders(reads)+'</div></section>';

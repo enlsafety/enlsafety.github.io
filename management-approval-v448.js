@@ -76,10 +76,6 @@
  }
  const duties={author:'작성',both:'작성·확인',chief:'확인',safety:'검토',executive:'경영진',president:'최종결재'};
  const states={waiting:'순서 대기',queued:'발송 대기',sending:'요청 중',accepted:'솔라피 접수',failed:'접수 실패',unknown:'접수 여부 확인 필요',blocked:'발송 보류',invalid:'연락처 확인',cancelled:'요청 종료'};
- function setupKey(box){
-  const b=document.createElement('button');b.type='button';b.className='secondary';b.textContent='간편로그인 등록 · 관리';
-  b.onclick=()=>window.enlPasskeys.manage(currentUser());box.append(b);
- }
  function talkLog(box,i){
   const view=document.createElement('details');
   view.className='talk-panel';
@@ -197,34 +193,26 @@
    preview();
   };
  }
- function openTalkLink(){
-  const key='enl.incident.sign',match=location.hash.match(/^#incident-sign=([a-f0-9-]{36})$/);
-  let token=match?.[1];
+ // A link in a pre-update browser may still arrive via the old hash.
+ const oldLink=location.hash.match(/^#incident-sign=([a-f0-9-]{36})$/);
+ if(oldLink){location.replace('incident-sign.html#'+oldLink[1]);return}
+ async function passwordDialog(i,button,options){
+  const viewer=actor();
+  button.disabled=true;
   try{
-   if(token)sessionStorage.setItem(key,token);
-   else token=sessionStorage.getItem(key);
-  }catch{}
-  if(!token)return;
-  if(match&&/KAKAOTALK/i.test(navigator.userAgent))alert('패스키 서명은 카카오톡 메뉴에서 기본 브라우저로 열어 진행해 주세요. 본인 계정으로 로그인하면 해당 사고가 열립니다.');
-  const timer=setInterval(async()=>{
-   if(!document.querySelector('#userChip')||!window.enlIncidentApi||!window.openUnifiedCorrectiveModal||!currentUser?.())return;
-   clearInterval(timer);
-   const viewer=actor();
-   try{
-    const r=await window.enlIncidentApi({action:'talk_open',actor:viewer,token});
-    await window.enlIncidentPullNow(false);
-    if(currentUser()?.id!==viewer.id||currentUser()?.role!==viewer.role)return;
-    if(!data.incidents.some(i=>i.id===r.id))throw Error();
-    if(r.executive)window.enlOpenIncidentReview(r.id,false,currentUser());
-    else window.openUnifiedCorrectiveModal(r.id,currentUser());
-   }catch{alert('서명 요청을 열 수 없습니다. 수신자 본인 계정과 연결 상태를 확인하세요. 이미 처리·회수된 요청이나 7일이 지난 링크는 사용할 수 없습니다.')}
-   finally{
-    try{sessionStorage.removeItem(key)}catch{}
-    if(match&&!/KAKAOTALK/i.test(navigator.userAgent)&&location.hash===match[0])history.replaceState(history.state,'',location.pathname+location.search);
+   const {signed,changed}=await window.enlPasswordSign(i.id,options);
+   if(!button.isConnected||currentUser()?.id!==viewer.id||currentUser()?.role!==viewer.role)return;
+   if(changed){
+    closeModal();window.enlDeviceAuth?.clear();
+    alert('통합앱 비밀번호가 변경되었습니다. 다음 로그인부터 새 비밀번호를 사용하세요.');
+    location.reload();return;
    }
-  },500);
+   if(!signed)return;
+   closeModal();await window.enlIncidentPullNow(false);
+   if(currentUser()?.id===viewer.id)renderShell(currentUser());
+  }catch{alert('서명 화면을 새로고침하고 처리 상태를 확인하세요.')}
+  finally{button.disabled=false}
  }
- openTalkLink();
  async function mountClosing(modal,box,i,u){
   if(i.status!=='approved'||i.corrective?.status!=='submitted'||!['field','safety'].includes(u.role))return;
   const viewer=actor(),version=i._syncVersion,id=i.id;
@@ -256,10 +244,8 @@
    if(review)button.hidden=true;
    return;
   }
-  setupKey(box);
-  msg.textContent=label+' 서명 대기 · '+duty;
 
-  const text={author:'사고보고와 조치결과를 작성자로서 확인했습니다.',chief:'현장소장으로서 사고 내용과 재발방지조치 이행을 확인했습니다.',safety:'안전관리자로서 재발방지조치의 적정성을 검토했습니다. 작성·확인·검토 서명이 모두 완료되면 경영진에게 자동 발송합니다.'}[stage];
+
   msg.textContent='내 서명 차례 · '+label+' ('+duty+')';
   if(!review){
    button.type='button';button.className='primary';button.dataset.closingSign=stage;
@@ -273,34 +259,12 @@
    if(stage==='safety'&&!review){window.openUnifiedCorrectiveModal(id,currentUser());return}
    const opinion=note?.value.trim()||'';
    if(opinion.length>2000)return alert('검토 의견은 2,000자까지 입력하세요.');
-   if(!confirm(text+'\n\n'+(substitute&&stage==='author'?'서무가 없어 소장이 작성합니다. 작성 후 확인 서명을 별도로 진행하세요.\n':'')+u.name+' 님의 패스키로 '+label+' 서명을 진행할까요?'))return;
-   const controls=[button,note,review?.querySelector('#prev429Reject')].filter(Boolean);
-   controls.forEach(b=>b.disabled=true);
-   let ticket;
-   try{
-    ticket=await window.enlPasskeys.sign(u,{kind:'closing',id,version,stage,note:opinion});
-    if(!live()||!ticket)return;
-    const result=await window.enlIncidentApi({action:'closing_sign',actor:viewer,incidentId:id,expectedVersion:version,stage,note:opinion,passkeyTicket:ticket},20000);
-    if(!live())return;
-    window.enlAcceptSavedIncident(result.incident);closeModal();renderShell(currentUser());
-    if(stage==='author'&&substitute){alert('작성 서명을 저장했습니다. 조치 이행 내용을 확인한 뒤 확인란에 별도로 서명해 주세요.');window.openUnifiedCorrectiveModal(id,currentUser())}
-    else alert(result.incident.executiveApproval?.state==='pending'?'세 서명이 완료되어 경영진 4명에게 결재를 요청했습니다.':'서명을 저장했습니다. 나머지 서명이 완료되면 경영진에게 자동 발송됩니다.');
-   }catch(err){
-    if(live())alert(!ticket?window.enlPasskeys.message(err):'서명 결과를 확인하지 못했습니다. 새로고침 후 최신 문서와 결재 순서를 확인하세요.');
-   }finally{controls.forEach(b=>b.disabled=false)}
+   await passwordDialog(i,button,{note:opinion});
   };
   if(review)review.onsubmit=submit;else button.onclick=submit;
  }
  async function decide(i,decision,button){
-  const note=decision==='reject'?prompt('반려 사유를 입력해 주세요.'):'';if(decision==='reject'&&!note?.trim())return;
-  if(!confirm(decision==='approve'?'사고보고와 재발방지조치를 확인하고 결재할까요?':'반려하고 안전관리자에게 재검토를 요청할까요?'))return;
-  button.disabled=true;const requestActor=actor();
-  try{
-    let passkeyTicket;
-    try{passkeyTicket=await window.enlPasskeys.sign(currentUser(),{id:i.id,version:i._syncVersion,round:i.executiveApproval.round,decision,note:note||''})}
-    catch(e){alert(window.enlPasskeys.message(e));return}
-    if(currentUser()?.id!==requestActor.id||!button.isConnected)return;
-    const r=await window.enlIncidentApi({action:'executive_decide',passkeyTicket,incidentId:i.id,expectedVersion:i._syncVersion,approvalRound:i.executiveApproval.round,actor:requestActor,decision,note:note||''});if(currentUser()?.id!==requestActor.id)return;window.enlAcceptSavedIncident(r.incident);closeModal();renderShell(currentUser());alert(r.incident.status==='closed'?'사장 최종결재가 완료되어 종결되었습니다. 문서번호: '+r.incident.officialRecord.documentNumber:decision==='reject'?'안전관리자에게 재검토를 요청했습니다.':r.incident.executiveApproval.stage==='president'?'경영진 결재가 모두 완료되어 사장 최종결재를 요청했습니다.':'결재를 완료했습니다. 다른 경영진의 결재를 기다립니다.');}catch(err){alert(error(err));}finally{button.disabled=false;}
+  await passwordDialog(i,button,{decision});
  }
  async function printDocument(i){
   if(!canPrintFinal(i,currentUser?.()))return alert('이 종결보고서를 출력할 권한이 없습니다.');
@@ -452,7 +416,6 @@
   if(u.role==='safety'&&i.officialRecord?.signRequest?.cycle)talkLog(box,i);
   modal.querySelector('[data-approval-decisions]')?.remove();
   if(u.role==='executive'&&u.active!==false&&pendingReview(i)&&policy().canDecide(a,u.id)){
-   setupKey(box);
    const footer=document.createElement('footer');footer.dataset.approvalDecisions='';footer.setAttribute('aria-label','사고보고 결재');
    for(const [d,label] of [['approve',policy().describe(a).stage==='president'?'사장 최종결재':'결재 승인'],['reject','반려']]){const b=document.createElement('button');b.textContent=label;b.className=d==='approve'?'primary':'secondary';b.type='button';b.onclick=()=>decide(i,d,b);footer.appendChild(b)}
    modal.appendChild(footer);

@@ -1,6 +1,7 @@
+import {passwordFlow} from "./incident-password.ts";
 import {talkAction,advanceTalk} from './incident-talk.ts';
 import './incident-cause-model.js';
-import { hasHealth as Deno, isAllowedOrigin } from "../_shared/device-runtime.ts";
+import { incident as Deno, isAllowedOrigin } from "../_shared/device-runtime.ts";
 import { formDraftRequest, consumeFormDraft } from "./form-drafts.ts";
 import { platformRequest, serviceAllowed } from "./platform-api.ts";
 import "./site-contract-v451.js";
@@ -11,7 +12,7 @@ import postgres from "npm:postgres@3.4.5";
 
 const ORIGIN="https://enlsafety.github.io";
 const APP="incident-report-v2";
-const VERSION="4.8.13-ink-v1";
+const VERSION="4.8.13-sign-v2";
 const cors={"Access-Control-Allow-Origin":ORIGIN,"Access-Control-Allow-Headers":"content-type, x-client-info, apikey, authorization, x-enl-app","Access-Control-Allow-Methods":"POST, OPTIONS","Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"};
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:cors});
 const clean=(v:any)=>String(v??"").trim();
@@ -144,16 +145,17 @@ async function incidentInk(sql:any,record:any){
   const marks=[...(official?.siteSigns||[]),...(approval?.state==='recalled'?[]:approval?.signatures||[])];
   if(approval?.state==='rejected'&&approval.rejection)marks.push(approval.rejection);
   const refs=new Map<string,any>();
-  for(const mark of marks)if(mark?.authentication==='passkey'&&/^[a-f0-9]{64}$/.test(mark.inkRef))refs.set(mark.inkRef,mark);
+  for(const mark of marks)if(['passkey','password'].includes(mark?.authentication)&&/^[a-f0-9]{64}$/.test(mark.inkRef))refs.set(mark.inkRef,mark);
   const result:Record<string,any>={};
   if(!refs.size)return result;
-  const rows=await sql`select account_key,binding,evidence->>'payload' as proof from private.enl_pk_receipts
+  const rows=await sql`select account_key,binding,evidence->>'payload' as proof,'passkey' as method from private.enl_pk_receipts
     where binding->>'id'=${record.id} and binding->>'type' in ('closing','executive')
-    and consumed_at is not null and evidence->'userVerified'='true'::jsonb`;
+    and consumed_at is not null and evidence->'userVerified'='true'::jsonb
+    union all select account_key,binding,evidence->>'payload','password' from private.enl_password_receipts where binding->>'id'=${record.id}`;
   for(const row of rows){
     if(!row.proof)continue;
     const ref=await sha256Hex(row.proof),m=refs.get(ref),b=row.binding;
-    if(!m||row.account_key!==(m.role==='field'?'site:':'hq:')+m.id)continue;
+    if(!m||m.authentication!==row.method||row.account_key!==(m.role==='field'?'site:':'hq:')+m.id)continue;
     if(b.type==='closing'){
       if(!m.stage||b.path?.stage!==m.stage||b.path.cycle!==official?.signRequest?.cycle)continue;
     }else if(!m.decision||b.decision!==m.decision||b.round!==approval?.round)continue;
@@ -230,6 +232,68 @@ function normalizeLifecycle(prev:any,next:any,actor:any,now:string){
   const cs=clean(next?.corrective?.status);if(clean(next.status)==="closed"&&cs!=="approved"){next.status=clean(next.approvedAt)?"approved":"reported";next.closedAt=null;}return next;
 }
 
+// Both authentication methods share the same row-locked approval transaction.
+async function applyClosing(sql:any,prev:any,actor:any,note:string,route:any,digest:string,now:string,signatureProof:any){
+  const id=prev.id,version=versionOf(prev._syncVersion);
+  const next=structuredClone(prev),official=next.officialRecord||{},siteId=prev.siteId;
+  const mark={id:actor.id,name:actor.name,position:actor.position,role:actor.role,stage:route.stage,substitute:route.stage==='author'&&route.substitute,at:now,...signatureProof,version:version+1,digest};
+  const req=official.signRequest;
+  official.siteSigns=[...official.siteSigns,{...mark,note}];
+  const done=official.siteSigns.length===3;
+  if(done){
+    const safety=official.siteSigns.find((x:any)=>x.stage==='safety');
+    if(!safety||new Set(official.siteSigns.map((x:any)=>x.stage)).size!==3)rejectWrite('talk_changed');
+    const c=next.corrective;
+    Object.assign(c,{status:'approved',reviewNote:safety.note,reviewedBy:safety.name,reviewedById:safety.id,reviewedAt:safety.at,lastModifiedBy:actor.name,lastModifiedAt:now,lastModifiedRole:actor.role});
+    c.reviewHistory=[...(c.reviewHistory||[]),{action:'prevention_action_confirmed',by:safety.name,byId:safety.id,at:safety.at,note:safety.note}];
+    const roster=req.roster;
+    const presidents=roster.filter((globalThis as any).ENLExecutiveApproval.isPresident);
+    if(presidents.length!==1||roster.length!==5)rejectWrite("president_approver_required");
+    next.status="approved";next.closedAt=null;
+    next.executiveApproval={state:"pending",mode:"parallel_then_president",stage:"parallel",finalApproverId:presidents[0].id,finalRequestedAt:null,round:Number(prev?.executiveApproval?.round||0)+1,requestedAt:now,requestedBy:safety.id,roster,signatures:[],history:prev?.executiveApproval?.history||[]};
+    official.safetyActionApproval={id:safety.id,name:safety.name,role:safety.role,position:safety.position,at:safety.at,proof:safety.authentication};
+  }
+  official.lastModified={id:actor.id,name:actor.name,role:actor.role,position:actor.position,at:now};
+  Object.assign(next,{officialRecord:official,_syncBaseVersion:version,_syncMutationId:'closing:'+crypto.randomUUID(),updatedAt:now,lastModifiedAt:now,lastModifiedBy:actor.name,lastModifiedRole:actor.role,lastModifiedPosition:actor.position});
+  const [saved]=await sql`update public.enl_incident_shared set payload=${sql.json(next)}::jsonb,updated_at=${now} where incident_id=${id} returning payload`;
+  const after=parsePayload(saved.payload);
+  if(after._syncVersion!==version+1)throw Error('enl_sync_conflict_version');
+  if(done)await advanceTalk(sql,after);
+  await writeAudit(sql,id,siteId,done?semanticAction(prev,after,'approved','',''):'acknowledge',actor,prev,after,now);
+  return after;
+}
+async function applyExecutive(sql:any,prev:any,actor:any,note:string,decision:string,now:string,signatureProof:any){
+  const incidentId=prev.id,ap=prev.executiveApproval;
+  if(!ap||ap.state!=='pending'||!(globalThis as any).ENLExecutiveApproval.canDecide(ap,actor.id))rejectWrite('approval_turn_not_ready');
+  const next=structuredClone(prev),a=next.executiveApproval;
+  const signature={id:actor.id,name:actor.name,position:actor.position,role:actor.role,at:now,note,decision,...signatureProof};
+  if(decision==='reject'){
+    a.state='rejected';a.history=[...(a.history||[]),{round:a.round,requestedAt:a.requestedAt,mode:a.mode,stage:a.stage,finalApproverId:a.finalApproverId,finalRequestedAt:a.finalRequestedAt,roster:a.roster,signatures:a.signatures,rejection:signature}];a.rejection=signature;
+    next.corrective.status='submitted';next.corrective.reviewNote=note;
+  }else{
+    a.signatures=[...(a.signatures||[]),signature];
+    const updated=(globalThis as any).ENLExecutiveApproval.describe(a);
+    a.stage=updated.stage;
+    if(updated.stage==='president'&&!a.finalRequestedAt)a.finalRequestedAt=now;
+    if(actor.id===updated.president.id&&a.roster.every((u:any)=>updated.approved(u.id))){
+      a.state='approved';a.completedAt=now;next.status='closed';next.closedAt=now;
+      const year=new Date(Date.parse(now)+9*3600000).getUTCFullYear();
+      const seq=await sql`insert into public.enl_document_counters(year,last_number) values(${year},1) on conflict(year) do update set last_number=enl_document_counters.last_number+1 returning last_number`;
+      const documentNumber=`ENL-ACC-${year}-${String(seq[0].last_number).padStart(5,'0')}`;
+      next.officialRecord={...next.officialRecord,documentNumber,finalApproval:{id:actor.id,name:actor.name,role:actor.role,at:now,method:'parallel_then_president',signatures:a.signatures}};
+    }
+  }
+  next._syncBaseVersion=versionOf(prev._syncVersion);next._syncMutationId='executive:'+crypto.randomUUID();next.updatedAt=now;next.lastModifiedAt=now;next.lastModifiedBy=actor.name;next.lastModifiedRole=actor.role;
+  if(next.status==='closed')next.officialRecord.finalHash=await finalHash(next);
+  await sql`select set_config('enl.executive_decision','1',true)`;
+  const saved=await sql`update public.enl_incident_shared set payload=${sql.json(next)}::jsonb,updated_at=${now} where incident_id=${incidentId} returning payload`;
+  const after=parsePayload(saved[0].payload);
+  if(after.status==='closed')await sql`insert into public.enl_final_documents(incident_id,document_number,payload,created_at) values(${incidentId},${after.officialRecord.documentNumber},${sql.json(after)}::jsonb,${now})`;
+  if(after.executiveApproval?.state==='pending'&&after.executiveApproval.stage==='president'&&ap.stage!=='president')await advanceTalk(sql,after);
+  await writeAudit(sql,incidentId,prev.siteId,after.status==='closed'?'final_approval':'acknowledge',actor,prev,after,now);
+  return after;
+}
+
 Deno.serve(async(req:Request)=>{
   if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
   if(req.method!=="POST")return json({ok:false,message:"method_not_allowed"},405);
@@ -240,6 +304,14 @@ Deno.serve(async(req:Request)=>{
   const dbUrl=Deno.env.get("SUPABASE_DB_URL")||"";if(!dbUrl)return json({ok:false,message:"server_not_configured"},500);
   const now=new Date().toISOString(),sql=postgres(dbUrl,{prepare:false,max:4,connect_timeout:5,idle_timeout:2});
   try{
+    if(['signature_access','signature_change','signature_submit'].includes(action)){
+      try{return await passwordFlow(sql,body,Deno.env,applyClosing,applyExecutive,json)}
+      catch(e:any){
+        if(e?.httpStatus&&String(e.message).startsWith('signature_'))return json({ok:false,message:e.message},e.httpStatus);
+        console.error('incident signature transaction failed',e?.code||e?.name||'unknown');
+        return json({ok:false,message:'signature_unavailable'},503);
+      }
+    }
     let actor=await verifyActor(sql,body,true);if(!actor)return json({ok:false,message:"auth_proof_required"},403);
 
     if(action==="incident_ink"){
@@ -502,31 +574,7 @@ Deno.serve(async(req:Request)=>{
         const doc={type:'closing',id,version:body.expectedVersion,path:route,note,digest:row.digest};
         const [proof]=await sql`select private.enl_pk_consume(${accountKey},${await sha256Hex(body.deviceSession||'')},${String(body.passkeyTicket||'')},${JSON.stringify(doc)}::text::jsonb) as receipt`;
         if(!proof||proof.receipt==='deny'||proof.receipt==='legacy')return json({ok:false,message:'passkey_required'},403);
-        const next=structuredClone(prev),official=next.officialRecord||{},siteId=row.site_id;
-        const mark={id:actor.id,name:actor.name,position:actor.position,role:actor.role,stage:route.stage,substitute:route.stage==='author'&&route.substitute,at:now,authentication:'passkey',inkRef:await receiptRef(sql,proof.receipt),version:version+1,digest:row.digest};
-        const req=official.signRequest;
-        official.siteSigns=[...official.siteSigns,{...mark,note}];
-        const done=official.siteSigns.length===3;
-        if(done){
-          const safety=official.siteSigns.find((x:any)=>x.stage==='safety');
-          if(!safety||new Set(official.siteSigns.map((x:any)=>x.stage)).size!==3)rejectWrite('talk_changed');
-          const c=next.corrective;
-          Object.assign(c,{status:'approved',reviewNote:safety.note,reviewedBy:safety.name,reviewedById:safety.id,reviewedAt:safety.at,lastModifiedBy:actor.name,lastModifiedAt:now,lastModifiedRole:actor.role});
-          c.reviewHistory=[...(c.reviewHistory||[]),{action:'prevention_action_confirmed',by:safety.name,byId:safety.id,at:safety.at,note:safety.note}];
-          const roster=req.roster;
-          const presidents=roster.filter((globalThis as any).ENLExecutiveApproval.isPresident);
-          if(presidents.length!==1||roster.length!==5)rejectWrite("president_approver_required");
-          next.status="approved";next.closedAt=null;
-          next.executiveApproval={state:"pending",mode:"parallel_then_president",stage:"parallel",finalApproverId:presidents[0].id,finalRequestedAt:null,round:Number(prev?.executiveApproval?.round||0)+1,requestedAt:now,requestedBy:safety.id,roster,signatures:[],history:prev?.executiveApproval?.history||[]};
-          official.safetyActionApproval={id:safety.id,name:safety.name,role:safety.role,position:safety.position,at:safety.at,proof:'passkey'};
-        }
-        official.lastModified={id:actor.id,name:actor.name,role:actor.role,position:actor.position,at:now};
-        Object.assign(next,{officialRecord:official,_syncBaseVersion:version,_syncMutationId:'closing:'+crypto.randomUUID(),updatedAt:now,lastModifiedAt:now,lastModifiedBy:actor.name,lastModifiedRole:actor.role,lastModifiedPosition:actor.position});
-        const [saved]=await sql`update public.enl_incident_shared set payload=${sql.json(next)}::jsonb,updated_at=${now} where incident_id=${id} returning payload`;
-        const after=parsePayload(saved.payload);
-        if(after._syncVersion!==version+1)throw Error('enl_sync_conflict_version');
-        if(done)await advanceTalk(sql,after);
-        await writeAudit(sql,id,siteId,done?semanticAction(prev,after,'approved','',''):'acknowledge',actor,prev,after,now);
+        const after=await applyClosing(sql,prev,actor,note,route,row.digest,now,{authentication:'passkey',inkRef:await receiptRef(sql,proof.receipt)});
         return json({ok:true,incident:after});
       });
     }
@@ -585,32 +633,7 @@ Deno.serve(async(req:Request)=>{
           'digest',encode(sha256(convert_to(private.enl_talk_document(payload::jsonb,${String(expected)})::text,'UTF8')),'hex'))) as receipt
           from public.enl_incident_active where incident_id=${incidentId}`;
         if(!proof||proof.receipt==='deny')return json({ok:false,message:'passkey_required'},403);
-        const next=structuredClone(prev),a=next.executiveApproval;
-        const signature={id:actor.id,name:actor.name,position:actor.position,role:actor.role,at:now,note,decision,...(proof.receipt==='legacy'?{}:{authentication:'passkey',inkRef:await receiptRef(sql,proof.receipt)})};
-        if(decision==='reject'){
-          a.state='rejected';a.history=[...(a.history||[]),{round:a.round,requestedAt:a.requestedAt,mode:a.mode,stage:a.stage,finalApproverId:a.finalApproverId,finalRequestedAt:a.finalRequestedAt,roster:a.roster,signatures:a.signatures,rejection:signature}];a.rejection=signature;
-          next.corrective.status='submitted';next.corrective.reviewNote=note;
-        }else{
-          a.signatures=[...(a.signatures||[]),signature];
-          const updated=(globalThis as any).ENLExecutiveApproval.describe(a);
-          a.stage=updated.stage;
-          if(updated.stage==='president'&&!a.finalRequestedAt)a.finalRequestedAt=now;
-          if(actor.id===updated.president.id&&a.roster.every((u:any)=>updated.approved(u.id))){
-            a.state='approved';a.completedAt=now;next.status='closed';next.closedAt=now;
-            const year=new Date(Date.parse(now)+9*3600000).getUTCFullYear();
-            const seq=await sql`insert into public.enl_document_counters(year,last_number) values(${year},1) on conflict(year) do update set last_number=enl_document_counters.last_number+1 returning last_number`;
-            const documentNumber=`ENL-ACC-${year}-${String(seq[0].last_number).padStart(5,'0')}`;
-            next.officialRecord={...next.officialRecord,documentNumber,finalApproval:{id:actor.id,name:actor.name,role:actor.role,at:now,method:'parallel_then_president',signatures:a.signatures}};
-          }
-        }
-        next._syncBaseVersion=versionOf(prev._syncVersion);next._syncMutationId='executive:'+crypto.randomUUID();next.updatedAt=now;next.lastModifiedAt=now;next.lastModifiedBy=actor.name;next.lastModifiedRole=actor.role;
-        if(next.status==='closed')next.officialRecord.finalHash=await finalHash(next);
-        await sql`select set_config('enl.executive_decision','1',true)`;
-        const saved=await sql`update public.enl_incident_shared set payload=${sql.json(next)}::jsonb,updated_at=${now} where incident_id=${incidentId} returning payload`;
-        const after=parsePayload(saved[0].payload);
-        if(after.status==='closed')await sql`insert into public.enl_final_documents(incident_id,document_number,payload,created_at) values(${incidentId},${after.officialRecord.documentNumber},${sql.json(after)}::jsonb,${now})`;
-        if(after.executiveApproval?.state==='pending'&&after.executiveApproval.stage==='president'&&ap.stage!=='president')await advanceTalk(sql,after);
-        await writeAudit(sql,incidentId,clean(row.site_id),after.status==='closed'?'final_approval':'acknowledge',actor,prev,after,now);
+        const after=await applyExecutive(sql,prev,actor,note,decision,now,proof.receipt==='legacy'?{}:{authentication:'passkey',inkRef:await receiptRef(sql,proof.receipt)});
         return json({ok:true,incident:readerIncident(after)});
       });
     }
