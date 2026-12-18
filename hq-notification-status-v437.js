@@ -90,7 +90,7 @@
   function renderSummary(data){
     const h=host();if(!h)return;
     const s=data?.summary||{};
-    const html=`<div class="enl437-host-title"><h3>경영진 앱·알림 상태</h3><button type="button" class="enl437-refresh" id="enl437Refresh">상태 새로고침</button></div><div id="enl437Summary" class="enl437-summary"><div class="enl437-card"><small>경영진·관리자</small><b>${Number(s.total||0)}</b></div><div class="enl437-card ready"><small>푸시 정상</small><b>${Number(s.ready||0)}</b></div><div class="enl437-card warn"><small>푸시 확인 필요</small><b>${Number(s.needsCheck||0)}</b></div><div class="enl437-card off"><small>푸시 미설정</small><b>${Number(s.notConfigured||0)}</b></div><div class="enl437-card ready"><small>이메일 ON</small><b>${Number(s.emailEnabled||0)} / ${Number(s.total||0)}</b></div><div class="enl437-summary-note">푸시 상태와 이메일 등록 상태를 함께 확인합니다. 관리자·경영진의 긴급사고는 앱 내 OFF 설정과 관계없이 강제 알림 대상입니다.</div></div>`;
+    const html=`<div class="enl437-host-title"><h3>경영진 앱·알림 상태</h3><button type="button" class="enl437-refresh" id="enl437Refresh">상태 새로고침</button></div><div id="enl437Summary" class="enl437-summary"><div class="enl437-card"><small>경영진·관리자</small><b>${Number(s.total||0)}</b></div><div class="enl437-card ready"><small>푸시 정상</small><b>${Number(s.ready||0)}</b></div><div class="enl437-card warn"><small>푸시 확인 필요</small><b>${Number(s.needsCheck||0)}</b></div><div class="enl437-card off"><small>푸시 미설정</small><b>${Number(s.notConfigured||0)}</b></div><div class="enl437-card ready"><small>이메일 등록</small><b>${(data?.users||[]).filter(u=>u.email).length} / ${Number(s.total||0)}</b></div><div class="enl437-summary-note">긴급사고는 수신 설정과 관계없이 지정된 대상에게 앱 푸시와 이메일로 알립니다.</div></div>`;
     if(h.innerHTML!==html)h.innerHTML=html;
     const refresh=document.getElementById('enl437Refresh');if(refresh)refresh.onclick=()=>decorate(true);
   }
@@ -147,7 +147,7 @@
       let cell=row.querySelector('.enl437-statuscell');
       if(!cell){cell=document.createElement('div');cell.className='enl437-statuscell';const actions=row.querySelector('.sa415-hq-actions');row.insertBefore(cell,actions||null)}
       const st=stateInfo(x);
-      const emailCls=!x.email?'missing':x.emailEnabled===false?'off':'on',emailText=!x.email?'이메일 미등록':x.emailEnabled===false?`이메일 OFF · ${x.email}`:`이메일 ON · ${x.email}`;
+      const emailCls=x.email?'on':'missing',emailText=x.email||'이메일 미등록';
       const html=`<span class="enl437-badge ${st.cls}">${esc(st.label)}</span><div class="enl437-meta">${esc(deviceText(x))}<br>최근 확인 ${esc(fmtDate(x.lastSeenAt))}</div><div class="enl437-email ${emailCls}">${esc(emailText)}</div><div class="enl437-testresult">${esc(testText(x))}</div>`;
       if(cell.innerHTML!==html)cell.innerHTML=html;
       const actions=row.querySelector('.sa415-hq-actions');

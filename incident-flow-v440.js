@@ -19,7 +19,7 @@
   const siteName=id=>{try{return siteById?.(id)?.name||window.ENL_SITE_DIRECTORY?.find(s=>String(s.id)===String(id))?.name||id||'-'}catch(e){return id||'-'}};
   const incident=id=>(data?.incidents||[]).find(i=>String(i.id)===String(id));
   const persistAttachments=arr=>(arr||[]).map(a=>typeof window.enlPersistAttachment==='function'?window.enlPersistAttachment(a):a);
-  let activeId='',supplementFiles=[],patchQueued=false;
+  let supplementFiles=[],patchQueued=false;
 
   const STATUS={
     reported:'즉시보고 검토대기',
@@ -526,7 +526,9 @@
 
   function decorateIncidentModal(id,override=null){
     const i=override||incident(id),u=currentUser?.(),modal=document.querySelector('#modalRoot .modal');if(!i||!u||!modal||modal.querySelector('#wf440RequestForm,#official439DeleteForm,#prev429PlanForm,#prev429FieldForm,#prev429ReviewForm'))return;
-    activeId=String(i.id);modal.dataset.wf440Incident=activeId;
+    // Only the report opener owns the incident ID. A later modal may be an account editor.
+    if(modal.dataset.incidentView!==String(i.id))return;
+    modal.dataset.wf440Incident=String(i.id);
     const decorSig=[i._syncVersion||0,i.updatedAt||'',i.status||'',i.supplement?.status||'',i.corrective?.status||'',(i.acknowledgements||[]).length].join('|');
     if(modal.dataset.wf440DecorSig===decorSig)return;
     modal.dataset.wf440DecorSig=decorSig;
@@ -582,25 +584,14 @@
     box.querySelectorAll('[data-wf440-reader-open]').forEach(b=>b.onclick=()=>window.enlOpenIncidentReview?.(b.dataset.wf440ReaderOpen,isSafety(u),u));
   }
 
-  function wrapOpen(name){
-    const base=window[name];if(typeof base!=='function'||base.__wf440)return;
-    const wrapped=function(id){activeId=String(id||'');const out=base.apply(this,arguments);setTimeout(()=>decorateIncidentModal(activeId),0);setTimeout(()=>decorateIncidentModal(activeId),90);return out};wrapped.__wf440=true;window[name]=wrapped;
-    try{if(name==='openIncidentModal')openIncidentModal=wrapped}catch(e){}
-  }
-  wrapOpen('enlOpenIncidentReview');wrapOpen('openIncidentModal');
-
   function patchAll(){
     patchQueued=false;patchImmediateForm();patchReaderPending();
-    const u=currentUser?.(),root=document.getElementById('view');
-    const modal=document.querySelector('#modalRoot .modal');if(modal&&activeId)decorateIncidentModal(activeId);
+    const id=document.querySelector('#modalRoot .modal[data-incident-view]')?.dataset.incidentView;
+    if(id)decorateIncidentModal(id);
   }
   function queuePatch(){if(patchQueued)return;patchQueued=true;requestAnimationFrame(patchAll)}
 
   ensureCss();
-  document.addEventListener('click',e=>{
-    const row=e.target?.closest?.('[data-inc-id],[data-manager-inc],[data-safety-inc],[data-reader-open],[data-lifecycle-open]');
-    if(row){activeId=String(row.dataset.incId||row.dataset.managerInc||row.dataset.safetyInc||row.dataset.readerOpen||row.dataset.lifecycleOpen||'');setTimeout(()=>decorateIncidentModal(activeId),80)}
-  },true);
   document.addEventListener('input',e=>{if(e.target?.matches?.('#unifiedReportForm [required],#wf440SupplementForm [required]'))fieldState(e.target)},true);
   const mo=new MutationObserver(queuePatch);mo.observe(document.body,{childList:true,subtree:true});
   queuePatch();

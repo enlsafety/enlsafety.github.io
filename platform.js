@@ -98,7 +98,9 @@
       try{const r=await api({action:'platform_notices'});if(!window.enlWorkspaceNodeAlive(host))return;
         for(const item of r.rows){
           const row=document.createElement('div');row.className='notice-row';row.innerHTML='<strong>'+names[item.key]+'</strong>';
-          for(const [key,label] of [['push','앱 푸시'],['email','이메일']]){
+          const channels=[['push','앱 푸시']];
+          if(item.key!=='incident')channels.push(['email','이메일']);
+          for(const [key,label] of channels){
             const b=document.createElement('button');b.type='button';b.setAttribute('role','switch');b.setAttribute('aria-label',names[item.key]+' '+label);
             const paint=()=>{b.setAttribute('aria-checked',String(item[key]));b.textContent=label+' '+(item[key]?'ON':'OFF')};paint();
             b.onclick=async()=>{const enabled=!item[key];row.inert=true;
@@ -106,7 +108,11 @@
               catch{status.textContent='저장 결과를 확인하지 못했습니다. 다시 조회해 주세요.'}
               finally{row.inert=false}
             };row.append(b);
-          }list.append(row);
+          }
+          if(item.key==='incident'){
+            const text=document.createElement('small');text.textContent='긴급 시에만 이메일';row.append(text);
+          }
+          list.append(row);
         }status.textContent='';
       }catch{status.textContent='설정을 불러오지 못했습니다.';const b=document.createElement('button');b.textContent='다시 조회';b.onclick=load;list.append(b);}
     }

@@ -117,7 +117,7 @@ function fixtureBook(){
    assert.deepEqual(imports,['preview','apply']);assert.equal(await p.locator('#registrationSite option[value=s98]').count(),1);
    await box.locator('[data-clear]').click();
   }
-  const search=body.locator('input[type=search]');
+  const search=p.locator('[data-name-phone]:visible');
   await search.fill('0100000');assert.equal(await rows.count(),1);await search.fill('');
   if(process.env.SNAP)await p.screenshot({path:'../'+role+width+'.png',fullPage:true});
   if(!admin){
@@ -154,8 +154,8 @@ function fixtureBook(){
   accept=true;await body.locator('[data-retire=test]').click();
   await body.locator('.pm434-row.inactive').filter({hasText:'이름 수정'}).waitFor();
   assert.equal(retired,1);assert.equal(people.length,4);
-  await body.locator('select').selectOption('off');assert.equal(await rows.count(),2);
-  await body.locator('select').selectOption('all');
+  await body.locator('[data-status]').selectOption('off');assert.equal(await rows.count(),2);
+  await body.locator('[data-status]').selectOption('all');
   if(admin){
    await p.locator('[data-actions]').getByText('일반근로자 일괄 등록').click();
    await p.selectOption('#sa415BatchEmployment','일용직');

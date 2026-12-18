@@ -101,7 +101,11 @@ async function run(){const sent=[];
    assert.equal(sent.length,before+n);
    assert.equal(await f.dispatch(f.sql,spec),0);
  }
- await f.db.exec(read("supabase/migrations/20261030004902_executive_closure.sql"));let checks=0;const check=(condition,label)=>{assert.ok(condition,label);checks++;};
+ await f.db.exec(read("supabase/migrations/20261030004902_executive_closure.sql"));
+ await f.db.exec(`create table if not exists public.enl_push_config(id integer primary key,approval_email_test_copy_enabled boolean);
+ insert into public.enl_push_config(id,approval_email_test_copy_enabled) values (1,true) on conflict (id) do update set approval_email_test_copy_enabled=true;`);
+ await f.db.exec(read('supabase/migrations/20261218075651_incident_email_urgent_only.sql'));
+ let checks=0;const check=(condition,label)=>{assert.ok(condition,label);checks++;};
  const base={id:'qa-final-normal',siteId:'qa-site',status:'reported',category:'property',summary:'가상 카트 접촉 사고',eventType:'충돌',occurredAt:'2026-10-12T01:00:00Z',reportDetails:{incidentHow:'가상 사고경위',repairCost:null},corrective:null,photos:[],_syncBaseVersion:0,_syncMutationId:'first'};
  let r=await f.call('field',{action:'push',incidents:[base]});assert.equal(r.status,200,JSON.stringify(r));let i=r.body.incidents[0];check(i._syncVersion===1,'initial report persisted');
  const push=async(who,edit)=>{const next=structuredClone(i);edit(next);next._syncBaseVersion=i._syncVersion;next._syncMutationId=crypto.randomUUID();const result=await f.call(who,{action:'push',incidents:[next]});if(result.status===200)i=result.body.incidents[0];return result;};
@@ -346,7 +350,8 @@ async function run(){const sent=[];
  console.log('PASS seven current signatures only, private strokes, scope and final PDF');
 
  check(await count("select count(*)::int n from enl_push_events where kind in ('action_approved','incident_closed') and user_id in ('qa-manager','qa-executive','qa-safety')")===1,'staff receives closure push');
- check(await count("select count(*)::int n from enl_email_events where kind in ('action_approved','incident_closed') and user_id in ('qa-manager','qa-executive','qa-safety')")===1,'staff receives closure email');
+ check(await count("select count(*)::int n from enl_email_events where kind<>'urgent_incident'")===0,'ordinary reporting, signing and closure do not queue mail');
+ check(await count("select count(*)::int n from enl_push_config where approval_email_test_copy_enabled")===0,'approval test copy disabled');
  r=await push('safety',x=>{x.status='approved';x.corrective=null});check(r.status===409,'destructive reopen blocked');
  const op=async(action,extra={},who='safety')=>f.call(who,{action,incidentId:i.id,expectedVersion:i._syncVersion,mutationId:crypto.randomUUID(),...extra});
  r=await op('erp_record',{record:{submitted:true,documentNumber:'QA-ERP-1',draftedAt:'2026-10-13'},reason:'가상 수동기안 기록'});assert.equal(r.status,200,JSON.stringify(r));i=r.body.incident;check(i.status==='closed','ERP independent of closure');
@@ -367,6 +372,8 @@ async function run(){const sent=[];
  const manual={...base,id:'qa-manual',_syncMutationId:'manual',recordMode:'historical_manual',status:'approved',approvedBy:'QA 안전',approvedAt:new Date().toISOString(),historicalImport:{enabled:true,erpApproved:false,workflowExempt:false,transferState:'approved'},historicalTransfer:{mode:'historical_manual',erpApproved:false}};
  r=await f.call('safety',{action:'push',incidents:[manual]});check(r.status===410,'retired transfer cannot create an approved report');
  check(await count("select count(*)::int n from enl_push_events where kind in ('incident_new','urgent_incident')")===3,'supplement and corrections never repeat first awareness');
+ await f.db.exec("insert into enl_push_events(event_key,incident_id,site_id,user_id,kind) values ('qa-urgent','qa-emergency','qa-site','qa-safety','urgent_incident')");
+ check(await count("select count(*)::int n from enl_email_events where incident_id='qa-emergency' and kind='urgent_incident'")===1,'emergency email still queued');
  console.log(JSON.stringify({passed:checks,failed:0,environment:'local isolated PostgreSQL and actual Edge handler'}));await f.db.close();
 }
 if(require.main===module)run().catch(e=>{console.error(e);process.exitCode=1});module.exports={fixture};
