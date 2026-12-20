@@ -16,7 +16,7 @@ async function roster(t:any,i:any,p:any,choice:string){
  const clerks=people.filter((u:any)=>u.stage==='author'),chiefs=people.filter((u:any)=>u.stage==='chief');
  if(!hq.some((u:any)=>u.stage==='safety'))failTalk('forbidden',403);
  if(chiefs.length!==1)failTalk('chief_required');
- if(hq.filter((x:any)=>x.stage==='president').length!==1||hq.filter((x:any)=>x.stage==='executive').length!==3)failTalk('talk_roster');
+ if(hq.filter((x:any)=>x.stage==='president').length!==1||hq.filter((x:any)=>x.stage==='executive').length!==4)failTalk('talk_roster');
  const clerk=clerks.find((x:any)=>x.key===choice)||clerks[0],chief=chiefs[0];
  const targets=[...(clerk?[clerk,chief]:[{...chief,stage:'both'}]),...hq.filter((u:any)=>u.stage==='safety'),...hq.filter((u:any)=>u.stage==='executive'),...hq.filter((u:any)=>u.stage==='president')];
  const phones=new Set();let duplicate=false;

@@ -3,7 +3,7 @@
  'use strict';
  // Keep the old display order for previously signed reports. Only new blank slots change.
  const order=['이영균','이재민','김동석','박종태'];
- const planned=['상무','전무','부사장','사장'].map(position=>({position}));
+ const planned=['상무','상무','전무','부사장','사장'].map(position=>({position}));
  const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const key=v=>String(v||'').replace(/\s/g,'');
  const rank=u=>{const n=order.indexOf(key(u.name));return n<0?order.length:n;};

@@ -151,6 +151,10 @@ async function run(){const sent=[];
  async function start(sub){
    const b={action:'talk_preview',incidentId:i.id,expectedVersion:i._syncVersion};
    assert.equal((await f.call('manager',b)).status,403);
+   if(sub){
+    assert.equal((await f.call('safety',b)).status,409,'incomplete executive roster blocked');
+    await f.db.exec("delete from private.enl_incident_approval_exclusions where user_id='exec4'");
+   }
    let preview=await f.call('safety',b);
    if(preview.body.targets?.some(u=>!u.valid)){
     const patch={...b,action:'talk_contact',key:'hq:exec3',phone:'010-3000-0001',stamp:preview.body.stamp,confirm:true};
@@ -162,16 +166,16 @@ async function run(){const sent=[];
     preview=await f.call('safety',b);
    }
    assert.equal(preview.status,200,JSON.stringify(preview.body));
-   assert.equal(preview.body.targets.length,sub?6:7);
-   assert.equal(preview.body.targets.filter(u=>u.stage==='executive').length,3);
-   assert.ok(!preview.body.targets.some(u=>u.key==='hq:exec4'));
+   assert.equal(preview.body.targets.length,sub?7:8);
+   assert.equal(preview.body.targets.filter(u=>u.stage==='executive').length,4);
+   assert.ok(preview.body.targets.some(u=>u.key==='hq:exec4'));
    assert.ok(!JSON.stringify(preview.body).includes('01010000001'));
    const act={...b,action:'talk_start',stamp:preview.body.stamp,count:preview.body.targets.length,confirmApproval:true};
    assert.equal((await f.call('safety',act)).status,403);
    act.confirmPaid=true;
    const a=await f.call('safety',act);assert.equal(a.status,200,JSON.stringify(a.body));i=a.body.incident;
-   assert.equal(i.officialRecord.signRequest.roster.length,4);
-   assert.equal(await count("select count(*)::int n from private.enl_talk_jobs where actor_key='hq:exec4'"),0);
+   assert.equal(i.officialRecord.signRequest.roster.length,5);
+   assert.equal((await f.db.query("select count(*)::int n from private.enl_talk_jobs where cycle=$1 and actor_key='hq:exec4' and state='waiting' and stage='executive'",[i.officialRecord.signRequest.cycle])).rows[0].n,1);
    assert.equal(await count("select count(*)::int n from enl_hq_users where user_id='exec4' and role='executive' and active"),1);
    assert.deepEqual(i.officialRecord.signRequest.names,{author:sub?'QA 현장':'QA 서무',chief:'QA 현장',safety:'QA 안전'});
    assert.equal((await f.call('safety',act)).status,409);
@@ -273,7 +277,7 @@ async function run(){const sent=[];
   assert.equal((await send(chief,{decision:'approve'})).status,400);
   ok(await send(author));assert.equal((await send(author)).status,403);
   assert.equal((await open(job('author'),sha('new-test-only'))).status,403);
-  ok(await send(chief));ok(await send(safety,{note:'QA'}));await deliver(3);
+  ok(await send(chief));ok(await send(safety,{note:'QA'}));await deliver(4);
   const list=[];
   for(const j of jobs.filter(j=>j.stage==='executive'))list.push(ok(await open(j)));
   for(const a of list)ok(await send(a,{decision:'approve'}));
@@ -282,11 +286,11 @@ async function run(){const sent=[];
   assert.equal((await send(president,{decision:'reject'})).status,400);
   assert.equal(ok(await send(president,{decision:'approve'})).closed,true);
   const rec=await f.db.query('select * from private.enl_password_receipts');
-  assert.equal(rec.rows.length,7);
+  assert.equal(rec.rows.length,8);
   for(const row of rec.rows){assert.equal(sha(row.signed_source),row.binding.digest);assert.equal(sha(row.evidence.payload),row.ink_ref);assert.ok(!JSON.stringify(row).includes(proof))}
   const pdf=ok(await f.call('safety',{action:'final_document',incidentId:i.id,actorPasswordHash:proof}));
-  assert.equal(Object.keys(pdf.ink).length,7);
-  console.log('PASS limited access / stale links / initial change / lockout / parallel signing / all 7 signatures / PDF');
+  assert.equal(Object.keys(pdf.ink).length,8);
+  console.log('PASS limited access / stale links / initial change / lockout / parallel signing / all 8 signatures / PDF');
   await f.db.close();return;
  }
 
@@ -300,10 +304,10 @@ async function run(){const sent=[];
  const c2=await f.call('clerk',reqClerk);assert.equal(c2.status,200,JSON.stringify(c2.body));i=c2.body.incident;
  assert.deepEqual(i.officialRecord.siteSigns.map(s=>s.stage),['safety','chief','author']);
  check(i.status==='approved'&&i.corrective.reviewedBy==='QA 안전','preserve safety review when clerk signs last');
- check(await count("select count(*)::int n from private.enl_talk_jobs where state='queued' and stage='executive'")===3,'three executive notices');
- check(await count("select count(*)::int n from private.enl_talk_jobs where state='queued' and stage='president'")===0,'president must wait');await deliver(3);
+ check(await count("select count(*)::int n from private.enl_talk_jobs where state='queued' and stage='executive'")===4,'four executive notices');
+ check(await count("select count(*)::int n from private.enl_talk_jobs where state='queued' and stage='president'")===0,'president must wait');await deliver(4);
  { const version=i._syncVersion;
- for(let g=1;g<=3;g++){
+ for(let g=1;g<=4;g++){
   const id='exec'+g,k='hq:'+id;
   f.actors[id]={id,role:'executive'};
   await f.db.query("insert into private.enl_passkeys(id,account_key,handle,pub,counter) values ($1,$1,$1,'qa',0)",[k]);
@@ -315,7 +319,7 @@ async function run(){const sent=[];
   await confirmFixture(id);
   const res=await f.call(id,{action:'executive_decide',incidentId:i.id,decision:'approve',expectedVersion:version,approvalRound:i.executiveApproval.round,deviceSession:id,passkeyTicket:id});
   assert.equal(res.status,200,JSON.stringify(res.body));i=res.body.incident;
-  check(await count("select count(*)::int n from private.enl_talk_jobs where state='queued' and stage='president'")===(g===3?1:0),'president exactly once after 3');if(g===3)await deliver(1);
+  check(await count("select count(*)::int n from private.enl_talk_jobs where state='queued' and stage='president'")===(g===4?1:0),'president exactly once after 4');if(g===4)await deliver(1);
  }
  }
  const decision={action:'executive_decide',incidentId:i.id,decision:'approve',expectedVersion:i._syncVersion};
@@ -341,13 +345,13 @@ async function run(){const sent=[];
  const inkRequest={action:'incident_ink',incidentId:i.id};
  assert.equal((await f.call('other',inkRequest)).status,403);
  const visible=(await f.call('field',inkRequest)).body.ink;
- assert.equal(Object.keys(visible).length,7);
+ assert.equal(Object.keys(visible).length,8);
  for(const mark of [...i.officialRecord.siteSigns,...i.executiveApproval.signatures]){
   assert.deepEqual(visible[mark.inkRef],[[20,35,500,300,620,100]]);
  }
  assert.ok(!JSON.stringify(i).includes('20,35,500,300'));
  assert.equal((await f.call('other',{...inkRequest,action:'final_document'})).status,403);
- console.log('PASS seven current signatures only, private strokes, scope and final PDF');
+ console.log('PASS eight current signatures only, private strokes, scope and final PDF');
 
  check(await count("select count(*)::int n from enl_push_events where kind in ('action_approved','incident_closed') and user_id in ('qa-manager','qa-executive','qa-safety')")===1,'staff receives closure push');
  check(await count("select count(*)::int n from enl_email_events where kind<>'urgent_incident'")===0,'ordinary reporting, signing and closure do not queue mail');

@@ -57,8 +57,8 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
    const original=data.incidents[0],list=original.officialRecord.siteSigns;
    const ink=window.qaInk;
    const result=[];
-   // Only the new seven-person line can be requested now. Check older records from their saved request onward.
-   for(let n=total===7?-1:0;n<=total;n++){
+   // Check the eight slots before a new request and preserve both saved roster sizes.
+   for(let n=total===8?-1:0;n<=total;n++){
     const i=structuredClone(original);
     if(n<total)i.status='approved';
     i._syncVersion=5+Math.max(n,0);
