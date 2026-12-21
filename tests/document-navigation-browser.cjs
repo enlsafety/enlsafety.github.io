@@ -42,13 +42,37 @@ const setup=require('./risk-setup.cjs');
    await noOverflow(p);assert.equal(await view.locator('.org-rail').count(),0);
    assert(await view.locator(css).evaluateAll(nodes=>nodes.length>0&&nodes.every((n,i)=>{const r=n.getBoundingClientRect();return r.width>=n.parentElement.clientWidth-3&&(!i||r.top>nodes[i-1].getBoundingClientRect().bottom)})));
   };
+  const search=view.getByRole('searchbox',{name:'사업장명 검색'});
+  const filter=async()=>{
+   const all=await view.locator('.org-site-card').count();
+   await search.fill('없는 사업장 이름');assert.equal(await view.locator('.org-site-card').count(),0);
+   await view.getByText(/검색 결과가 없습니다/).waitFor();
+   await search.fill('qa가 상X');await back();assert.equal(await search.inputValue(),'qa가 상');
+   await wait(site);assert.equal(await view.locator('.org-site-card').count(),1);
+   await list('.org-site-card');
+   await click('.org-site-search button');assert.equal(await view.locator('.org-site-card').count(),all);
+   await search.fill('qa가');
+  };
   try{
-   await open('policy');await list('.org-site-card');await click(site);await wait('.policy-document-card');await list('.policy-document-card');
+   await open('policy');await filter();await list('.org-site-card');await click(site);await wait('.policy-document-card');await list('.policy-document-card');
    await click('.policy-document-card');await wait('.policy-poster');await p.goBack();await wait('.policy-document-card');await back();await wait(site);
-   await open('organization');await list('.org-site-card');await click(site);await wait('[data-doc=chart]');await list('.org-document-card');
+   assert.equal(await search.inputValue(),'qa가');await open('organization');await filter();await list('.org-site-card');await click(site);await wait('[data-doc=chart]');await list('.org-document-card');
    await click('[data-doc=chart]');await wait('.org-chart-view');
    await p.goBack();await wait('[data-doc=chart]');
-   await open('risk');await click(site);await wait('[data-risk-kind=event]');await list('.org-document-card');
+   await open('risk');await filter();await click(site);await wait('[data-risk-kind=event]');await list('.org-document-card');
+   await click('[data-risk-kind=rules]');await wait('.rf-board');await noOverflow(p);
+   const fields=view.locator('[data-rule-field]');
+   assert.equal(await fields.count(),role==='safety'?9:0);
+   if(role==='safety'){
+    assert.match(await view.locator('[data-rule-field=when]').inputValue(),/다음 연도부터 매년 1회 이상/);
+    assert.match(await view.locator('[data-rule-field=scope]').inputValue(),/전기톱/);
+    await p.evaluate(()=>{window.print=()=>{}});
+    await view.getByText('개정안 인쇄 / PDF').click();
+    assert.equal(await p.locator('#risk-print-page.rf-regulation tr').count(),21);
+    if(process.env.SAVE_QA)await p.pdf({path:'../rules-'+width+'.pdf',preferCSSPageSize:true,printBackground:true});
+    await p.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
+   }
+   await click('.org-back');await wait('[data-risk-kind=event]');
    if(process.env.SAVE_QA)await p.screenshot({path:'../nav-'+width+'.png'});
    await click('[data-risk-kind=initial]');await wait('[data-risk-template=course]');await list('.org-document-card');
    await click('[data-risk-template=office]');await wait('[data-risk-field=target]');await list('[data-rf-step]');if(process.env.SAVE_QA)await p.screenshot({path:'../editor-'+width+'.png'});
@@ -68,11 +92,11 @@ const setup=require('./risk-setup.cjs');
     await wait('[data-risk-template=office]');await click('[data-risk-template=office]');await wait('[data-risk-field=target]');
     await p.goBack();await wait('[data-risk-template=office]');await back();await wait('.rf-board');await p.goBack();await wait('[data-risk-kind=event]');
    }
-   await back();await wait(site);await p.goBack();await wait('[data-doc=chart]');
+   await back();await wait(site);assert.equal(await search.inputValue(),'qa가');await p.goBack();await wait('[data-doc=chart]');
    await back();await wait(site);await p.goBack();await p.locator('.platform-hub[data-workspace=policy]').waitFor();
    await p.goBack();await p.locator('.platform-hub[data-workspace=home]').waitFor();
    await p.evaluate(()=>document.querySelector('.platform-hub').activateWorkTab('document:incident'));
-   await wait('.org-site-card');await list('.org-site-card');await click('.org-site-card[data-site-id=s01]');await wait('.org-back');
+   await wait('.org-site-card');await search.waitFor();await list('.org-site-card');await click('.org-site-card[data-site-id=s01]');await wait('.org-back');
    if(await view.locator('.org-document-card').count())await list('.org-document-card');
    await p.goBack();await wait('.org-site-card');await back();await p.locator('.platform-hub[data-workspace=home]').waitFor();
    assert.deepEqual(errors,[]);console.log('PASS',role,width,'one-step navigation, unsaved guard, full-width rows');

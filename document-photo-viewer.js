@@ -268,13 +268,31 @@ function createWorkspace(panel,{title,admin=false,onManage,onFolder,onDocument,d
     if(panel.dataset.siteId){onFolder(null,true);return true}
     return false;
   };
+  const normalizeName=value=>String(value||'').normalize('NFKC').toLowerCase().replace(/\s+/g,'');
+  const search=el('input'),matches=el('span'),searchBar=el('div',null,'org-site-search');
+  search.type='search';search.autocomplete='off';search.placeholder='사업장명 검색';
+  search.setAttribute('aria-label','사업장명 검색');matches.setAttribute('role','status');
+  const clear=button('초기화',()=>{search.value='';search.oninput();search.focus()});
+  searchBar.append(search,clear,matches);
   function paintSites(rows){
-    const heading=el('div',null,'org-page-title'),grid=el('div',null,'org-site-grid');
-    heading.append(el('h3','사업장 목록'),status(intro));
-    for(const s of sorted(rows))grid.append(folder(s));
-    main.replaceChildren(heading,grid);
+    const ordered=sorted(rows);
+    let grid=main.querySelector('.org-site-grid');
+    if(!grid||!main.contains(searchBar)){
+      const heading=el('div',null,'org-page-title');
+      heading.append(el('h3','사업장 목록'),status(intro));
+      grid=el('div',null,'org-site-grid');
+      main.replaceChildren(heading,searchBar,grid);
+    }
+    search.oninput=()=>{
+      const q=normalizeName(search.value);
+      const found=q?ordered.filter(s=>[s.site_name,s.folder_name].some(n=>normalizeName(n).includes(q))):ordered;
+      matches.textContent=found.length+' / '+ordered.length+'곳';
+      clear.disabled=!search.value;
+      grid.replaceChildren(...found.map(folder));
+      if(!found.length)grid.append(status(ordered.length?'검색 결과가 없습니다. 사업장 이름을 확인해 주세요.':'조회 가능한 사업장 폴더가 없습니다.'));
+    };
+    search.oninput();
     if(lastSite){rememberFocus([...grid.children].find(n=>n.dataset.siteId===lastSite));lastSite=''}
-    if(!rows.length)main.append(status('조회 가능한 사업장 폴더가 없습니다.'));
   }
   function paintDocuments(site){
     const back=button('← 사업장 목록',()=>onFolder(null,true),'org-back');

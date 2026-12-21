@@ -12,6 +12,107 @@
   const button=(text,run,cls)=>{
     const node=$('button',text,cls);node.type='button';node.onclick=run;return node;
   };
+  // Keep the six existing API fields and the original eight printed sections.
+  const regulation=[
+    ["purpose","1. 목적·적용","이앤엘 본사와 전 사업장의 모든 작업에서 부상과 질병을 예방하기 위해 위험을 찾아 개선한다.\n도급인과 수급인은 각각 또는 함께 평가하고, 혼재작업의 위험과 조치 주체를 서로 확인한다."],
+    ["roles","2. 역할과 책임","• 대표이사는 평가를 총괄하고 인력·예산을 지원하며 공통규정의 제정·개정을 승인한다.\n• 본사 안전관리자는 규정을 관리하고 평가자 교육, 현장 기술지원 및 개선 이행 점검을 맡는다.\n• 현장소장은 규정 적용을 확인한다. 관리감독자는 작업자와 위험을 찾아 개선하고 장비·설비는 전문가와 평가한다.\n• 현장 담당자는 사전 공지, 자료 수집, 결과 공유 및 기록을 맡고 작업자는 위험과 개선 의견을 제시한다."],
+    ["scope","3. 평가대상","일상·비정기·비상작업 중 노출되거나 노출이 예상되는 모든 위험과 아차사고·재해 원인을 평가한다.\n코스·조경은 타구, 예초기 비산물, 전기톱 베임, 경사면 장비 전도, 폭염과 농약 노출을 확인한다.\n관수·정비는 잔압과 불시 가동, 물류는 지게차 충돌과 랙 붕괴, 연구실은 화학물질, 사무실은 반복동작을 살핀다."],
+    ["when","4. 실시시기","• 최초평가는 사업장별 첫 작업을 시작하기 전에 전체 작업을 대상으로 실시한다.\n• 정기평가는 최초평가를 실시한 다음 연도부터 매년 1회 이상 실시한다. 이앤엘은 11~12월에 전체 작업을\n  재검토하고 설비 성능 저하, 안전보건 지식·경험의 변화와 기존 대책의 효과를 확인한다.\n• 수시평가는 시설·장비·약제·작업방법 변경이나 정비 등으로 기존에 파악하지 못한 위험이 생길 우려가 있거나\n  산업재해·중대산업사고가 발생하면 관련 작업 시작·재개 전에 해당 위험과 사고 원인에 대해 실시한다.\n  중대재해 시에는 근로자와 함께 해당 사업장 전체의 기존 평가 결과가 여전히 유효한지도 다시 확인한다."],
+    ["process","5. 실시절차","① 작업순서·장비 설명서·물질안전보건자료를 확인한다. ② 작업자와 현장을 돌며 위험요인을 찾는다.\n③ 위험 수준과 허용 여부를 정한다. ④ 대책별 담당자·기한을 정해 실행한다. ⑤ 효과를 확인하고 공유한다.\n제거·대체 → 방호장치 등 공학적 조치 → 작업절차 변경 등 관리적 조치 → 보호구 순으로 대책을 검토한다."],
+    ["level","6. 평가방법","현재 조치와 발생 가능성·피해 정도를 고려해 3단계로 판단한다. 상(사망·중대재해 우려 또는 안전조치 미흡)은\n즉시 개선하고, 중(휴업재해 우려 또는 일부 개선 필요)도 개선한다. 법정 조치를 갖추고 안전조치가 적정하며\n경미한 피해만 예상되는 ‘하’만 허용한다. 급박한 위험이 있으면 즉시 작업을 중지하고 대피한 뒤 안전을 확보한다."],
+    ["people","7. 근로자 참여·결과 공유","실시 전 일정·방법을 게시하거나 앱으로 알린다. 해당 작업자는 순회점검으로 위험 파악, 수준 결정, 대책 수립과\n효과 확인에 참여한다. 직접 참여가 어려운 특별한 사정이 있으면 면담·설문 등으로 의견을 듣는다.\n근로자대표가 요구하면 일정·범위·방법을 협의해 참여시키고, 제시된 의견과 반영 결과를 기록한다."],
+    ["share","결과 공유","평가 후 사업장 전 근로자에게 위험요인·등급·대책·이행 결과를 게시·교육 등으로 알린다. 신규·전환자 등\n미전달자에게는 작업 전에 알리고 중대재해 위험은 작업 전 안전점검회의(TBM)에서 반복 안내한다."],
+    ["archive","8. 점검·기록 보존","현장소장은 개선이 지연되면 임시조치를 하고, 잔여 위험과 새 위험을 확인해 ‘하’가 될 때까지 추가 개선한다.\n평가일·대책 수립일·담당자·참여 근로자와 근로자대표·위험요인·등급·대책·이행 결과·공유 증빙을 통합앱에 기록한다.\n평가별 개선대책 수립을 마친 다음 날부터 3년 이상 보존한다. 법령·작업 변경 시 규정을 재검토한다."]
+  ];
+  const methodKeys=['purpose','scope','process','level'];
+  const labelFor=k=>regulation.find(row=>row[0]===k)[1];
+  function encodeRules(values){
+    const {roles,when,people,share,archive}=values;
+    const method=methodKeys.map(k=>labelFor(k)+'\n'+values[k]).join('\n\n');
+    return {method,roles,when,people,share,archive};
+  }
+  function decodeRules(body){
+    if(!body?.method?.startsWith(labelFor('purpose')+'\n'))return null;
+    let rest=body.method;
+    const values={...body};
+    for(const [i,key] of methodKeys.entries()){
+      const start=labelFor(key)+'\n';
+      if(!rest.startsWith(start))return null;
+      const next=methodKeys[i+1];
+      const end=next?rest.indexOf('\n\n'+labelFor(next)+'\n'):rest.length;
+      if(end<start.length)return null;
+      values[key]=rest.slice(start.length,end);
+      rest=rest.slice(end+2);
+    }
+    return values;
+  }
+  function ruleSections(values){
+    return regulation.filter(([k])=>k!=='share').map(([k,title])=>[title,k==='people'?values.people+'\n'+values.share:values[k]]);
+  }
+  function printRules(values,stamp){
+    const root=$('div'),table=$('table'),style=$('style','@page {size:A4 portrait;margin:12mm}');
+    root.id='risk-print-page';root.className='rf-regulation';root.append(table);
+    const row=(...cells)=>{
+      const tr=$('tr');
+      for(const [tag,text,n=1] of cells){
+        const td=$(tag,text);td.colSpan=n;tr.append(td);
+      }
+      table.append(tr);
+    };
+    row(['th','위험성평가 실시규정',9]);
+    row(['th','사업장명'],['td','이앤엘 전 사업장',2],['th','제정일'],['td','',2],['th','개정일'],['td','',2]);
+    row(...['작성','검토지원','승인'].flatMap(t=>[['th',t],['td','(서명 / 인)',2]]));
+    row(['td',stamp,9]);
+    for(const [title,text] of ruleSections(values)){
+      row(['th',title,9]);row(['td',text,9]);
+    }
+    row(['td','근거  |  산업안전보건법 제36조, 같은 법 시행규칙 제37조~제37조의4, 사업장 위험성평가에 관한 지침(고용노동부고시 제2026-73호)',9]);
+    document.getElementById(root.id)?.remove();document.body.append(root);document.head.append(style);
+    const cleanup=()=>{style.remove();root.remove()};
+    window.addEventListener('afterprint',cleanup,{once:true});
+    try{window.print()}catch(e){cleanup();throw e}
+  }
+  function ruleEditor(wrap,last,status,onChange,submit){
+    const defaults=Object.fromEntries(regulation.map(([k,,v])=>[k,v]));
+    const form=$('div',null,'risk-fields rf-reg-fields');
+    const inputs=new Map();
+    let structured=true;
+    function fill(values){
+      structured=!!values;form.replaceChildren();inputs.clear();
+      const fields=structured?regulation:Object.entries(window.enlRiskFlow.rules);
+      for(const [key,title] of fields){
+        const label=$('label',structured&&key==='share'?'　결과 공유 방법':title);
+        const area=$('textarea');
+        area.value=(values||last.body)[key]||'';area.dataset.ruleField=key;
+        area.oninput=onChange;area.maxLength=4000;
+        area.rows=Math.max(3,area.value.split('\n').length+1);
+        inputs.set(key,area);label.append(area);form.append(label);
+      }
+      print.hidden=!structured;
+    }
+    const read=()=>Object.fromEntries([...inputs].map(([k,v])=>[k,v.value.trim()]));
+    const print=button('개정안 인쇄 / PDF',()=>printRules(read(),'2027. 1. 1. 기준 개정안  |  승인 후 적용'));
+    const load=button('2027년 개정안 불러오기',()=>{
+      if(!confirm('현재 입력 내용이 2027년 공통 개정안으로 바뀝니다. 불러올까요?'))return;
+      fill(defaults);onChange();inputs.get('purpose').focus();
+    });
+    wrap.append($('h4','전 사업장 공통규정 '+(last?'개정':'작성')),
+      $('p','2027년 1월 1일 기준 개정안을 검토하고 수정하세요. 사장 승인 전에는 현장에 적용되지 않습니다.','risk-guide'),
+      load,form,print,button('사장 승인 요청',()=>{
+        const missing=[...inputs.values()].find(x=>!x.value.trim());
+        if(missing){status.textContent='비어 있는 항목을 작성해 주세요.';missing.focus();return}
+        const values=read(),body=structured?encodeRules(values):values;
+        if(Object.values(body).some(v=>v.length>4000)){
+          status.textContent='목적·대상·절차·방법은 제목을 포함해 합계 4,000자까지 입력할 수 있습니다.';
+          status.scrollIntoView({block:'center'});return;
+        }
+        if(structured&&methodKeys.some(k=>decodeRules(body)?.[k]!==values[k])){
+          status.textContent='본문에 중복된 항목 제목이 있는지 확인해 주세요.';status.scrollIntoView({block:'center'});return;
+        }
+        submit(body);
+      },'org-primary'));
+    fill(last?decodeRules(last.body):defaults);
+  }
   function mount(host,user,api,sameUser){
     const admin=user.role==='safety';
     let panel,main,view,sites=[],candidates=[],selected=null,docOpen=false;
@@ -95,7 +196,11 @@
        box.open=r===active||r===last;
        box.append($('summary','제'+r.revision+'판 · '+(r.decision==='approve'?r===active?'시행 중':'구판':r.decision==='return'?'반려':'사장 승인 대기')+' · '+r.author));
        box.append(message(new Date(r.created_at).toLocaleDateString('ko-KR')+(r.reviewer?' / '+r.reviewer+' '+new Date(r.reviewed_at).toLocaleString('ko-KR'):'')+(r.note?' / '+r.note:'')));
-       for(const [k,v] of Object.entries(F.rules))box.append($('strong',v),$('p',r.body[k]));
+       const values=decodeRules(r.body);
+       if(values){
+        for(const [title,text] of ruleSections(values))box.append($('strong',title),$('p',text));
+        box.append(button('실시규정 인쇄 / PDF',()=>printRules(values,'제'+r.revision+'판 · '+(r.decision==='approve'?r===active?'시행 중':'구판':r.decision==='return'?'반려':'사장 승인 대기'))));
+       }else for(const [k,v] of Object.entries(F.rules))box.append($('strong',v),$('p',r.body[k]));
        if(!r.decision&&president)box.append(button('공통규정 승인',()=>act(['approve','전 사업장 공통규정 승인']),'org-primary'),button('반려',()=>{const note=prompt('반려 사유');if(note?.trim())act(['return','반려'],{note})}));
        if(ack)box.append(message('현장 확인 · '+ack.actor+' / '+new Date(ack.confirmed_at).toLocaleString('ko-KR')+' / '+ack.detail));
        else if(r===active&&chief){
@@ -105,15 +210,7 @@
        wrap.append(box);
       }
       if(admin&&(!last||last.decision)){
-       const inputs={},box=$('div',null,'risk-fields');wrap.append($('h4','전 사업장 공통규정 '+(last?'개정':'작성')),box);
-       for(const [k,v] of Object.entries(F.rules)){
-        const label=$('label',v),area=$('textarea');area.rows=3;area.maxLength=4000;area.value=last?.body[k]||'';area.oninput=()=>dirty=true;
-        inputs[k]=area;label.append(area);box.append(label);
-       }
-       wrap.append(button('사장 승인 요청',()=>{
-        const missing=Object.values(inputs).find(a=>!a.value.trim());if(missing){missing.focus();return}
-        act(['submit','전 사업장 공통규정 상신'],{body:Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value]))})
-       },'org-primary'));
+       ruleEditor(wrap,last,status,()=>dirty=true,body=>act(['submit','전 사업장 공통규정 상신'],{body}));
       }
       return;
      }

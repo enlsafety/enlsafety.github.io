@@ -78,3 +78,18 @@
 
 #app .risk-editor .org-workflow{border-width:1px;padding:12px}
 .risk-editor .org-chart-detail{scroll-margin-top:90px}
+.rf-reg-fields{grid-template-columns:minmax(0,1fr);margin-top:8px}
+.rf-reg-fields textarea{font-size:16px;overflow-wrap:anywhere}
+@supports(field-sizing:content){.rf-reg-fields textarea{field-sizing:content}}
+@media print{
+ html:has(#risk-print-page.rf-regulation){background:white!important}
+ #risk-print-page.rf-regulation table{font:9pt/1.49 "Malgun Gothic",sans-serif;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ #risk-print-page.rf-regulation :is(td,th){padding:1mm 1.6mm;border:1px solid #394c60;overflow-wrap:anywhere}
+ #risk-print-page.rf-regulation th{background:#dcecf8;color:#154876}
+ #risk-print-page.rf-regulation th[colspan="9"]{font-size:11pt;text-align:left;padding-block:.65mm}
+ #risk-print-page.rf-regulation tr:first-child th{font-size:16pt;text-align:center;background:#1f4e78;color:white}
+ #risk-print-page.rf-regulation tr:nth-child(3) td{height:9mm;text-align:right}
+ #risk-print-page.rf-regulation tr:nth-child(4) td{text-align:center;color:#154876;font-weight:bold}
+ #risk-print-page.rf-regulation tr:last-child td{font-size:8pt;color:#405163}
+ #risk-print-page.rf-regulation tr:has(th){break-after:avoid}
+}

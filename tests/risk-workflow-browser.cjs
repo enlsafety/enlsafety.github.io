@@ -59,6 +59,23 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),setu
  const pdf=await p.pdf({preferCSSPageSize:true,printBackground:true,...(process.env.SAVE_QA?{path:'../risk-qa.pdf'}:{})});
  assert.ok(pdf.length>10000);
  await p.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
+ // Exercise the real six-field handler against the isolated fixture.
+ const rules=async role=>{await mount(role);await p.locator('[data-risk-kind=rules]').click();await p.locator('.rf-board').waitFor()};
+ await rules('safety');await fits();
+ const field=k=>p.locator('[data-rule-field="'+k+'"]');
+ const original=await field('scope').inputValue();
+ await field('scope').fill('검수');await btn('2027년 개정안 불러오기').click();
+ assert.equal(await field('scope').inputValue(),original);
+ await field('scope').fill(original+' 검수');
+ const values=await p.locator('[data-rule-field]').evaluateAll(xs=>xs.map(x=>x.value));
+ await btn('사장 승인 요청').click();await p.getByText(/제1판 · 사장 승인 대기/).waitFor();
+ await rules('field');assert.equal(await p.locator('.rf-box').count(),0);
+ await rules('executive');assert.match(await p.locator('.rf-box').innerText(),/검수/);
+ await btn('공통규정 승인').click();await p.getByText(/제1판 · 시행 중/).waitFor();
+ await rules('field');await p.locator('.rf-box textarea').fill('검수');await btn('현장소장 적용 확인').click();
+ await p.getByText(/현장 확인 ·/).waitFor();await rules('safety');
+ assert.deepEqual(await p.locator('[data-rule-field]').evaluateAll(xs=>xs.map(x=>x.value)),values);
+ console.log('PASS 2027 regulation edit, submit, visibility, approval, acknowledgment and revision');
  assert.deepEqual(errors,[]);console.log('PASS mobile/desktop layout, event creation, upload/reopen, real API review, final-only read-only templates and PDF');
  }finally{await b.close();await f.db.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})
