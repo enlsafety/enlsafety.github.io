@@ -85,7 +85,6 @@
     phase=content.phase||(result.document.state==='completed'?'final':'draft');
     flow=content.flow??={};
     if(!revision&&config.incident){flow.incident=config.incident.id;flow.trigger=String(config.incident.day||'').slice(0,10)+' '+(config.incident.event||'사고');}
-    if(!revision&&result.ack)flow.rule='공통규정 제'+result.ack.revision+'판 · '+result.ack.actor+' 확인 / '+result.ack.detail;
     if(dest===undefined)visits.length=0;
     step=dest??(phase==='draft'?Math.min(6,errors().findIndex(Boolean)<0?6:errors().findIndex(Boolean)):6);
     draw();if(success)note.textContent=success;
@@ -227,7 +226,8 @@
      add('reason','trigger','restart');if(flow.reason==='중대재해')add('full');
     }
     add(...Object.keys(F.groups[0]));
-    if(!documentData.ack)details.append(el('p','현재 공통규정의 현장 확인 기록이 없습니다. 적용할 규정과 근거를 확인해 주세요.','org-status'));
+    if(documentData.activeRule)details.append(el('p','본사 공통규정 제'+documentData.activeRule+'판 시행 중 · '+(documentData.ack?'현장소장 서명 완료':'현장소장 서명 대기'),'org-status'));
+    else details.append(el('p','승인된 본사 공통규정이 없습니다. 적용할 규정과 근거를 확인해 주세요.','org-status'));
     if(writable()&&documentData.previous)details.append(btn('직전 평가의 작업·위험요인 가져오기',()=>{
      if(!confirm('항목별 작업과 위험요인만 불러올까요? 기존 입력 중인 작업별 평가 결과는 초기화됩니다.'))return;
      const prior=documentData.previous.rows;

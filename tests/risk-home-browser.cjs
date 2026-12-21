@@ -24,6 +24,24 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{tab
   catch(e){console.log(errors,await p.locator('body').innerText().then(s=>s.slice(-470)));throw e}
   await c.close();
  }
+ const {p,c}=await tab(b,390,'field',[]);
+ await p.waitForFunction(()=>!!currentUser()&&!!window.enlPlatformHome);
+ await p.evaluate(()=>{
+  const base=window.enlIncidentApi,link='12345678-1234-1234-1234-123456789012';
+  const site={site_id:'s01',site_name:'검수',active:true,documentStates:{rules:'progress'},pending:[{kind:'rules'}]};
+  window.enlIncidentApi=async b=>{
+   if(b.action==='platform_enter')return {ok:true,key:b.key,state:'live'};
+   if(b.action==='platform_catalog')return {ok:true,modules:['incident','risk'].map(key=>({key,state:'live',roles:['field'],enabled:true,canEnter:true})),services:[],revision:1};
+   if(b.action==='platform_risk_list')return {ok:true,sites:[site],candidates:[]};
+   if(b.action==='platform_risk_rule_list'&&b.link===link&&b.siteId==='s01')return {ok:true,rules:[{revision:1,body:{method:'QA'},decision:'approve',author:'QA'}],acks:[],chief:true,consent:'검수'};
+   return base(b);
+  };
+  sessionStorage.setItem('enl.rule.request',link);
+  document.querySelector('.platform-hub')?.remove();currentView='platform';window.enlRenderApp(currentUser());
+ });
+ await p.locator('.rf-rule-ink').waitFor({timeout:5000});await noOverflow(p);
+ assert.equal(await p.evaluate(()=>sessionStorage.getItem('enl.rule.request')),null);
+ await c.close();console.log('PASS field rule notification opens assigned regulation for signature');
  console.log('PASS integrated home risk approval and direct review for mobile and desktop');
  }finally{await b.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

@@ -1,9 +1,10 @@
 const fs=require('node:fs'),{orgFixture}=require('./organization.cjs');
-module.exports=async()=>{
- const f=await orgFixture();
+module.exports=async(options)=>{
+ const f=await orgFixture(options);
  for(const name of ['20261117000000_risk_assessment_folders','20261117000100_open_risk_assessment_module','20261117042933_risk_assessment_records','20261126000002_risk_safety_review','20261221003907_risk_workflow'])await f.db.exec(fs.readFileSync('supabase/migrations/'+name+'.sql','utf8'));
  await f.db.exec(fs.readFileSync('supabase/migrations/20261217050403_worker_signature_access.sql','utf8').split('create function')[0]);
  await f.db.exec("alter table enl_site_personnel add column phone text;create table private.enl_talk_wake_keys(digest bytea);create schema net;create function net.http_post(url text,headers jsonb,body jsonb,timeout_milliseconds int) returns int language sql as 'select 1';");
+ await f.db.exec(fs.readFileSync('supabase/migrations/20261221022000_risk_rule_signatures.sql','utf8'));
  return f;
 };
 module.exports.fill=c=>{

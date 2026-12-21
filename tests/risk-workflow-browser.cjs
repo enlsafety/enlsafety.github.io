@@ -61,7 +61,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),setu
  await p.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
  // Exercise the real six-field handler against the isolated fixture.
  const rules=async role=>{await mount(role);await p.locator('[data-risk-kind=rules]').click();await p.locator('.rf-board').waitFor()};
- await rules('safety');await fits();
+ await mount('safety');await p.locator('.org-back').click();await p.locator('.rf-rule-common').click();await p.locator('[data-rule-field=scope]').waitFor();await fits();
  const field=k=>p.locator('[data-rule-field="'+k+'"]');
  const original=await field('scope').inputValue();
  await field('scope').fill('검수');await btn('2027년 개정안 불러오기').click();
@@ -70,10 +70,14 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),setu
  const values=await p.locator('[data-rule-field]').evaluateAll(xs=>xs.map(x=>x.value));
  await btn('사장 승인 요청').click();await p.getByText(/제1판 · 사장 승인 대기/).waitFor();
  await rules('field');assert.equal(await p.locator('.rf-box').count(),0);
- await rules('executive');assert.match(await p.locator('.rf-box').innerText(),/검수/);
+ await rules('executive');assert.match(await p.locator('.rf-box:not(.rf-rule-status)').innerText(),/검수/);
  await btn('공통규정 승인').click();await p.getByText(/제1판 · 시행 중/).waitFor();
- await rules('field');await p.locator('.rf-box textarea').fill('검수');await btn('현장소장 적용 확인').click();
- await p.getByText(/현장 확인 ·/).waitFor();await rules('safety');
+ await rules('field');await p.locator('.rf-box textarea').fill('검수');await p.locator('.rf-rule-consent input').check();
+ await p.setViewportSize({width:390,height:844});
+ const pad=p.locator('.rf-rule-ink');await pad.scrollIntoViewIfNeeded();const rect=await pad.boundingBox();
+ await p.mouse.move(rect.x+15,rect.y+20);await p.mouse.down();await p.mouse.move(rect.x+105,rect.y+74,{steps:15});await p.mouse.move(rect.x+164,rect.y+42,{steps:10});await p.mouse.up();
+ await btn('현장소장 전자서명 제출').click();
+ await p.getByText(/현장 확인 ·/).waitFor();await rules('safety');await p.locator('.rf-rule-ink.readonly').waitFor();
  assert.deepEqual(await p.locator('[data-rule-field]').evaluateAll(xs=>xs.map(x=>x.value)),values);
  console.log('PASS 2027 regulation edit, submit, visibility, approval, acknowledgment and revision');
  assert.deepEqual(errors,[]);console.log('PASS mobile/desktop layout, event creation, upload/reopen, real API review, final-only read-only templates and PDF');

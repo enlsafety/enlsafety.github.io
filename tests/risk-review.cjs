@@ -7,8 +7,9 @@ const assert=require('node:assert/strict'),setup=require('./risk-setup.cjs'),{ra
  const data=await call('field','open'),c=setup.fill(data.document.content);
  const body={revision:0,content:c,state:'submit'};
  await call('safety','rule_submit',{revision:0,body:{method:'QA',roles:'QA',when:'QA',people:'QA',share:'QA',archive:'QA'}});
- await call('manager','rule_approve',{revision:1},403);await call('executive','rule_approve',{revision:1});
- await call('field','rule_ack',{revision:1,detail:'QA'});
+ await call('manager','rule_approve',{revision:1},403);const {rules,consent}=await call('executive','rule_list'),documentHash=rules[0].document_hash;
+ await call('executive','rule_approve',{revision:1,documentHash,paid:true});
+ await call('field','rule_ack',{revision:1,detail:'QA',ink:[[1,4,34,190,147,170]],documentHash,consent});
  assert.equal((await call('field','open')).ack.revision,1);
  for(const k of ['notice','rep','workers','findings','judgment','proof','share']){
   const invalid=structuredClone(body);invalid.content.flow[k]='';await call('field','save',invalid,400);

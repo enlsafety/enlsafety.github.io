@@ -4,7 +4,7 @@ const hashPW=async(v:string)=>Array.from(new Uint8Array(await crypto.subtle.dige
 const hexPW=(v:any)=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 const badPW=(message='signature_expired',status=403):never=>{throw Object.assign(Error(message),{httpStatus:status})};
 const samePW=(x:string,y:string)=>{let v=0;for(let n=0;n<64;n++)v|=x.charCodeAt(n)^y.charCodeAt(n);return v===0};
-function validInk(ink:any){
+export function validInk(ink:any){
  if(!Array.isArray(ink)||!ink.length||ink.length>64)return false;
  let points=0,length=0,left=1000,right=0,top=460,bottom=0;
  for(const line of ink){

@@ -1337,6 +1337,14 @@
   host.querySelectorAll('[data-hub]').forEach(b=>{if(!b.closest('.hub-sidebar nav'))b.onclick=()=>dispatch(b.dataset.hub)});
    let inspectionLinkHandled=false;
   function afterCards(c){catalog=c;historyShortcuts();navigation();paintTabs();paintApprovals();renderArtwork(host);org?.catalog(entry('organization'));policy?.catalog(entry('policy'));risk?.catalog(entry('risk'));
+     if(u.role==='field'&&sameUser()&&risk){
+       let link='';
+       try{link=sessionStorage.getItem('enl.rule.request');sessionStorage.removeItem('enl.rule.request')}catch{}
+       if(/^[a-f0-9-]{36}$/.test(link||'')){
+         void selectTab('risk',false,'all',true,{site:u.siteId,riskEntry:{kind:'rules',site:u.siteId,link}});
+         return;
+       }
+     }
      const direct=!inspectionLinkHandled&&u.role==='safety'&&sameUser()?inspectionLink(location.href):null;
      if(direct){
        inspectionLinkHandled=true;

@@ -71,7 +71,7 @@ async function fixture({hubNotices=false,fetchMock}={}){
  vm.runInContext(stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/platform-api.ts').replace(/^import .*;\r?\n/gm,'').replace(/export /g,'')),ctx);
  vm.runInContext('{'+stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/form-drafts.ts').replace(/export /g,''))+'globalThis.formDraftRequest=formDraftRequest;globalThis.consumeFormDraft=consumeFormDraft;}',ctx);
  vm.runInContext('{'+stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/incident-talk.ts').replace(/export /g,''))+'globalThis.talkAction=talkAction;globalThis.advanceTalk=advanceTalk;}',ctx);
- vm.runInContext('{'+stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/incident-password.ts').replace(/export /g,''))+'globalThis.passwordFlow=passwordFlow;}',ctx);
+ vm.runInContext('{'+stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/incident-password.ts').replace(/export /g,''))+'globalThis.validInk=validInk;globalThis.passwordFlow=passwordFlow;}',ctx);
  // Put the endpoint in an inner scope because each imported file has its own module scope.
  vm.runInContext('{'+stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/index.ts').replace(/^import .*;\r?\n/gm,''))+'}',ctx);
  const actors={safety:{id:'qa-safety',role:'safety'},manager:{id:'qa-manager',role:'manager'},executive:{id:'qa-executive',role:'executive'},field:{id:'qa-field',role:'field',siteId:'qa-site'},other:{id:'qa-other',role:'field',siteId:'other-site'}};
@@ -82,8 +82,8 @@ async function fixture({hubNotices=false,fetchMock}={}){
   const result=await db.query('insert into enl_incident_shared(incident_id,site_id,payload,created_at,updated_at) values($1,$2,$3,now(),now()) returning payload',[record.id,record.siteId,JSON.stringify(record)]);
   return result.rows[0].payload;
  }
- vm.runInContext('{'+stripTypeScriptTypes(read('edge-functions/enl-incident-notify/index.ts').replace(/^import .*;\r?\n/gm,'').split('Deno.serve(')[0])+';globalThis.dispatch=dispatch;globalThis.template=template;}',ctx);
- return {db,call,raw,actors,seedLegacy,sql,dispatch:ctx.dispatch,template:ctx.template};
+ vm.runInContext('{'+stripTypeScriptTypes(read('edge-functions/enl-incident-notify/index.ts').replace(/^import .*;\r?\n/gm,'').split('Deno.serve(')[0])+';globalThis.dispatchRules=dispatchRules;globalThis.dispatch=dispatch;globalThis.template=template;}',ctx);
+ return {db,call,raw,actors,seedLegacy,sql,dispatchRules:ctx.dispatchRules,dispatch:ctx.dispatch,template:ctx.template};
 }
 async function run(){const sent=[];
  const f=await fixture({fetchMock:async(url,opts)=>{
