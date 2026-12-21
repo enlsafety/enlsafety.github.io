@@ -1,0 +1,64 @@
+'use strict';
+const {chromium}=require('playwright'),assert=require('node:assert/strict'),setup=require('./risk-setup.cjs');
+(async()=>{
+ const f=await setup(),b=await chromium.launch({executablePath:process.env.CHROME_EXE,args:['--no-sandbox']});
+ try{
+ const invoke=async(role,body)=>{const r=await f.call(role,body);if(r.status!==200)throw Error(r.body.message);return r.body};
+ const errors=[];
+ const p=await b.newPage({viewport:{width:390,height:844}});p.setDefaultTimeout(6000);
+ p.on('dialog',d=>d.accept());p.on('pageerror',e=>errors.push(e.message));
+ await p.route('**/*',route=>route.fulfill({contentType:'text/html',body:'<meta name="viewport" content="width=device-width"><div id="app"><main data-workspace="risk"></main></div>'}));
+ await p.goto('http://localhost/');
+ await p.exposeFunction('ask',invoke);
+ for(const path of ['style.css','safety-ui.css','platform-dashboard.css','organization.css','document-photo-viewer.css','risk-assessment.css'])await p.addStyleTag({path});
+ for(const path of ['document-photo-viewer.js','attachment-drop-v4813.js','risk-flow.js','risk-paper-templates.js','risk-paper.js','risk-editor.js','risk-assessment.js'])await p.addScriptTag({path});
+ async function mount(role){
+  await p.evaluate(async role=>{
+   window.tool?.leave();const main=document.querySelector('main');main.replaceChildren();
+   window.tool=enlRiskAssessment(main,{role},data=>ask(role,data),()=>true);
+   tool.catalog({state:'live',enabled:true});await tool.open('qa-site');
+  },role);
+ }
+ const btn=name=>p.getByRole('button',{name,exact:true});
+ const tab=n=>p.locator('[data-rf-step="'+n+'"]').click();
+ async function fits(){
+  for(const width of [320,390,820,1440]){
+   await p.setViewportSize({width,height:900});
+   const overflow=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+   assert.ok(overflow<=2,width+' overflow '+overflow);
+  }
+ }
+ await mount('field');await p.locator('[data-risk-kind=event]').click();await btn('수시평가 새로 작성').click();
+ await p.locator('[data-risk-template=course]').click();await p.locator('[data-risk-field=target]').waitFor();
+ await fits();if(process.env.SAVE_QA)await p.screenshot({path:'../risk-input.png'});await tab(3);await fits();assert.equal(await p.locator('.risk-paper').count(),0);
+ await p.getByText('수시평가 대상 작업 선택').click();
+ await p.locator('.rf-scope input').first().check();
+ await p.getByLabel('수시평가 범위 외 사유').fill('검수용 사유');await btn('대상 범위 적용').click();
+ assert.equal(await p.locator('.risk-excluded').count(),16);
+ await p.locator('[data-risk-section]').selectOption({index:1});await btn('작업 추가').click();
+ await tab(4);await p.locator('.rf-box summary').first().click();
+ await p.locator('input[type=file]').first().setInputFiles({name:'test.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aMioAAAAASUVORK5CYII=','base64')});
+ await p.locator('.risk-photo img').first().waitFor();await btn('임시저장').click();await p.getByText('저장했습니다.',{exact:true}).waitFor();
+ assert.equal(await p.locator('.risk-photo img').count(),1);
+ const key={siteId:'qa-site',kind:'initial',period:'initial',templateId:'office',folderRevision:1};
+ const data=await invoke('field',{...key,action:'platform_risk_open'});
+ await invoke('field',{...key,action:'platform_risk_save',revision:0,content:setup.fill(data.document.content),state:'submit'});
+ for(const [role,label] of [['safety','안전관리자 승인'],['executive','사장 최종결재'],['manager','최종 평가표 보기']]){
+  await mount(role);await p.locator('[data-risk-kind=initial]').click();await p.locator('[data-risk-template=office]').click();
+  await btn(label).waitFor();assert.equal(await p.locator('.risk-paper').count(),0);
+  await btn(label).click();
+  if(role!=='manager')await p.getByText(label+' 처리했습니다.',{exact:true}).waitFor();
+ }
+ await p.locator('.rf-output .risk-paper').first().waitFor();await fits();
+ assert.equal(await p.locator('.rf-output .risk-paper').count(),1);
+ assert.equal(await p.locator('.rf-output :is(input,textarea,select)').count(),0);
+ await p.evaluate(()=>{window.print=()=>window.printed=true});
+ await btn('출력하기').click();await p.waitForFunction(()=>window.printed);
+ assert.equal(await p.locator('#risk-print-page .risk-paper').count(),1);
+ assert.equal(await p.locator('#risk-print-page .risk-paper [data-cell="D3"]').first().textContent(),'QA 가상 사업장');
+ const pdf=await p.pdf({preferCSSPageSize:true,printBackground:true,...(process.env.SAVE_QA?{path:'../risk-qa.pdf'}:{})});
+ assert.ok(pdf.length>10000);
+ await p.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
+ assert.deepEqual(errors,[]);console.log('PASS mobile/desktop layout, event creation, upload/reopen, real API review, final-only read-only templates and PDF');
+ }finally{await b.close();await f.db.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})

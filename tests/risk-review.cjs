@@ -1,28 +1,48 @@
-'use strict';
-const assert=require('node:assert/strict'),fs=require('node:fs'),{JSDOM}=require('jsdom');
-const {orgFixture}=require('./organization.cjs');
-const until=async(fn)=>{for(let i=0;i<300;i++){if(fn())return;await new Promise(r=>setTimeout(r,5));}throw Error('UI did not settle');};
-(async()=>{const f=await orgFixture();let dom;try{
- for(const name of ['20261117000000_risk_assessment_folders','20261117000100_open_risk_assessment_module','20261117042933_risk_assessment_records','20261126000002_risk_safety_review'])await f.db.exec(fs.readFileSync('supabase/migrations/'+name+'.sql','utf8'));
+const assert=require('node:assert/strict'),setup=require('./risk-setup.cjs'),{randomUUID}=require('node:crypto');
+(async()=>{
+ const f=await setup();
+ try{
  const key={siteId:'qa-site',kind:'initial',period:'initial',templateId:'office',folderRevision:1};
- const call=async(role,action,p={},status=200)=>{const result=await f.call(role,{action:'platform_risk_'+action,...key,...p});assert.equal(result.status,status,JSON.stringify(result.body));return result.body;};
- const opened=await call('field','open'),content=opened.document.content;
- content.assessmentDate='2026-11-25';content.evaluator='QA';content.rows.forEach(r=>r.level='하');
- await call('field','save',{revision:0,content,state:'completed'});
- assert.equal((await call('field','open')).document.approved,false);
+ const call=async(role,action,p={},status=200)=>{const result=await f.call(role,{action:'platform_risk_'+action,...key,...p});assert.equal(result.status,status,role+' '+action+' '+JSON.stringify(result.body).slice(0,150));return result.body};
+ const data=await call('field','open'),c=setup.fill(data.document.content);
+ const body={revision:0,content:c,state:'submit'};
+ await call('safety','rule_submit',{revision:0,body:{method:'QA',roles:'QA',when:'QA',people:'QA',share:'QA',archive:'QA'}});
+ await call('manager','rule_approve',{revision:1},403);await call('executive','rule_approve',{revision:1});
+ await call('field','rule_ack',{revision:1,detail:'QA'});
+ assert.equal((await call('field','open')).ack.revision,1);
+ for(const k of ['notice','rep','workers','findings','judgment','proof','share']){
+  const invalid=structuredClone(body);invalid.content.flow[k]='';await call('field','save',invalid,400);
+ }
+ await call('field','save',{...body,state:'completed'},400);
+ await call('field','save',body);
  await call('field','approve',{revision:1},403);await call('manager','approve',{revision:1},403);
- await call('safety','approve',{revision:9},409);await call('safety','approve',{revision:1,folderRevision:9},409);
- dom=new JSDOM('<div id="app"><div id="root"></div></div>',{url:'https://isolated.test',runScripts:'outside-only'});const w=dom.window,d=w.document;
- w.structuredClone=structuredClone;w.confirm=()=>true;
- for(const name of ['document-photo-viewer.js','attachment-drop-v4813.js','risk-paper-templates.js','risk-paper.js','risk-editor.js'])w.eval(fs.readFileSync(name,'utf8'));
- const api=async body=>{const r=await f.call('safety',body);if(r.status!==200)throw Error(r.body.message);return r.body;};
- w.enlRiskEditor(d.querySelector('#root'),{site:{site_id:'qa-site',site_name:'QA',folder_revision:1},kind:'initial',period:'initial',templateId:'office',user:{role:'safety'},isCurrent:()=>true,onBack(){}},api);
- await until(()=>[...d.querySelectorAll('button')].some(b=>b.textContent==='안전관리자 승인'));
- [...d.querySelectorAll('button')].find(b=>b.textContent==='안전관리자 승인').click();
- await until(()=>d.querySelector('.risk-state')?.textContent.includes('반기 확인완료'));
- let doc=await call('safety','open');assert.ok(doc.document.approved);assert.equal(doc.document.revision,2);assert.deepEqual(doc.document.content,content);
- const list=await call('field','list',{includeTasks:true});assert.equal(list.sites[0].documentStates.initial,'approved');assert.equal(list.sites[0].documentStates.regular,'empty');
- await call('field','save',{revision:2,state:'draft',content});assert.equal((await call('field','open')).document.approved,false);
- await call('safety','approve',{revision:3},409);assert.ok((await call('field','open',{revision:2})).document.approved,'approved history retained');
- console.log('PASS risk explicit safety approval through UI/API, field denial, stale writes, folder locks, immutable history and approval invalidation on edit');
-}finally{dom?.window.close();await f.db.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
+ await call('executive','approve',{revision:1},409);
+ await call('safety','return',{revision:1,reason:'검토의견'});
+ await call('safety','save',{...body,revision:2});
+ await call('field','chief',{revision:3});
+ await call('safety','approve',{revision:4});await call('executive','approve',{revision:5});
+ assert.equal((await call('field','open')).document.content.phase,'final');
+ assert.equal((await call('field','list',{includeTasks:true})).sites[0].documentStates.initial,'approved');
+ await call('field','save',{...body,revision:6},409);
+ await call('safety','reopen',{revision:6,reason:'정정'});
+ assert.equal((await call('manager','open',{revision:6})).document.content.phase,'final');
+ const period=randomUUID(),event={kind:'event',period};
+ await call('other','open',event,403);await call('field','save',{...body,...event,state:'draft'});
+ await call('field','save',{...body,...event,period:randomUUID()});
+ assert.equal((await call('field','overview')).rows.length,3);
+ await f.db.exec("insert into enl_site_personnel(personnel_id,site_id,name,job_title,access_role,active,pin_hash,phone) values ('qa-worker','qa-site','QA 참여','근로자','worker',true,'local','01012345678')");
+ const sign={...event,purpose:'result',ids:['qa-worker'],revision:1,count:1,confirm:true,confirmPaid:true,suffix:{'qa-worker':'5678'}};
+ await call('field','sign_create',sign,403);await call('safety','sign_create',sign);await call('safety','sign_create',sign,409);
+ const list=await call('safety','sign_list',event);assert.equal(list.rows[0].state,'queued');assert.ok(!JSON.stringify(list).includes('01012345678'));
+ const sent=[];
+ const ctx={solapi:async(path,payload)=>{sent.push(payload.messages[0]);return {groupInfo:{groupId:'mock'},failedMessageList:[]}},env:()=>'test',hash:async value=>require('crypto').createHash('sha256').update(value).digest('hex')};
+ const code=require('fs').readFileSync('edge-functions/enl-incident-notify/index.ts','utf8').split('async function dispatchRisk')[1].split('Deno.serve(')[0];
+ require('vm').runInNewContext(require('node:module').stripTypeScriptTypes('async function dispatchRisk'+code),ctx);
+ const spec={variables:['성명','서명토큰','서명대상','사업장명','실시일','요청자'],usable:true};
+ assert.equal(await ctx.dispatchRisk(f.sql,spec),1);assert.equal(await ctx.dispatchRisk(f.sql,spec),0);
+ assert.equal(sent.length,1);assert.equal(sent[0].kakaoOptions.variables['#{서명토큰}'],'risk_'+list.rows[0].id);
+ assert.equal(sent[0].kakaoOptions.disableSms,true);
+ assert.equal((await call('safety','sign_list',event)).rows[0].state,'accepted');
+ console.log('PASS rules, progress, evidence, rejection, field chief, HQ, final, history, event isolation, worker sign and paid queue with mock transport');
+ }finally{await f.db.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})

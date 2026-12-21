@@ -143,7 +143,7 @@
    if(!person)return;
    note.textContent='';
    for(const r of visible){
-    const box=document.createElement('details');box.dataset.kind=r.category;
+    const box=document.createElement('details');box.dataset.kind=r.category;box.dataset.request=r.id;
     box.innerHTML=requestRow(r)+(signed?
      `<p class="ws-done">${esc(r.signed_name)} 님 · ${time(r.signed_at)} ${r.passkey?'패스키 ':''}서명 완료</p>`:
      !person.passkey?'<p class="ws-meta">현장관리자 또는 안전관리자에게 등록 코드를 받아 본인 패스키를 등록하세요.</p><button class="ws-primary" data-enroll>간편 로그인 등록</button>':
@@ -181,9 +181,14 @@
     const result=await api(u,'worker_list');
     if(!live())return;
     person={...result.person,passkey:result.passkey};rows=result.rows;
+    let requested;
+    try{const key=sessionStorage.getItem('enl.risk.request');requested=rows.find(r=>r.category==='risk'&&r.id===key);
+     if(requested){category='risk';signed=!!requested.signed_at;search.value='';sessionStorage.removeItem('enl.risk.request')}
+    }catch{}
     q('[data-name]').textContent='일반근로자 · '+person.site_name;
     q('[data-site]').textContent='일반근로자 · '+person.site_name;
     q('[data-location]').textContent=person.site_name+' · '+person.name+' 님';paint();
+    if(requested){const row=[...list.children].find(x=>x.dataset.request===requested.id);if(row){row.open=true;row.scrollIntoView({block:'center'})}}
    }catch{note.textContent='목록을 불러오지 못했습니다. 다시 새로고침해 주세요.'}
    finally{loading=false;refresh.disabled=false}
   };

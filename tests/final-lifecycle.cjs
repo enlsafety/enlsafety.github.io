@@ -62,6 +62,7 @@ async function fixture({hubNotices=false,fetchMock}={}){
  vm.runInContext(read('supervisor-training-model.js'),ctx);
  vm.runInContext('{'+stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/supervisor-certificates.ts').replace(/^import .*;\r?\n/gm,'').replace(/export /g,''))+'globalThis.certificateRequest=certificateRequest;}',ctx);
  vm.runInContext('{'+stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/policy-management.ts').replace(/^import .*;\r?\n/gm,'').replace(/export /g,''))+'globalThis.policyRequest=policyRequest;}',ctx);
+ vm.runInContext(read('risk-flow.js'),ctx);
  ctx.riskTemplates=JSON.parse(read('edge-functions/enl-incident-sync-v411/risk-templates.json'));
  vm.runInContext(stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/risk-assessment.ts').replace(/^import .*;\r?\n/gm,'').replace(/export /g,'')),ctx);
  vm.runInContext(read('edge-functions/enl-incident-sync-v411/analysis-target-policy.js'),ctx);

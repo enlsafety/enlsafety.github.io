@@ -501,6 +501,8 @@
   const org=window.enlOrganization?.(host,u,api,sameUser);
   const policy=window.enlPolicyManagement?.(host,u,api,sameUser);
   const safetyCards=window.enlSafetyCards?.(host,u,api,sameUser,()=>selectTab('home'));
+  let riskPending=[];
+  host.setRiskPending=items=>{riskPending=items;if(sameUser()&&host.querySelector('[data-list=approvals]'))paintApprovals()};
   const risk=window.enlRiskAssessment?.(host,u,api,sameUser);
   function canLeave(preserve=false,key=active){
     if(window.ENLProcessing?.active())return false;
@@ -583,6 +585,7 @@
   };
   async function openDocuments(tool,key,resume){
     await tool.open(resume?.site);
+    if(resume?.riskEntry&&sameUser()&&active===key)return tool.openPending?.(resume.riskEntry);
     if(!resume?.doc||!sameUser()||active!==key)return;
     const panel=host.querySelector('[data-list-workspace="'+key+'"]');
     const choice=[...panel.querySelectorAll('.org-submenu [data-doc]')].find(b=>
@@ -927,14 +930,21 @@
       const tabs=document.createElement('nav');tabs.className='hub-category-tabs';tabs.setAttribute('aria-label','결재 업무 분류');
       for(const [key,label] of Object.entries(approvalCategories)){
         const b=document.createElement('button');b.type='button';b.dataset.approvalCategory=key;
-        b.textContent=label+(['all','incident'].includes(key)?' '+pending.length:' / 준비 중');b.setAttribute('aria-pressed',String(key===selected));
+        b.textContent=label+(key==='risk'?' '+riskPending.length:key==='all'?' '+(pending.length+riskPending.length):key==='incident'?' '+pending.length:' / 준비 중');b.setAttribute('aria-pressed',String(key===selected));
         b.onclick=()=>{box.dataset.category=key;approvalBody(box,compact)};tabs.append(b);
       }
       box.append(tabs);
     }
     const rows=document.createElement('div');box.append(rows);
-    if(!['all','incident'].includes(selected)){rows.innerHTML='<p class="hub-empty">'+safe(approvalCategories[selected])+' 결재 기능은 준비 중입니다.</p>';return;}
-    for(const i of (compact?pending.slice(0,homeFeedLimit):pending)){
+    if(!['all','incident','risk'].includes(selected)){rows.innerHTML='<p class="hub-empty">'+safe(approvalCategories[selected])+' 결재 기능은 준비 중입니다.</p>';return;}
+    const combined=[...(selected==='risk'?[]:pending.map(i=>({i,at:i.updatedAt}))),...(selected==='incident'?[]:riskPending.map(r=>({r,at:r.at})))];
+    if(riskPending.length&&selected==='all')combined.sort((a,b)=>(Date.parse(b.at)||0)-(Date.parse(a.at)||0));
+    for(const {i,r} of (compact?combined.slice(0,homeFeedLimit):combined)){
+      if(r){
+       const title=(r.common?'본사 공통':r.name)+' · '+({rules:'실시규정',initial:'최초평가',event:'수시평가',regular:'정기평가'})[r.kind];
+       const row=rowButton(rows,title,r.day||'확인 대기',()=>selectTab('risk',false,'all',true,{site:r.site,riskEntry:r}));
+       row.classList.add('hub-approval-row');row.querySelector('svg').outerHTML='<span class="hub-approval-badge">위험성평가</span>';continue;
+      }
       const documentName=(siteById(i.siteId)?.name||'')+' '+(i.eventType||'사고')+' '+(i.corrective?.status==='submitted'?'조치결과 · '+window.ENLApprovalSheet.nextLabel(i):'사고보고서');
       const row=rowButton(rows,documentName.trim(),relative(i.updatedAt),async()=>{
         if(i.corrective?.status!=='submitted'||!window.openUnifiedCorrectiveModal)return openIncident(i.id);
@@ -943,7 +953,7 @@
       });row.classList.add('hub-approval-row');row.title=documentName.trim();
       row.querySelector('svg').outerHTML='<span class="hub-approval-badge">사고보고</span>';
     }
-    if(!pending.length)rows.innerHTML='<p class="hub-empty">본인에게 배정된 결재 대기 업무가 없습니다.</p>';
+    if(!combined.length)rows.innerHTML='<p class="hub-empty">본인에게 배정된 결재 대기 업무가 없습니다.</p>';
   }
   function showFeedCount(selector,count){
     const badge=host.querySelector(selector);
@@ -965,12 +975,12 @@
     }
     host.setTaskCount('incident',tasks);
     if(readable){const unapproved=scopedIncidents().filter(i=>i.status!=='closed'&&(i.status!=='approved'||i.corrective?.status!=='approved')).length;host.setDocumentApprovalState('incident',unapproved,'안전관리자 사고 검토 또는 조치 확인 미완료 '+unapproved+'건',scopedIncidents().length,'반기 확인완료',scopedIncidents().length);}
-    showFeedCount('[data-approval-count]',pending.length);
+    showFeedCount('[data-approval-count]',pending.length+riskPending.length);
     approvalBody(host.querySelector('[data-list=approvals]'),true,pending);
     const box=host.querySelector('[data-list-workspace=approvals] [data-approval-list]');
     if(box)approvalBody(box,false,pending);
   }
-  function approvalWorkspace(){let panel=host.querySelector('[data-list-workspace=approvals]');if(!panel){panel=document.createElement('section');panel.className='hub-tool-panel';panel.dataset.listWorkspace='approvals';panel.innerHTML='<div class="section-head"><h2>통합결재 대기</h2><button type="button">새로고침</button></div><p>본인에게 배정된 결재를 업무별로 확인합니다.</p><div data-approval-list></div>';host.append(panel);panel.querySelector('button').onclick=async()=>{const b=panel.querySelector('button');b.disabled=true;try{await window.enlIncidentPullNow?.(false);if(sameUser())paintApprovals()}finally{b.disabled=false}}}panel.hidden=false;approvalBody(panel.querySelector('[data-approval-list]'))}
+  function approvalWorkspace(){let panel=host.querySelector('[data-list-workspace=approvals]');if(!panel){panel=document.createElement('section');panel.className='hub-tool-panel';panel.dataset.listWorkspace='approvals';panel.innerHTML='<div class="section-head"><h2>통합결재 대기</h2><button type="button">새로고침</button></div><p>본인에게 배정된 결재를 업무별로 확인합니다.</p><div data-approval-list></div>';host.append(panel);panel.querySelector('button').onclick=async()=>{const b=panel.querySelector('button');b.disabled=true;try{await Promise.allSettled([window.enlIncidentPullNow?.(false),risk?.refresh?.()]);if(sameUser())paintApprovals()}finally{b.disabled=false}}}panel.hidden=false;approvalBody(panel.querySelector('[data-approval-list]'))}
   function openApprovalList(){return selectTab('approvals')}
   function paintRecent(){const box=host.querySelector('[data-list=recent]');box.replaceChildren();for(const r of recent.slice(0,homeFeedLimit))rowButton(box,r.sentence||r.incident_title,relative(r.happened_at),()=>openActivity(r));if(!recent.length)box.innerHTML='<p class="hub-empty">'+safe(recentError||'최근 업무 기록이 없습니다.')+'</p>'}
   function openActivity(r){const d=dialog(host,'작업 기록'),box=d.querySelector('.hub-dialog-body');box.innerHTML='<p>'+safe(r.sentence)+'</p><p>'+safe(r.actor_name||'')+' / '+safe(date(r.happened_at))+' '+safe(time(r.happened_at))+'</p>';if(r.module_key==='incident'&&scopedIncidents().some(i=>i.id===r.incident_id)){const b=document.createElement('button');b.textContent='사고 내용 보기';b.onclick=()=>openIncident(r.incident_id);box.append(b)}}

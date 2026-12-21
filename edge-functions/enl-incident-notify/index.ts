@@ -59,6 +59,41 @@ async function dispatch(pool:any,spec:any){
  }));
  return jobs.length;
 }
+async function dispatchRisk(pool:any,spec:any){
+ const jobs=await pool.begin(async(t:any)=>{
+  const rows=await t`select j.request_id,j.worker_id,j.phone_hash,l.purpose,r.author_name issuer,
+    a.assigned_name recipient,m.site_name,regexp_replace(coalesce(p.phone,''),'[^0-9]','','g') phone,
+    d.content#>>'{flow,start}' as day, (a.signed_at is null and p.active and p.access_role='worker' and p.site_id=l.site_id and p.name=a.assigned_name and m.active) eligible
+    from private.enl_risk_notices j join private.enl_risk_sign l using(request_id)
+    join private.enl_signature_requests r on r.id=j.request_id
+    join private.enl_signature_recipients a on a.request_id=j.request_id and a.worker_id=j.worker_id
+    join private.enl_risk_records d on (d.site_id,d.kind,d.period,d.template_id,d.revision)=(l.site_id,l.kind,l.period,l.template_id,l.revision)
+    join public.enl_site_master m on m.site_id=l.site_id left join public.enl_site_personnel p on p.personnel_id::text=j.worker_id
+    where j.state='queued' and j.queued_at>now()-interval '15 minutes' order by j.queued_at limit 16 for update of j skip locked`;
+  const sending=[];
+  for(const j of rows){
+   const state=!j.eligible?'cancelled':!spec.usable?'blocked':!/^010[0-9]{8}$/.test(j.phone)||await hash(j.phone)!==j.phone_hash?'invalid':'sending';
+   await t`update private.enl_risk_notices set state=${state},attempted_at=clock_timestamp() where request_id=${j.request_id} and worker_id=${j.worker_id}`;
+   if(state==='sending')sending.push(j);
+  }
+  if(rows.length===16)await t`select private.enl_risk_wake()`;
+  return sending;
+ });
+ const kinds:Record<string,string>={notice:'일정 확인',participate:'평가 참여',effect:'개선 효과 확인',result:'결과 공유',extra:'추가 결과 공유'};
+ await Promise.all(jobs.map(async(j:any)=>{
+  const vals:Record<string,string>={'성명':j.recipient,'사업장명':j.site_name,'서명대상':'위험성평가 · '+kinds[j.purpose],'실시일':j.day.slice(0,10),'요청자':j.issuer,'서명토큰':'risk_'+j.request_id};
+  const variables=Object.fromEntries(spec.variables.map((k:string)=>['#{'+k+'}',vals[k]]));
+  let result='unknown',group=null;
+  try{
+   const res=await solapi('/messages/v4/send-many/detail',{messages:[{type:'ATA',to:j.phone,kakaoOptions:{pfId:env('SOLAPI_PFID'),templateId:env('SOLAPI_TEMPLATE_SIGN'),disableSms:true,variables}}]});
+   group=res.groupInfo?.groupId||null;
+   if(res.failedMessageList?.length)result='failed';
+   else if(group&&Array.isArray(res.failedMessageList))result='accepted';
+  }catch(e){if(/^provider_http_4(00|01|03|04|22)$/.test(e.message))result='failed'}
+  await pool`update private.enl_risk_notices set state=${result},group_id=${group} where request_id=${j.request_id} and worker_id=${j.worker_id} and state='sending'`;
+ }));
+ return jobs.length;
+}
 Deno.serve(async(req:Request)=>{
  const out=(data:any,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
  if(req.method!=='POST')return out({},405);
@@ -68,6 +103,7 @@ Deno.serve(async(req:Request)=>{
  try{
   if(!(await sql`delete from private.enl_talk_wake_keys where digest=sha256(convert_to(${secret},'UTF8')) and expires_at>now() returning 1`).length)return out({},403);
   const spec=await template('SIGN');
+  if(req.headers.get('x-risk-delivery')==='1')return out({processed:await dispatchRisk(sql,spec)});
   return out({processed:await dispatch(sql,spec)});
  }catch{return out({error:'dispatcher'},500)}
  finally{await sql.end({timeout:1})}

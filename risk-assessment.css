@@ -16,17 +16,7 @@
 .risk-paper{border-collapse:collapse;table-layout:fixed;width:1450px;max-width:none;font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;color:#1f1f1f;background:white}
 .risk-paper td{border:1px solid #536473;padding:4px;white-space:pre-wrap;overflow-wrap:anywhere;vertical-align:middle;line-height:1.4}
 .risk-paper .risk-row{border:0;border-radius:0;padding:0;background:white}
-.risk-paper .risk-entry{box-shadow:inset 0 0 0 1.5px #d33b40;background:#fffdfb!important}
-.risk-paper .risk-entry input:not([type=checkbox]):not([type=radio]),.risk-paper .risk-entry textarea{border:0!important;border-radius:0;padding:5px;background:transparent;box-shadow:none;color:#182f42;font-size:15px!important;width:100%;max-width:100%;min-height:38px}
-.risk-paper .risk-entry textarea{min-height:58px;resize:vertical}.risk-paper .risk-entry input[type=date]{font-size:12px!important;padding:2px;min-width:0}
-.risk-paper .risk-entry input:focus,.risk-paper .risk-entry textarea:focus{outline:2px solid #2876b0;outline-offset:-2px}
-.risk-paper .risk-entry input:disabled,.risk-paper .risk-entry textarea:disabled{background:#f6f8fa!important}
-.risk-paper .risk-levels{display:flex;gap:5px;justify-content:center;flex-wrap:wrap}.risk-paper .risk-levels label,.risk-paper .risk-nonapplicable label{display:flex;gap:3px;align-items:center;font-size:14px;min-height:30px}
-.risk-paper input[type=radio],.risk-paper input[type=checkbox]{width:17px;height:17px;min-height:17px;margin:0;accent-color:#1f4e78;flex:none}
-.risk-paper .risk-nonapplicable{margin-top:3px;font-size:11px;font-weight:400;color:#536473}.risk-paper .risk-nonapplicable summary{cursor:pointer;padding:4px 0}.risk-paper .risk-nonapplicable textarea{font-size:13px!important}
 .risk-paper .risk-photo{border:0;background:transparent}.risk-paper .risk-photo img{max-height:250px}.risk-paper .risk-picture-cell{text-align:center}
-.risk-editor>.risk-improvements{overflow:hidden}.risk-editor>.risk-improvements>.risk-paper-scroll{background:white}
-.risk-editor>.risk-rows>.risk-row input,.risk-editor>.risk-rows>.risk-row textarea,.risk-editor>.risk-rows>.risk-row select{border-color:#d33b40}
 @media(max-width:750px){.risk-meta,.risk-fields,.risk-photos{grid-template-columns:minmax(0,1fr)}.risk-row{padding:12px}.risk-row-head{align-items:flex-start;flex-direction:column}.risk-editor input,.risk-editor select,.risk-editor textarea{font-size:16px!important}.risk-editor h3{font-size:18px}.risk-section-nav{flex-wrap:wrap}.risk-section-nav label{max-width:none;width:100%;flex:auto}}
 @media print{
  body:has(>#risk-print-page)>:not(#risk-print-page){display:none!important}body:has(>#risk-print-page){background:white!important;display:block!important;margin:0!important}
@@ -38,3 +28,50 @@
  #risk-print-page.risk-fixed-print .risk-paper td{padding:3px;border:1px solid #536473;box-shadow:none;background-clip:padding-box}
  #risk-print-page.risk-fixed-print .risk-photo{padding:0}#risk-print-page.risk-fixed-print .risk-photo img{max-height:75mm;max-width:100%}
 }
+
+/* Input and approval workspaces inherit the organization document layout. */
+.risk-panel .risk-editor{line-height:1.55;overflow-wrap:anywhere}
+.risk-panel .org-chart-header,.risk-editor .org-chart-detail,.rf-output,.rf-board{min-width:0;max-width:100%}
+.risk-editor .risk-state{font-size:14px;margin:6px 0 10px}
+.risk-editor .org-head{align-items:flex-start;gap:12px;flex-wrap:wrap}
+.risk-editor .org-head h3{line-height:1.4}
+.risk-editor .org-workflow .org-flow-step button{width:100%}
+.risk-editor .org-chart-detail>h4,.rf-board h4{margin:16px 0 8px;font-size:18px;color:#154876}
+.risk-editor .org-chart-detail>.risk-fields:not(:empty),.rf-box,.rf-evidence{border:1px solid #c7dbeb;border-radius:12px;padding:16px;margin:12px 0;background:#fff}
+.rf-tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px;margin:12px 0}
+#app .rf-tabs button{color:#284c6a;border:1px solid #c6d9e8;border-radius:8px;background:#f6fafd;font-size:14px;padding:8px;white-space:normal;min-width:0}
+#app .rf-tabs button.ready{background:#e8f7ed;color:#17643d;border-color:#93cbb0}
+#app .rf-tabs button[aria-pressed=true]{color:white;background:#125b97;border-color:#125b97}
+#app .rf-tabs button:hover,#app .rf-line:hover{box-shadow:inset 0 0 0 2px #598fbb}
+#app .risk-editor button.rf-line{display:block;width:100%;white-space:normal;text-align:left;line-height:1.6;margin:8px 0;padding:12px;color:#1e4d72;border:1px solid #c6d9e8;background:#f5faff;border-radius:9px;overflow-wrap:anywhere}
+#app .risk-editor button.rf-line.late{color:#922733;border-color:#e0a8ab;background:#fff2f2}
+#app .risk-editor button.rf-line.ready{color:#246045;border-color:#9dd3b9;background:#f0faf4}
+.rf-box summary{font-weight:700;cursor:pointer;padding:8px 0}
+.rf-box p,.rf-evidence p{white-space:pre-wrap;border-bottom:1px solid #e5eef6;padding:8px 0;margin:3px 0 8px;overflow-wrap:anywhere}
+.rf-people{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;max-height:285px;overflow:auto;margin:12px 0}
+.risk-editor .rf-people label,.risk-editor .rf-check,.risk-editor label.risk-exclude{display:flex;gap:9px;min-height:44px;align-items:center;cursor:pointer}
+.risk-editor input[type=checkbox]{width:20px;height:20px;min-height:20px;flex:none}
+.rf-controls{position:sticky;bottom:0;background:white;border-top:1px solid #caddeb;padding:10px 0 calc(10px + env(safe-area-inset-bottom));z-index:3}
+.risk-editor .rf-controls button{flex:1;min-height:46px}
+.risk-editor .risk-row-head{flex-wrap:wrap}
+.rf-board>button{margin:10px 8px 10px 0}
+.risk-editor .risk-fields textarea{min-height:76px}
+.risk-editor .risk-fields label{font-weight:650}
+.risk-editor .risk-fields input,.risk-editor .risk-fields textarea{font-weight:400}
+.risk-editor .risk-fields input:is([type=date],[type=datetime-local]){appearance:none;min-width:0}
+@media(max-width:750px){
+ .rf-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .rf-box,.rf-evidence,.risk-editor .org-chart-detail>.risk-fields:not(:empty){padding:11px}
+ .risk-editor .org-chart-upcoming,.risk-editor .org-chart-progress{max-height:105px;overflow:auto}
+ .risk-editor .risk-row-head{gap:4px}
+}
+@media print{
+ #risk-print-page .rf-evidence{border:0;padding:0}
+ #risk-print-page .rf-evidence p{break-inside:avoid;font-size:9pt;line-height:1.4;margin:0;padding:4px 0}
+ #risk-print-page .risk-print-sheet{overflow-wrap:anywhere}
+}
+
+.risk-editor .rf-scope{max-height:320px;overflow:auto}
+.risk-editor .rf-scope label{display:flex;align-items:center;gap:8px;padding:9px 4px;border-bottom:1px solid #dce6ed}
+.risk-editor .rf-scope input[type=checkbox]{width:20px;height:20px;min-height:20px;flex:none}
+.risk-editor .rf-scope+textarea{margin:12px 0;width:100%;min-height:65px}

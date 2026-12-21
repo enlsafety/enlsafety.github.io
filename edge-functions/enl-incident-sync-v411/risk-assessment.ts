@@ -1,3 +1,5 @@
+import "../../risk-flow.js";
+const riskFlow=(globalThis as any).enlRiskFlow;
 import riskTemplates from "./risk-templates.json" with { type: "json" };
 const riskReviewPeriod=()=>{const d=new Date(Date.now()+9*3600000);return d.getUTCFullYear()+'-'+(d.getUTCMonth()<6?1:2)};
 const isText=(value:unknown,max:number)=>typeof value==='string'&&!!value.trim()
@@ -23,17 +25,32 @@ export async function riskRequest(sql:any,actor:any,body:any,reply:any){
     sites.sort((a:any,b:any)=>collator.compare(a.folder_name,b.folder_name)||collator.compare(a.site_name,b.site_name));
     candidates.sort((a:any,b:any)=>collator.compare(a.site_name,b.site_name));
     if(body.includeTasks===true){
-      const latest=await sql`select distinct on(r.site_id,r.kind,r.template_id) r.site_id,r.kind,r.state,r.approved_period
+      const [common]=await sql`select max(revision) filter(where decision='approve') approved,max(revision) filter(where decision is null) pending from private.enl_risk_rules`;
+      const confirmed=common.approved?await sql`select site_id from private.enl_risk_ack s where ${visible} and revision=${common.approved}`:[];
+      const latest=await sql`select distinct on(r.site_id,r.kind,r.period,r.template_id) r.site_id,r.kind,r.period,r.template_id,r.state,r.approved_period,r.content->>'phase' phase,r.saved_at,r.content->>'assessmentDate' as day
         from private.enl_risk_records r join public.enl_site_master s using(site_id)
-        where ${visible} and (r.kind='initial' or r.kind='regular' and r.period=to_char(now() at time zone 'Asia/Seoul','YYYY'))
-        order by r.site_id,r.kind,r.template_id,r.revision desc`;
+        where ${visible}
+        order by r.site_id,r.kind,r.period,r.template_id,r.revision desc`;
       for(const site of sites){
-        const records=latest.filter((r:any)=>r.site_id===site.site_id);
-        site.documentStates=Object.fromEntries(['initial','regular'].map(kind=>{const group=records.filter((r:any)=>r.kind===kind);return [kind,!group.length?'empty':group.every((r:any)=>r.state==='completed'&&r.approved_period===riskReviewPeriod())?'approved':'progress'];}));
-        site.tasks=site.active===false?0:['initial','regular'].filter(kind=>{
+        const allRecords=latest.filter((r:any)=>r.site_id===site.site_id);
+        const year=new Date(Date.now()+32400000).toISOString().slice(0,4);
+        const records=allRecords.filter((r:any)=>r.kind!=='regular'||r.period===year);
+        const initial=records.filter((r:any)=>r.kind==='initial');
+        const kinds=['initial'];
+        if(records.some((r:any)=>r.kind==='regular')||!initial.length||initial.some((r:any)=>!r.day||r.day.slice(0,4)<year))kinds.push('regular');
+        if(records.some((r:any)=>r.kind==='event'))kinds.push('event');
+        site.documentStates=Object.fromEntries(kinds.map(kind=>{
           const group=records.filter((r:any)=>r.kind===kind);
-          return !group.length||group.some((r:any)=>r.state!=='completed');
-        }).length;
+          return [kind,!group.length?'empty':group.every((r:any)=>r.state==='completed'&&(r.phase==='final'||r.approved_period===riskReviewPeriod()))?'approved':'progress'];
+        }));
+        const ack=confirmed.some((r:any)=>r.site_id===site.site_id);
+        site.ruleStatus=ack?'현장 확인 완료':common.approved?'현장 확인 대기':common.pending?'사장 승인 대기':'공통규정 미등록';
+        if(common.approved)site.documentStates.rules=ack?'approved':'progress';
+        site.tasks=site.active===false?0:Object.values(site.documentStates).filter(s=>s!=='approved').length;
+        const needed=actor.role==='safety'?'review':field&&actor.position==='현장소장'?'chief':actor.role==='executive'&&actor.position.replace(/\s/g,'')==='사장'?'president':'none';
+        site.pending=allRecords.filter((r:any)=>r.phase===needed).map((r:any)=>({kind:r.kind,period:r.period,template:r.template_id,day:r.day,at:r.saved_at}));
+        if(needed==='chief'&&common.approved&&!ack)site.pending.push({kind:'rules'});
+        if(needed==='president'&&common.pending&&site===sites.find((s:any)=>s.active!==false))site.pending.push({kind:'rules',common:true});
       }
     }
     return reply({ok:true,sites,candidates});
@@ -85,6 +102,9 @@ export function riskContent(value:any,book:any,complete:boolean,kind:string,peri
   if(!row||!riskText(row.id,100)||!row.id||ids.has(row.id)||!Number.isInteger(row.number)||row.number<1||row.number>9999
    ||!['section','process','task','hazard','measure','owner','excludeReason'].every(k=>riskText(row[k]))
    ||!['','상','중','하'].includes(row.level)||typeof row.excluded!=='boolean'||!riskDate(row.dueDate)||!riskDate(row.doneDate))return null;
+  const fixed=book.sections.flatMap((s:any)=>s.rows.map((r:any)=>({...r,section:s.name}))).find((r:any)=>r.id===row.id);
+  if(fixed?(fixed.section!==row.section||fixed.number!==row.number||fixed.process!==row.process):(!row.id.startsWith('custom-')||!book.sections.some((s:any)=>s.name===row.section)))return null;
+  if(!riskText(row.actual??'')||!['','상','중','하'].includes(row.residual??''))return null;
   ids.add(row.id);
   if(complete&&(row.excluded?!row.excludeReason.trim():!row.level||!row.task.trim()||!row.hazard.trim()||(['상','중'].includes(row.level)&&(!row.measure.trim()||!row.owner.trim()||!row.dueDate))))return null;
  }
@@ -94,7 +114,7 @@ export function riskContent(value:any,book:any,complete:boolean,kind:string,peri
  if(complete&&(!value.assessmentDate||!value.evaluator.trim()||!value.rows.some((r:any)=>!r.excluded)))return null;
  if(kind==='regular'&&value.assessmentDate&&value.assessmentDate.slice(0,4)!==period)return null;
  // Opening date is an explicit user input; do not infer it from a current contract.
- const rowKeys=['id','number','section','process','task','hazard','level','measure','dueDate','doneDate','owner','excluded','excludeReason'];
+ const rowKeys=['id','number','section','process','task','hazard','level','measure','dueDate','doneDate','owner','excluded','excludeReason','actual','residual'];
  const improvementKeys=['number','process','task','hazard','measure','date','reviewer','beforePhoto','afterPhoto'];
  return {assessmentDate:value.assessmentDate,openingDate:value.openingDate,evaluator:value.evaluator,target:value.target,notes:value.notes,
   rows:value.rows.map((r:any)=>Object.fromEntries(rowKeys.map(k=>[k,r[k]]))),improvements:value.improvements.map((r:any)=>Object.fromEntries(improvementKeys.map(k=>[k,r[k]])))};
@@ -102,47 +122,92 @@ export function riskContent(value:any,book:any,complete:boolean,kind:string,peri
 async function evaluationRequest(sql:any,actor:any,body:any,reply:any){
  const siteId=body.siteId,kind=body.kind,period=body.period;
  if(!isText(siteId,128)||actor.role==='field'&&siteId!==actor.siteId)return reply({ok:false,message:'forbidden'},403);
- if(!['initial','regular'].includes(kind)||!(kind==='initial'?period==='initial':typeof period==='string'&&/^[12][0-9]{3}$/.test(period)))return reply({ok:false,message:'invalid_period'},400);
  const [site]=await sql`select s.site_id,s.site_name,s.active,f.revision as folder_revision from public.enl_site_master s join private.enl_risk_folders f using(site_id) where s.site_id=${siteId} and not f.deleted`;
  if(!site)return reply({ok:false,message:'site_unavailable'},404);
+ const action=body.action.slice('platform_risk_'.length);
+ const president=actor.role==='executive'&&actor.position.replace(/\s/g,'')==='사장';
+ const canWrite=['field','safety'].includes(actor.role);
+ if(action.startsWith('rule_'))return riskRules(sql,actor,body,reply,action,president);
+ if(action==='overview'){
+  const rows=await sql`select distinct on(kind,period,template_id) kind,period,template_id,revision,state,actor_name,saved_at,approved_period,
+    content->>'phase' phase,content->>'target' target,content->>'assessmentDate' as day,content#>>'{flow,incident}' incident,
+    content#>>'{flow,reason}' reason,content#>>'{flow,checked}' checked,content#>>'{flow,checkers}' checkers,content#>>'{flow,delay}' delay,
+    (select jsonb_agg(jsonb_build_object('number',a->>'number','task',a->>'task','level',a->>'level','owner',a->>'owner','due',a->>'dueDate','done',a->>'doneDate','residual',a->>'residual','actual',a->>'actual')) from jsonb_array_elements(content->'rows') a where a->>'level' in ('상','중') and a->>'excluded'='false') fixes
+    from private.enl_risk_records where site_id=${siteId} order by kind,period,template_id,revision desc`;
+  const incidents=canWrite?await sql`select incident_id id,payload->>'occurredAt' as day,payload->>'category' category,payload->>'eventType' event,
+   payload->>'status' status,payload->'pastReport' is not null past
+   from public.enl_incident_active where site_id=${siteId} and payload->>'status' in ('reported','approved','closed','supplement','supplement_submitted')
+   and coalesce(payload#>>'{bulkInvalidation,active}','false')<>'true' order by created_at desc`:[];
+  return reply({ok:true,rows,incidents});
+ }
+ if(!((kind==='initial'&&period==='initial')||(kind==='regular'&&typeof period==='string'&&/^[12][0-9]{3}$/.test(period))||(kind==='event'&&riskUUID(period))))return reply({ok:false,message:'invalid_period'},400);
  const where=sql`site_id=${siteId} and kind=${kind} and period=${period}`;
  if(body.action==='platform_risk_documents'){
-  const records=await sql`select distinct on (template_id) template_id,revision,state,saved_at,actor_name,approved_period from private.enl_risk_records where ${where} order by template_id,revision desc`;
+  const records=await sql`select distinct on (template_id) template_id,revision,state,saved_at,actor_name,approved_period,content->>'phase' phase from private.enl_risk_records where ${where} order by template_id,revision desc`;
   const years=await sql`select distinct period from private.enl_risk_records where site_id=${siteId} and kind='regular' order by period desc`;
   return reply({ok:true,site,records:records.map((r:any)=>({...r,approved:r.approved_period===riskReviewPeriod()})),years:years.map((r:any)=>r.period),templates:riskTemplates.books.map(b=>({id:b.id,name:b.name,count:b.sections.reduce((n,s)=>n+s.rows.length,0)}))});
  }
  const book=riskTemplates.books.find(b=>b.id===body.templateId);
  if(!book)return reply({ok:false,message:'invalid_template'},400);
+ if(['sign_list','sign_create'].includes(action))return riskSigns(sql,actor,body,reply,action,book);
  if(body.action==='platform_risk_open'){
-  const history=await sql`select revision,state,saved_at,actor_name from private.enl_risk_records where ${where} and template_id=${book.id} order by revision desc limit 50`;
+  const history=await sql`select revision,state,saved_at,actor_name,content->>'phase' phase from private.enl_risk_records where ${where} and template_id=${book.id} order by revision desc`;
   const revision=body.revision??history[0]?.revision??0;
   if(!Number.isInteger(revision)||revision<0)return reply({ok:false,message:'invalid_revision'},400);
   const [doc]=revision?await sql`select * from private.enl_risk_records where ${where} and template_id=${book.id} and revision=${revision}`:[];
   if(revision&&!doc)return reply({ok:false,message:'record_unavailable'},404);
   const content=doc?.content||riskDefault(book),ids=content.improvements.flatMap((r:any)=>[r.beforePhoto,r.afterPhoto]).filter(Boolean);
   const photos=ids.length?await sql`select id,mime,replace(encode(bytes,'base64'),E'\\n','') as base64 from private.enl_risk_photos where site_id=${siteId} and id in (select jsonb_array_elements_text(${sql.json(ids)}::jsonb))`:[];
-  return reply({ok:true,site,template:{id:book.id,name:book.name,version:riskTemplates.version},document:doc?{revision:doc.revision,approved:doc.approved_period===riskReviewPeriod(),state:doc.state,saved_at:doc.saved_at,actor_name:doc.actor_name,content}:{revision:0,state:'draft',content},history,photos,latestRevision:history[0]?.revision||0});
+  const [previous]=kind==='regular'&&!revision?await sql`select content,period from private.enl_risk_records where site_id=${siteId} and template_id=${book.id} and state='completed' and (kind='initial' or (kind='regular' and period<${period})) order by saved_at desc limit 1`:[];
+  const [ack]=await sql`select revision,actor,detail from private.enl_risk_ack where site_id=${siteId} and revision=(select max(revision) from private.enl_risk_rules where decision='approve')`;
+  return reply({ok:true,ack,chief:actor.role==='field'&&actor.position==='현장소장',previous:previous?{period:previous.period,rows:previous.content.rows}:null,president,site,template:{id:book.id,name:book.name,version:riskTemplates.version},document:doc?{revision:doc.revision,approved:doc.approved_period===riskReviewPeriod(),state:doc.state,saved_at:doc.saved_at,actor_name:doc.actor_name,content}:{revision:0,state:'draft',content},history,photos,latestRevision:history[0]?.revision||0});
  }
- if(body.action==='platform_risk_approve'){
-  if(actor.role!=='safety')return reply({ok:false,message:'forbidden'},403);
+ if(['approve','return','chief','reopen'].includes(action)){
+  if(!['safety','executive','field'].includes(actor.role)||action==='approve'&&actor.role!=='safety'&&!president||action==='return'&&actor.role!=='safety'&&!president||action==='reopen'&&actor.role!=='safety'||action==='chief'&&!(actor.role==='field'&&actor.position==='현장소장'))return reply({ok:false,message:'forbidden'},403);
   if(!Number.isInteger(body.revision)||body.revision<1||!Number.isInteger(body.folderRevision))return reply({ok:false,message:'invalid_revision'},400);
   return sql.begin(async(tx:any)=>{
    await tx`select pg_advisory_xact_lock(hashtextextended(${siteId},2912))`;
    const [folder]=await tx`select revision,deleted from private.enl_risk_folders where site_id=${siteId} for update`;
    if(!folder||folder.deleted||folder.revision!==body.folderRevision)return reply({ok:false,message:'folder_changed'},409);
    const [last]=await tx`select * from private.enl_risk_records where ${where} and template_id=${book.id} order by revision desc limit 1`;
-   if(!last||last.revision!==body.revision||last.state!=='completed'||last.approved_period===riskReviewPeriod())return reply({ok:false,message:'record_changed'},409);
+   if(!last||last.revision!==body.revision)return reply({ok:false,message:'record_changed'},409);
+   const c=last.content,stage=c.phase,reason=body.reason||'';
+   const legacy=!stage&&last.state==='completed';
+   const allowed=action==='reopen'?stage==='final'||legacy:action==='chief'?stage==='chief':president?stage==='president':stage==='review'||(stage==='chief'&&action==='return');
+   if(!allowed)return reply({ok:false,message:'record_changed'},409);
+   const back=['return','reopen'].includes(action);
+   if(back&&!isText(reason,500))return reply({ok:false,message:'reason_required'},400);
+   if(!back&&riskFlow.issues(c,kind,period).some(Boolean))return reply({ok:false,message:'invalid_record'},400);
    const revision=last.revision+1;
+   c.phase=back?'draft':stage==='chief'?'review':president?'final':'president';
+   c.log=[...(c.log||[]),riskMark(actor,action,revision,back?reason:'')];
+   const final=c.phase==='final';
    await tx`insert into private.enl_risk_records(site_id,kind,period,template_id,revision,template_version,content,state,actor_id,actor_name,approved_period)
-     values(${siteId},${kind},${period},${book.id},${revision},${last.template_version},${tx.json(last.content)},'completed',${actor.id},${actor.name},${riskReviewPeriod()})`;
+     values(${siteId},${kind},${period},${book.id},${revision},${last.template_version},${tx.json(c)},${final?'completed':'draft'},${actor.id},${actor.name},${final?riskReviewPeriod():null})`;
    return reply({ok:true,revision});
   });
  }
  if(body.action!=='platform_risk_save')return reply({ok:false,message:'unknown_action'},400);
  if(!['field','safety'].includes(actor.role))return reply({ok:false,message:'forbidden'},403);
- if(!Number.isInteger(body.revision)||body.revision<0||!Number.isInteger(body.folderRevision)||!['draft','completed'].includes(body.state))return reply({ok:false,message:'invalid_record'},400);
- const content=riskContent(body.content,book,body.state==='completed',kind,period);
+ if(!Number.isInteger(body.revision)||body.revision<0||!Number.isInteger(body.folderRevision)||!['draft','submit'].includes(body.state))return reply({ok:false,message:'invalid_record'},400);
+ const content=riskContent(body.content,book,body.state==='submit',kind,period);
  if(!content)return reply({ok:false,message:'invalid_record'},400);
+ const flow=body.content.flow||{};
+ if(typeof flow!=='object'||Array.isArray(flow))return reply({ok:false,message:'invalid_record'},400);
+ const c:any=content;
+ c.flow={};
+ for(const key of Object.keys(riskFlow.labels)){
+   const v=flow[key]??'';
+   if(!riskText(v)||(['plan','checked'].includes(key)&&!riskDate(v))||(['start','notice','share','restart'].includes(key)&&v&&(!/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/.test(v)||!riskDate(v.slice(0,10)))))return reply({ok:false,message:'invalid_record'},400);
+   c.flow[key]=v;
+ }
+ const submit=body.state==='submit';
+ if(submit&&riskFlow.issues(c,kind,period).some(Boolean))return reply({ok:false,message:'invalid_record'},400);
+ if(c.flow.incident){
+   if(kind!=='event'||!isText(c.flow.incident,160))return reply({ok:false,message:'invalid_record'},400);
+   const [related]=await sql`select 1 from public.enl_incident_active where site_id=${siteId} and incident_id=${c.flow.incident} and coalesce(payload#>>'{bulkInvalidation,active}','false')<>'true'`;
+   if(!related)return reply({ok:false,message:'invalid_incident'},409);
+ }
  const refs=[...new Set(content.improvements.flatMap((r:any)=>[r.beforePhoto,r.afterPhoto]).filter(Boolean))];
  const inputs=body.photos??[];if(!Array.isArray(inputs)||inputs.length>6)return reply({ok:false,message:'invalid_photo'},400);
  const photos=[];
@@ -160,13 +225,116 @@ async function evaluationRequest(sql:any,actor:any,body:any,reply:any){
   const [folder]=await tx`select revision,deleted from private.enl_risk_folders where site_id=${siteId} for update`;
   if(!folder||folder.deleted)return reply({ok:false,message:'site_unavailable'},404);
   if(folder.revision!==body.folderRevision)return reply({ok:false,message:'folder_changed'},409);
-  const [last]=await tx`select revision from private.enl_risk_records where ${where} and template_id=${book.id} order by revision desc limit 1`;
-  if((last?.revision||0)!==body.revision)return reply({ok:false,message:'record_changed'},409);
+  const [last]=await tx`select revision,content,state from private.enl_risk_records where ${where} and template_id=${book.id} order by revision desc limit 1`;
+  if((last?.revision||0)!==body.revision||last?.state==='completed'||last?.content.phase&&last.content.phase!=='draft')return reply({ok:false,message:'record_changed'},409);
   const existing=refs.length?await tx`select id from private.enl_risk_photos where site_id=${siteId} and id in (select jsonb_array_elements_text(${tx.json(refs)}::jsonb))`:[];
   if(refs.some(id=>!existing.some((p:any)=>p.id===id)&&!photos.some(p=>p.id===id)))return reply({ok:false,message:'invalid_photo'},400);
   for(const p of photos)await tx`insert into private.enl_risk_photos(site_id,id,mime,bytes,actor_id) values(${siteId},${p.id},${p.mime},decode(${p.base64},'base64'),${actor.id}) on conflict(site_id,id) do nothing`;
   const revision=body.revision+1;
-  await tx`insert into private.enl_risk_records(site_id,kind,period,template_id,revision,template_version,content,state,actor_id,actor_name) values(${siteId},${kind},${period},${book.id},${revision},${riskTemplates.version},${tx.json(content)},${body.state},${actor.id},${actor.name})`;
+  c.phase=submit?(actor.role==='field'&&actor.position==='현장소장'?'review':'chief'):'draft';
+  c.siteName=site.site_name;c.log=last?.content?.log||[];
+  if(submit)c.log=[...c.log,riskMark(actor,c.phase==='review'?'chief':'submit',revision,'')];
+  await tx`insert into private.enl_risk_records(site_id,kind,period,template_id,revision,template_version,content,state,actor_id,actor_name) values(${siteId},${kind},${period},${book.id},${revision},${riskTemplates.version},${tx.json(content)},'draft',${actor.id},${actor.name})`;
   return reply({ok:true,revision});
+ });
+}
+
+const riskUUID=(s:any)=>typeof s==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(s);
+const riskMark=(a:any,action:string,revision:number,note:string)=>({action,revision,note,id:a.id,name:a.name,role:a.role,position:a.position,at:new Date().toISOString()});
+async function riskRules(sql:any,a:any,b:any,reply:any,op:string,president:boolean){
+ const no=()=>reply({ok:false,message:'forbidden'},403),conflict=()=>reply({ok:false,message:'record_changed'},409);
+ const chief=a.role==='field'&&a.position==='현장소장';
+ if(op==='rule_list'){
+  const rules=await sql`select * from private.enl_risk_rules where ${a.role!=='field'} or decision='approve' order by revision desc`;
+  const acks=await sql`select revision,detail,actor,confirmed_at from private.enl_risk_ack where site_id=${b.siteId}`;
+  return reply({ok:true,rules,acks,chief,president});
+ }
+ if(!Number.isInteger(b.revision))return conflict();
+ return sql.begin(async(t:any)=>{
+  await t`select pg_advisory_xact_lock(hashtextextended('risk_rules',2912))`;
+  const [last]=await t`select revision,decision from private.enl_risk_rules order by revision desc limit 1`;
+  if(op==='rule_ack'){
+   if(!chief||!isText(b.detail,1000))return no();
+   const rows=await t`insert into private.enl_risk_ack(site_id,revision,actor,actor_id,detail)
+    select ${b.siteId},revision,${a.name},${a.id},${b.detail} from private.enl_risk_rules where decision='approve' and revision=${b.revision}
+    and revision=(select max(revision) from private.enl_risk_rules where decision='approve') on conflict do nothing returning revision`;
+   return rows.length?reply({ok:true}):conflict();
+  }
+  if((last?.revision||0)!==b.revision)return conflict();
+  if(op==='rule_submit'){
+   if(a.role!=='safety')return no();
+   if(last&&!last.decision)return conflict();
+   const body:any={};
+   for(const k of Object.keys(riskFlow.rules)){
+    if(!riskText(b.body?.[k],4000)||!b.body[k].trim())return reply({ok:false,message:'invalid_record'},400);
+    body[k]=b.body[k];
+   }
+   await t`insert into private.enl_risk_rules(revision,body,author) values(${b.revision+1},${t.json(body)},${a.name})`;
+  }else{
+   if(!president||!['rule_approve','rule_return'].includes(op))return no();
+   if(!last||last.decision||op==='rule_return'&&!isText(b.note,500))return conflict();
+   await t`update private.enl_risk_rules set decision=${op==='rule_approve'?'approve':'return'},reviewer=${a.name},reviewed_at=now(),note=${op==='rule_return'?b.note:null} where revision=${b.revision}`;
+  }
+  return reply({ok:true});
+ });
+}
+const riskHash=async(s:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),x=>x.toString(16).padStart(2,'0')).join('');
+async function riskSigns(sql:any,a:any,b:any,reply:any,op:string,book:any){
+ const {siteId,kind,period,revision,purpose}=b;
+ const site=siteId==='s16'?'s15':siteId,staff=['field','safety'].includes(a.role);
+ const bad=(message='invalid_request',code=400)=>reply({ok:false,message},code);
+ const where=sql`site_id=${siteId} and kind=${kind} and period=${period} and template_id=${book.id}`;
+ const peopleQuery=sql`select personnel_id::text id,name,regexp_replace(coalesce(phone,''),'[^0-9]','','g') phone from public.enl_site_personnel
+  where site_id=${siteId} and active and access_role='worker' and job_title not in ('현장소장','서무','파트장') and nullif(pin_hash,'') is not null
+  and coalesce(to_jsonb(enl_site_personnel)->>'source','')<>'role-demonstration' order by name,personnel_id`;
+ if(op==='sign_list'){
+  const people=staff?await peopleQuery:[];
+  const rows=await sql`select l.revision,l.purpose,r.id,r.title,r.author_name,r.created_at,r.content,x.assigned_name,x.signed_at,case when n.state in ('queued','sending') and n.queued_at<now()-interval '15 minutes' then 'unknown' else n.state end state
+   from (select * from private.enl_risk_sign where ${where}) l join private.enl_signature_requests r on r.id=l.request_id
+   join private.enl_signature_recipients x on x.request_id=l.request_id left join private.enl_risk_notices n on n.request_id=l.request_id and n.worker_id=x.worker_id
+   order by l.revision desc,r.created_at desc,x.assigned_name`;
+  return reply({ok:true,people:people.map((u:any)=>({id:u.id,name:u.name,valid:/^010[0-9]{8}$/.test(u.phone),suffix:a.role==='safety'?u.phone.slice(-4):''})),rows});
+ }
+ if(!staff||b.confirm!==true||!Number.isInteger(b.folderRevision))return bad('forbidden',403);
+ const labels:any={notice:'실시 일정',participate:'평가 참여',effect:'개선 효과 확인',result:'결과 공유',extra:'추가 결과 공유'};
+ if(!Object.hasOwn(labels,purpose)||!Number.isInteger(revision)||revision<1||!Array.isArray(b.ids)||!b.ids.length||b.ids.length>500)return bad();
+ const paid=b.confirmPaid===true;
+ if(paid&&(a.role!=='safety'||b.count!==b.ids.length))return bad('forbidden',403);
+ return sql.begin(async(t:any)=>{
+  await t`select pg_advisory_xact_lock(hashtextextended(${siteId},2912))`;
+  const [available]=await t`select 1 from private.enl_risk_folders f join public.enl_site_master m using(site_id) where f.site_id=${siteId} and not f.deleted and m.active and f.revision=${b.folderRevision} for share`;
+  if(!available)return bad('folder_changed',409);
+  const [doc]=await t`select revision,content from private.enl_risk_records where ${where} order by revision desc limit 1`;
+  if(!doc||doc.revision!==revision)return bad('record_changed',409);
+  const people=(await t`${peopleQuery} for share`).filter((u:any)=>b.ids.includes(u.id));
+  if(people.length!==b.ids.length)return bad('forbidden',403);
+  if(paid&&(people.some((u:any)=>!/^010[0-9]{8}$/.test(u.phone)||b.suffix?.[u.id]!==u.phone.slice(-4))||new Set(people.map((u:any)=>u.phone)).size!==people.length))return bad('invalid_phone');
+  const c=doc.content,f=c.flow||{},items=c.rows.filter((r:any)=>!r.excluded);
+  if(!c.target||!f.start||!items.length)return bad('invalid_record');
+  const errors=riskFlow.issues(c,kind,period);
+  if(purpose!=='notice'&&errors.slice(0,purpose==='participate'?4:5).some(Boolean))return bad('invalid_record');
+  const title=('위험성평가 · '+riskFlow.kinds[kind]+' · '+book.name+' · '+labels[purpose]+' · '+revision+'차').slice(0,120);
+  const info=[c.siteName,c.target,'실시 예정 '+f.start.replace('T',' '),'담당 '+c.evaluator];
+  if(purpose!=='notice'){
+   if(purpose==='participate')info.push(f.findings,f.judgment,f.planPeople);
+   if(purpose==='effect')info.push(f.checkers);
+   for(const r of items)info.push([r.number+'. '+r.task,r.hazard,'위험성 '+r.level,r.measure,r.actual,r.residual?'조치 후 '+r.residual:''].filter(Boolean).join(' / '));
+  }
+  const content=info.filter(Boolean).join('\n');
+  if(content.length>16000)return bad('too_long');
+  const id=crypto.randomUUID(),digest=await riskHash(JSON.stringify([id,site,'risk',title,content]));
+  const duplicate=await t`select 1 from (select request_id from private.enl_risk_sign where ${where} and revision=${revision} and purpose=${purpose}) l
+   join private.enl_signature_recipients x using(request_id) where x.worker_id in (select jsonb_array_elements_text(${t.json(b.ids)}::jsonb)) limit 1`;
+  if(duplicate.length)return bad('duplicate_request',409);
+  await t`insert into private.enl_risk_sign(request_id,site_id,kind,period,template_id,revision,purpose)
+    values(${id},${siteId},${kind},${period},${book.id},${revision},${purpose})`;
+  await t`insert into private.enl_signature_requests(id,site_id,category,title,content,digest,author_id,author_name,author_role)
+   values(${id},${site},'risk',${title},${content},${digest},${a.id},${a.name},${a.role})`;
+  for(const u of people){
+   await t`insert into private.enl_signature_recipients(request_id,worker_id,assigned_name) values(${id},${u.id},${u.name})`;
+   if(paid)await t`insert into private.enl_risk_notices(request_id,worker_id,phone_hash) values(${id},${u.id},${await riskHash(u.phone)})`;
+  }
+  if(paid)await t`select private.enl_risk_wake()`;
+  return reply({ok:true,count:people.length});
  });
 }
