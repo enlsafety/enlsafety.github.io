@@ -535,11 +535,12 @@ Deno.serve(async(req:Request)=>{
       if(["manager","executive"].includes(actor.role)){
         const incidents=raw.map(readerIncident).filter(Boolean);
         if(body.includeUnreadReports!==true)return json({ok:true,incidents,deletedIds});
-        const candidates=incidents.filter(i=>["reported","supplement","supplement_submitted"].includes(i.status)).map(i=>i.id);
+        // Restrict the count to this authenticated reader's visible reports. The
+        // notification recipient list is separate from per-user read tracking.
+        const candidates=incidents.map(i=>i.id);
         const unread=candidates.length?await sql`select id from jsonb_array_elements_text(${sql.json(candidates)}::jsonb) ids(id)
-          where exists(select 1 from private.enl_incident_report_reader_targets where user_id=${actor.id})
-          and not exists(select 1 from public.enl_document_views v where v.incident_id=ids.id
-            and v.viewer_id=${actor.id} and v.document_type='incident_report')`:[];
+          where not exists(select 1 from public.enl_document_views v where v.incident_id=ids.id
+            and v.viewer_id=${actor.id} and v.document_type in ('incident_report','final_pdf'))`:[];
         return json({ok:true,incidents,deletedIds,unreadReportIds:unread.map(r=>r.id)});
       }
       return json({ok:true,incidents:raw,deletedIds});

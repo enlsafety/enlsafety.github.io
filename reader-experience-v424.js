@@ -1,7 +1,7 @@
 /* E&L Accident Report App v4.2.4 - reader nav alerts + instant own comment deletion */
 (function(){
   'use strict';
-  const VERSION='4.4.43-safety-action-counts1';
+  const VERSION='4.8.13-reader-counts1';
   const DELETE_API='https://wjelumpbjklfrdjxbesj.supabase.co/functions/v1/enl-comment-delete-v424';
   const WORKFLOW_API_FRAGMENT='/functions/v1/enl-workflow-v412';
   const CLIENT='incident-report-v2';
@@ -22,7 +22,9 @@
       .shell411-nav button{position:relative}
       .enl424-nav-dot{position:absolute;top:5px;right:5px;width:9px;height:9px;border-radius:50%;background:#d93636;border:2px solid #fff;box-shadow:0 0 0 1px rgba(173,36,36,.12);pointer-events:none}
       .enl424-nav-count{position:absolute;top:-8px;right:-7px;min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:#c93434;color:#fff!important;border:2px solid #fff;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:950;line-height:1;box-shadow:0 3px 9px rgba(172,36,36,.28);pointer-events:none;z-index:2}
-      #view [data-unread-report]{position:relative}
+      #view [data-unread-report],#view :is([data-stats-filter],[data-safety-status]):has(>.enl424-nav-count){position:relative}
+      #view :is([data-stats-filter],[data-safety-status])>.enl424-nav-count{top:10px;right:10px;min-width:26px;height:26px;margin:0;padding:0 4px;box-sizing:border-box;font:800 11px/1 system-ui,sans-serif}
+
       .wf412-own-delete{background:#fff0f0!important;color:#9d3737!important;border:1px solid #e7b5b5!important}
       .wf412-own-delete:disabled{opacity:.55}
       @media(max-width:560px){.enl424-nav-dot{top:4px;right:4px;width:9px;height:9px}.enl424-nav-count{top:-7px;right:-5px;min-width:21px;height:21px;font-size:9.5px}.wf412-own-delete{width:auto!important}}
@@ -57,24 +59,45 @@
     const active=activeButton();nav.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===active));
   }
 
-  function readerIncidentDots(u){
-    const arr=[...(data?.incidents||[])];
-    const pending=new Set(arr.filter(i=>window.enlNeedsReportView?.(i.id)).map(i=>i.id));
-    for(const row of document.querySelectorAll('#view button[data-inc-id],#view button[data-safety-inc],#view button[data-reader-open]')){
-      const unread=pending.has(row.dataset.incId||row.dataset.safetyInc||row.dataset.readerOpen);
-      row.toggleAttribute('data-unread-report',unread);
-      dot(row,unread,'아직 열람하지 않은 사고보고');
+  // A report belongs to one queue. A required decision survives opening
+  // the report, while a signature via a link also satisfies the read.
+  function readerAttention(u,rows=data?.incidents||[]){
+    const unread=new Set(),decisions=new Set(),pending=new Set(),queues=new Map();
+    const id=uid(u);
+    if(isReader(u)&&id&&u.active!==false)for(const i of rows){
+      const queue=window.enlIncidentQueue?.(i);
+      if(!queue||i.status==='rejected'||i.bulkInvalidation?.active||pending.has(i.id))continue;
+      const a=i.executiveApproval,executive=u.role==='executive';
+      const due=executive&&queue==='approval-wait'&&window.ENLExecutiveApproval?.canDecide(a,id);
+      const signed=executive&&(a?.rejection?.id===id||a?.signatures?.some(m=>m.id===id&&m.decision==='approve'));
+      const unseen=!signed&&window.enlNeedsReportView?.(i.id);
+      if(!unseen&&!due)continue;
+      if(unseen)unread.add(i.id);
+      if(due)decisions.add(i.id);
+      pending.add(i.id);
+      queues.set(queue,(queues.get(queue)||0)+1);
     }
-    dot(document.querySelector('[data-shell-view="home"]'),pending.size>0,'새 사고보고 또는 보완 진행 건이 있습니다');
-    for(const view of ['incidents','actions','approval-wait']){
-      const unread=arr.some(i=>pending.has(i.id)&&window.enlIncidentQueue(i)===view);
-      dot(document.querySelector('[data-shell-view="'+view+'"]'),unread,'아직 열람하지 않은 사고보고');
-    }
-    dot(document.querySelector('[data-lifecycle-closed]'),false);
+    return {pending,unread,decisions,queues,total:pending.size};
   }
-  function safetyHasOwnApproval(i,u){
-    const id=uid(u);if(!id)return false;
-    return (Array.isArray(i?.acknowledgements)?i.acknowledgements:[]).some(a=>String(a?.documentType||'incident_report')==='incident_report'&&String(a?.userId||'')===id);
+  window.enlReaderAttention=readerAttention;
+  function readerIncidentBadges(u){
+    const {pending,unread,queues,total}=readerAttention(u);
+    for(const row of document.querySelectorAll('#view :is(button[data-inc-id],button[data-safety-inc],button[data-reader-open],button[data-stats-inc],button[data-lifecycle-open],button[data-analysis-incident])')){
+      const d=row.dataset,id=d.incId||d.safetyInc||d.readerOpen||d.statsInc||d.lifecycleOpen||d.analysisIncident;
+      row.toggleAttribute('data-unread-report',unread.has(id));
+      dot(row,unread.has(id),'아직 열람하지 않은 사고보고');
+    }
+    for(const btn of document.querySelectorAll('.shell411-nav [data-shell-view],.shell411-nav [data-lifecycle-closed]')){
+      const view=btn.hasAttribute('data-lifecycle-closed')?'closed':btn.dataset.shellView;
+      if(!['stats','home','incidents','actions','approval-wait','closed'].includes(view))continue;
+      dot(btn,false);
+      navCount(btn,view==='stats'||view==='home'?total:queues.get(view),'미확인 또는 본인 결재 필요');
+    }
+    for(const card of document.querySelectorAll('#view [data-stats-filter],#view [data-safety-status]')){
+      if(!card.readerReportIds)continue;
+      const count=card.readerReportIds.reduce((n,id)=>n+Number(pending.has(id)),0);
+      navCount(card,count,'미확인 또는 본인 결재 필요');
+    }
   }
   function safetyHasPlan(i){
     const c=i?.corrective||{};return !!String(c.planDetail||'').trim()||!!c.planAt;
@@ -152,7 +175,8 @@
 
   function refreshNav(){
     const u=currentUser?.();if(!u)return;normalizeNavActive();
-    if(isReader(u)){readerIncidentDots(u);refreshReaderInquiry(u,false)}
+    document.querySelector('.shell411-nav')?.classList.toggle('reader-nav',isReader(u));
+    if(isReader(u)){readerIncidentBadges(u);refreshReaderInquiry(u,false)}
     else if(roleNorm(u.role)==='safety')safetyActionBadges(u);
   }
   function schedule(){if(navQueued)return;navQueued=true;requestAnimationFrame(()=>{navQueued=false;refreshNav();decorateOwnComments()})}
@@ -181,7 +205,7 @@
   },true);
   const root=document.getElementById('app')||document.body,mo=new MutationObserver(schedule);mo.observe(root,{childList:true,subtree:true});
   setInterval(()=>{const u=currentUser?.();if(u&&document.visibilityState!=='hidden'){refreshNav();decorateOwnComments()}},30000);
-  for(const event of ['enl-incidents-pulled','enl-report-view-saved'])window.addEventListener(event,schedule);
+  for(const event of ['enl-incidents-pulled','enl-report-view-saved','enl-incident-saved'])window.addEventListener(event,schedule);
   window.addEventListener('pageshow',()=>setTimeout(schedule,80));
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')setTimeout(schedule,80)});
   window.enlSafetyActionCounts=u=>safetyActionCounts(u||currentUser?.());

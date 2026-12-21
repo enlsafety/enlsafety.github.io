@@ -387,7 +387,8 @@
           if(sameUser()&&enabled){
             lastList=result;listedAt=Date.now();sites=result.sites.sort((a,b)=>sortKo.compare(a.folder_name||a.site_name,b.folder_name||b.site_name));
             host.setRiskPending?.(sites.flatMap(s=>(s.pending||[]).map(r=>({...r,site:s.site_id,name:s.site_name}))));
-            host.setTaskCount?.('risk',sites.reduce((n,s)=>n+(s.tasks||0),0));
+            const reader=['manager','executive','final'].includes(user.role);
+            host.setTaskCount?.('risk',sites.reduce((n,s)=>n+(reader?s.pending?.length||0:s.tasks||0),0));
             const active=sites.filter(s=>s.active!==false),E=window.enlDocumentEvidence;
             host.setDocumentApprovalState?.('risk',active.filter(s=>E.aggregate(Object.values(s.documentStates||{}))!=='approved').length,'위험성평가 작성 상태',active.length,'평가 완료',active.filter(s=>E.aggregate(Object.values(s.documentStates||{}))!=='empty').length);
             if(main?.querySelector('.org-site-grid'))drawSites();

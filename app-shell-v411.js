@@ -38,7 +38,7 @@
       if(stage==='closed'&&i.executiveApproval?.state!=='approved')previousClosures++;
       const work=u.role==='safety'?window.enlSafetyWork?.(i):null;
       const mine=(stage==='reported'||stage==='supplement_any')&&work?.report||stage==='plan_missing'&&work?.plan||
-        stage==='action_review'&&work?.review||stage==='approval'&&u.role==='executive'&&window.ENLExecutiveApproval?.canDecide(i.executiveApproval,u.id);
+        stage==='action_review'&&work?.review;
       if(mine)tasks[stage]=(tasks[stage]||0)+1;
     }
     counts.all=rows.length;
@@ -272,6 +272,12 @@
     const buttons=categories.map(key=>`<button type="button" data-overview-category="${key}" aria-pressed="${category===key}">${categoryNames[key]}</button>`).join('');
     const executive=roleNorm(u.role)==='executive',sites=[...(window.ENLContracts?window.ENLContracts.list().map(x=>({...x,id:x.site_id,name:x.site_name||x.name})):data.sites||[])].filter(x=>x.id!=='site-hq').sort((a,b)=>Number(!!window.ENLContracts?.closed(a.id))-Number(!!window.ENLContracts?.closed(b.id))||String(a.name).localeCompare(String(b.name),'ko')),recent=[...rows].sort((a,b)=>new Date(b.occurredAt||0)-new Date(a.occurredAt||0)),ready=typeof window.enlIncidentServerReady==='function'?window.enlIncidentServerReady():true;
     root.innerHTML=`<section class="shell411-safety-home"><section class="panel"><div class="shell411-head"><div><div class="ey">ALL SITES</div><h2>전체 사업장 사고현황</h2>${executive?'':'<p>사고보고와 사고조치의 진행상태를 함께 확인합니다.</p>'}${ready?'':'<div class="shell411-sync">서버의 최신 사고자료를 확인하고 있습니다…</div>'}</div><div class="shell411-head-actions"><button type="button" class="primary" id="safetyAll411">${prefix||'전체 '}사고 보기</button></div></div></section><div class="overview-categories" role="group" aria-label="사고 유형">${buttons}</div><div class="shell411-stat">${stageCards(rows,u)}</div><section class="panel"><div class="section-head"><div><h2>최근 사고보고</h2>${executive?'':'<p>사고보고 상태와 사고조치 상태를 함께 표시합니다.</p>'}</div></div>${recentHtml(recent)}</section>${siteOverviewHtml(sites,rows,ready)}</section>`;
+    if(['manager','executive'].includes(roleNorm(u.role))){
+      for(const card of root.querySelectorAll('[data-safety-status]')){
+        const stage=card.dataset.safetyStatus;
+        card.readerReportIds=rows.filter(i=>stage==='all'||stageOf(i)===stage).map(i=>i.id);
+      }
+    }
     if(previous)applyHomeState(previous);window.enlRefreshHistoryCount?.();
     root.querySelectorAll('[data-overview-category]').forEach(button=>button.onclick=()=>{
       category=button.dataset.overviewCategory;

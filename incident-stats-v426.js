@@ -91,6 +91,12 @@
         ${s.total?'':'<p class="analysis-empty">선택한 연도의 사고보고가 없습니다.</p>'}
         ${a.detailHtml(s,true)}
       </section></section>`;
+    if(['manager','executive'].includes(roleNorm(u.role))){
+      for(const card of root.querySelectorAll('[data-stats-filter]')){
+        const type=card.dataset.statsFilter;
+        card.readerReportIds=s.rows.filter(i=>type==='all'||(type==='unresolved'?i.status!=='closed':i.category===type)).map(i=>i.id);
+      }
+    }
     const y=root.querySelector('#stats426Year');
     y.onchange=()=>renderStats(root,u,{year:y.value});
     root.querySelectorAll('[data-stats-filter]').forEach(b=>b.addEventListener('click',()=>{

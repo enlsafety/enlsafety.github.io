@@ -455,6 +455,15 @@
   const sidebarBuiltins={safetyCard:{title:'안전관리카드',icon:'safety-card'},boards:{title:'게시판',icon:'bulletins'}};
   const boardKey=kind=>Object.keys(boards).find(key=>boards[key].kind===kind);
   const builtins={...Object.fromEntries(Object.entries(boards).map(([key,b])=>[key,b.title])),home:'통합 홈',safetyCard:sidebarBuiltins.safetyCard.title,support:'공통업무지원서비스',schedule:'일정관리',personnel:'근무자 등록',recent:'최근 업무 기록',inquiry:admin?'문의함':'안전관리자 문의'};
+  const taskCounts=new Map(),personalCounts=['manager','executive','final'].includes(u.role);
+  function personalBadge(button,count){
+    if(!button)return;
+    let badge=button.querySelector(':scope > .hub-personal-count');
+    if(!count||button.disabled){badge?.remove();return}
+    if(!badge){badge=document.createElement('span');badge.className='hub-personal-count';button.append(badge)}
+    if(badge.textContent!==String(count))badge.textContent=String(count);
+    badge.setAttribute('aria-label','미확인 또는 처리 필요 '+count+'건');
+  }
   let stripSignature='';
   let active='home',request=0,incidentView='',inquiryOrigin='home';
   const strip=document.createElement('nav');
@@ -486,6 +495,7 @@
       item.className='hub-worktab';pick.type='button';pick.dataset.worktab=key;
       pick.innerHTML=sidebarIcon(boards[key]?.icon||sidebarBuiltins[key]?.icon||(sidebarKeys.has(key)?key:entry(key)?.iconKey))+'<span>'+safe(tabTitle(key))+'</span>';
       if(active===key){item.classList.add('selected');pick.setAttribute('aria-current','page');}
+      if(personalCounts)personalBadge(pick,taskCounts.get(key));
       pick.onclick=()=>selectTab(key);item.append(pick);
       if(key!=='home'){
         const close=document.createElement('button');close.type='button';close.className='hub-tab-close';
@@ -803,12 +813,13 @@
     documentApprovalStates.set(key,{count,total,completeLabel,progress,label:label||'안전관리자 승인 미완료 '+count+'건'});
     paintDocumentApprovals();
   };
-  const taskCounts=new Map();
   host.setTaskCount=(key,count)=>{
     taskCounts.set(key,count);
+    if(personalCounts)personalBadge(strip.querySelector('[data-worktab="'+key+'"]'),count);
     const selector='[data-hub="feature:'+key+'"]';
     for(const button of sidebar.querySelectorAll(selector)){
       if(button.closest('.hub-document-menus'))continue;
+      if(personalCounts){personalBadge(button,count);continue}
       let dot=button.querySelector('.hub-task-dot');
       if(!count||button.disabled){dot?.remove();continue;}
       if(!dot){dot=document.createElement('span');dot.className='org-dot hub-task-dot';dot.setAttribute('role','img');button.append(dot);}
@@ -958,7 +969,8 @@
      }
      return pending.filter(i=>fieldSignatures.has(i.id));
     }
-    return all.filter(i=>u.role==='safety'?!!window.enlSafetyWork?.(i)?.report||i.corrective?.status==='submitted'&&!window.ENLApprovalSheet?.activeMarks(i).some(m=>m.stage==='safety'):u.role==='executive'?window.ENLExecutiveApproval?.canDecide(i.executiveApproval,u.id):false).sort((a,b)=>(Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0));
+    const decisions=personalCounts?window.enlReaderAttention?.(u,all).decisions:null;
+    return all.filter(i=>u.role==='safety'?!!window.enlSafetyWork?.(i)?.report||i.corrective?.status==='submitted'&&!window.ENLApprovalSheet?.activeMarks(i).some(m=>m.stage==='safety'):decisions?.has(i.id)).sort((a,b)=>(Date.parse(b.updatedAt)||0)-(Date.parse(a.updatedAt)||0));
   }
   async function openIncident(id){if(!await allowed('incident'))return;const i=scopedIncidents().find(x=>x.id===id);if(!i){status.textContent='현재 조회할 수 없는 사고입니다.';return}host.querySelectorAll('dialog[open]').forEach(d=>d.close());if(window.enlOpenIncidentReview)window.enlOpenIncidentReview(id,u.role==='safety',u);else if(typeof openIncidentModal==='function')openIncidentModal(id,u.role==='safety',u);else go('incidents');}
   function rowButton(box,title,detail,callback,icon='file'){const b=document.createElement('button');b.type='button';b.className='hub-data-row';b.innerHTML=svg(icon)+'<strong>'+safe(title)+'</strong><time>'+safe(detail)+'</time>';b.onclick=callback;box.append(b);return b}
@@ -969,7 +981,9 @@
       const tabs=document.createElement('nav');tabs.className='hub-category-tabs';tabs.setAttribute('aria-label','결재 업무 분류');
       for(const [key,label] of Object.entries(approvalCategories)){
         const b=document.createElement('button');b.type='button';b.dataset.approvalCategory=key;
-        b.textContent=label+(key==='risk'?' '+riskPending.length:key==='all'?' '+(pending.length+riskPending.length):key==='incident'?' '+pending.length:' / 준비 중');b.setAttribute('aria-pressed',String(key===selected));
+        const count=({all:pending.length+riskPending.length,risk:riskPending.length,incident:pending.length})[key];
+        b.textContent=label+(count==null?' / 준비 중':personalCounts&&!count?'':' '+count);
+        b.setAttribute('aria-pressed',String(key===selected));
         b.onclick=()=>{box.dataset.category=key;approvalBody(box,compact)};tabs.append(b);
       }
       box.append(tabs);
@@ -998,7 +1012,7 @@
     const badge=host.querySelector(selector);
     badge.textContent=String(count);
     badge.setAttribute('aria-label',count+'건');
-    badge.hidden=false;
+    badge.hidden=personalCounts&&selector==='[data-approval-count]'&&!count;
   }
   function paintApprovals(){
     const pending=approvals();
@@ -1007,13 +1021,11 @@
     if(readable){
       if(u.role==='safety')tasks=window.enlSafetyActionCounts?.(u)?.total||0;
       else if(u.role==='field')tasks=(window.enlFieldAttentionCount?.(u)||0)+pending.length;
-      else if(['manager','executive'].includes(u.role)){
-        const decisions=new Set(pending);
-        tasks=scopedIncidents().filter(i=>window.enlNeedsReportView?.(i.id)||decisions.has(i)).length;
-      }
+      else if(personalCounts)tasks=window.enlReaderAttention?.(u,scopedIncidents()).total||0;
     }
     host.setTaskCount('incident',tasks);
     if(readable){const unapproved=scopedIncidents().filter(i=>i.status!=='closed'&&(i.status!=='approved'||i.corrective?.status!=='approved')).length;host.setDocumentApprovalState('incident',unapproved,'안전관리자 사고 검토 또는 조치 확인 미완료 '+unapproved+'건',scopedIncidents().length,'반기 확인완료',scopedIncidents().length);}
+    if(personalCounts)host.setTaskCount('approvals',pending.length+riskPending.length);
     showFeedCount('[data-approval-count]',pending.length+riskPending.length);
     approvalBody(host.querySelector('[data-list=approvals]'),true,pending);
     const box=host.querySelector('[data-list-workspace=approvals] [data-approval-list]');

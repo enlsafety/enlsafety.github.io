@@ -324,7 +324,7 @@
  }
  function updateApprovalIndicators(root,u){
   const executive=u?.role==='executive'&&u.active!==false,safety=u?.role==='safety'&&u.active!==false;
-  const list=[],waiting=[],kinds=new Map();
+  const kinds=new Map();
   const reader=['manager','final'].includes(u?.role)&&u.active!==false;
   if(executive||safety||reader)for(const i of data.incidents||[]){
    if(i.bulkInvalidation?.active)continue;
@@ -341,21 +341,6 @@
    else if(plan.stage==='parallel'&&plan.president.id===u.id&&!plan.approved(u.id))kind='scheduled';
    else continue;
    kinds.set(id,kind);
-   (kind==='scheduled'?waiting:list).push(i);
-  }
-  const outstanding=list.length+waiting.length;
-  const tab=document.querySelector('.shell411-nav [data-shell-view="approval-wait"]');
-  if(tab){
-   const total=executive?outstanding:0;
-   let number=tab.querySelector('.exec-tab-count');
-   if(total){
-    if(!number){number=document.createElement('span');number.className='exec-tab-count';number.setAttribute('aria-hidden','true');tab.appendChild(number);}
-    if(number.textContent!==String(total))number.textContent=String(total);
-    tab.dataset.execCount=String(total);
-    tab.setAttribute('aria-label','결재 대기, 결재필요 '+list.length+'건, 결재대기 '+waiting.length+'건');
-   }else if(number||tab.hasAttribute('data-exec-count')){
-    number?.remove();delete tab.dataset.execCount;tab.removeAttribute('aria-label');
-   }
   }
   markApprovalRows(root,kinds);
 
@@ -470,8 +455,6 @@
  .enl-transfer-notice::backdrop{background:#173b6659}.enl-transfer-notice h3{margin:0 0 14px;font-size:18px}.enl-transfer-notice p{margin:0 0 20px;font-size:16px;line-height:1.7;word-break:keep-all}.enl-transfer-notice button{width:100%;min-height:44px}
  @media print{.enl-transfer-notice{display:none}}
 
- .exec-tab-count{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 3px;margin-left:5px;border-radius:999px;background:#b4232c;color:#fff;font:bold 12px/1 Arial,sans-serif;vertical-align:middle;box-sizing:border-box}
- .shell411-nav button[data-exec-count]>.enl424-nav-dot{display:none}
  #view [data-exec-mark]{--exec-accent:#626b75;--exec-line:#a3acb4;--exec-bg:#f7f8fa;border:2px solid var(--exec-line);background:var(--exec-bg)}
  #view [data-exec-mark="required"]{--exec-accent:#b4232c;--exec-line:#b4232c;--exec-bg:#fff8f8}
  #view [data-exec-mark="signed"],#view [data-exec-mark="completed"]{--exec-accent:#187548;--exec-line:#a8cdb9;--exec-bg:#f5fbf7}
