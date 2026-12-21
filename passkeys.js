@@ -5,7 +5,7 @@
  const note={
   narrow:'조회 기간을 줄여 주세요. 한 번에 최대 32일, 1,000건까지 가능합니다.',
   update_required:'앱을 최신 버전으로 업데이트한 뒤 다시 시도하세요.',
-  ink_cancel:'자필서명을 취소했습니다.',
+  ink_cancel:'전자서명을 취소했습니다.',
   invalid_ink:'서명 칸에 다시 서명해 주세요.',
   consent_cancel:'전자서명 이용에 동의하지 않아 서명을 취소했습니다.',
   recovery:'안전관리자 승인과 신청 유형을 확인하세요. 승인 후 다시 열어 주세요.',
@@ -66,97 +66,12 @@
    return {data,proof:new TextDecoder().decode(hash)};
   }catch{throw Error('local')}
  }
- function askConsent(info,doc){
-  const {terms,person,affiliation}=info;
-  const {d,body,q}=panel('전자서명 이용 동의',affiliation+' · '+person);
-  d.classList.add('pk-consent');
-  const duty=doc.kind==='closing'?({author:'작성',chief:'확인',safety:'검토'})[doc.stage]:doc.decision==='reject'?'반려':doc.decision==='approve'?'승인':'서명';
-  body.innerHTML='<div class="pk-once">최초 1회만 동의해 주세요.</div><section></section>'+
-   '<form><label class="pk-check"><input type="checkbox" required autocomplete="off"><span>위 내용을 읽고 전자서명 이용에 동의합니다.</span></label>'+
-   '<div class="pk-buttons"><button type="button" data-cancel>취소</button><button type="submit" class="pk-primary" disabled>동의하고 서명하기</button></div></form>';
-  q('section').textContent=terms.text;
-  const check=q('input'),submit=q('[type=submit]');
-  if(doc.kind==='closing'||doc.decision)submit.textContent='동의하고 자필서명';
-  const hint=q('[role=status]');
-  hint.textContent='패스키 인증 후 '+(duty==='서명'?'문서 서명':duty+' 서명')+'과 동의가 함께 저장됩니다.';
-  check.checked=false;
-  check.onchange=()=>{submit.disabled=!check.checked};
-  return new Promise((resolve,reject)=>{
-   d.addEventListener('close',()=>{if(d.returnValue!=='accepted')reject(Error('consent_cancel'))},{once:true});
-   q('[data-cancel]').onclick=()=>d.close();
-   q('form').onsubmit=e=>{
-    e.preventDefault();
-    if(!d.open||submit.disabled||!check.checked)return;
-    submit.disabled=true;
-    resolve({checked:true,scope:info.scope,version:terms.version,digest:terms.digest});
-    d.close('accepted');
-   };
-  });
- }
- function drawInk(u,doc){
-  const duty=doc.kind==='closing'?({author:'작성',chief:'확인',safety:'검토'})[doc.stage]:doc.decision==='reject'?'반려':'승인';
-  const {d,body,q,status}=panel('사고보고 '+duty+' 서명',u.name+' · '+(u.position||u.jobTitle||duty));
-  d.classList.add('pk-ink');
-  body.innerHTML='<p>아래 칸에 직접 서명해 주세요. 패스키 인증 후 '+(doc.decision==='reject'?'이번 반려 기록에 표시됩니다.':'이번 사고보고 결재란과 종결보고서 PDF에 표시됩니다.')+'</p>'+
-   '<canvas width="1000" height="460" aria-label="손가락이나 펜으로 서명하는 칸"></canvas>'+
-   '<div class="pk-edit"><button data-undo>한 획 취소</button><button data-erase>다시 쓰기</button></div>'+
-   '<div class="pk-buttons"><button data-cancel>취소</button><button class="pk-primary" disabled>패스키로 서명</button></div>';
-  const pad=q('canvas'),undo=q('[data-undo]'),erase=q('[data-erase]'),submit=q('.pk-primary'),ink=[];
-  let pointer=null,points=0,overflow=false;
-  function repaint(){
-   const ok=window.ENLApprovalSheet.paintInk(pad,ink);
-   undo.disabled=erase.disabled=pointer!==null||!ink.length;
-   submit.disabled=!ok||overflow||pointer!==null;
-   status.textContent=overflow?'입력 한도를 넘었습니다. 한 획을 취소하거나 다시 써 주세요.':!ok&&ink.length&&pointer===null?'조금 더 크게 서명해 주세요.':'';
-  }
-  function point(e){
-   if(e.pointerId!==pointer||overflow)return;
-   const r=pad.getBoundingClientRect(),a=ink.at(-1);
-   const x=Math.round(1000*Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)));
-   const y=Math.round(460*Math.max(0,Math.min(1,(e.clientY-r.top)/r.height)));
-   if(a.length&&Math.hypot(x-a.at(-2),y-a.at(-1))<2)return;
-   if(points>=3500)overflow=true;
-   else{a.push(x,y);points++}
-   repaint();
-  }
-  pad.onpointerdown=e=>{
-   if(pointer!==null||!e.isPrimary||e.button!==0||overflow)return;
-   if(points>=3500||ink.length>=64){overflow=true;repaint();return}
-   e.preventDefault();pad.setPointerCapture(e.pointerId);pointer=e.pointerId;ink.push([]);point(e);
-  };
-  pad.onpointermove=point;
-  pad.onpointerup=e=>{if(e.pointerId===pointer){point(e);pointer=null;repaint()}};
-  function pop(){points-=(ink.pop()?.length||0)/2;overflow=false;repaint()}
-  pad.onpointercancel=pad.onlostpointercapture=e=>{if(e.pointerId===pointer){pointer=null;pop()}};
-  undo.onclick=pop;erase.onclick=()=>{ink.length=0;points=0;overflow=false;repaint()};
-  repaint();
-  return new Promise((resolve,reject)=>{
-   d.addEventListener('close',()=>{if(d.returnValue!=='signed')reject(Error('ink_cancel'))},{once:true});
-   q('[data-cancel]').onclick=()=>d.close();
-   submit.onclick=()=>{
-    if(!d.open||submit.disabled)return;
-    submit.disabled=true;resolve(ink);d.close('signed');
-   };
-  });
- }
+ // Passkeys remain available for login and restricted administrator operations.
  async function sign(u,doc){
   requireSupport();
-  const incident=doc.kind==='closing'||['approve','reject'].includes(doc.decision);
-  const request={...doc,consentUI:1,inkUI:1,confirm:true},session=owner(u).deviceSession;
-  let result=await api('sign_start',request,u);
-  if(result.needsConsent||result.needsInk){
-   if(result.needsConsent)request.acceptance=await askConsent(result,request);
-   if(owner(u).deviceSession!==session)throw Error('session');
-   if(incident){
-    if(!window.ENLApprovalSheet?.paintInk)throw Error('update_required');
-    request.ink=await drawInk(u,doc);
-    if(owner(u).deviceSession!==session)throw Error('session');
-   }
-   result=await api('sign_start',request,u);
-  }
-  if(incident&&(!request.ink||!result.inkBound))throw Error('update_required');
-  const {registered,nonce,options}=result;
+  const {registered,nonce,options}=await api('sign_start',{...doc,consentUI:1,inkUI:1,confirm:true},u);
   if(!registered)throw Error('passkey_required');
+  const session=owner(u).deviceSession;
   const response=await SimpleWebAuthnBrowser.startAuthentication({optionsJSON:options});
   if(owner(u).deviceSession!==session)throw Error('session');
   return (await api('sign_finish',{nonce,response},u)).ticket;
@@ -223,23 +138,24 @@
   body.innerHTML='<p>서명 완료 '+rows.length+'건 · 한국 시간</p><div class="pk-tools"><button data-print>일괄 인쇄 / PDF 저장</button><button data-json>검증 기록 저장</button></div><p>개인정보가 포함됩니다. 업무용 보관 장소에만 저장하세요.</p>';
   const content=document.createElement('div');
   for(const r of rows){
-   const v=JSON.parse(r.signed_source),b=r.binding,x=['executive','closing'].includes(b.type),title=b.type==='closing'?'사고보고서 · '+({author:b.path.substitute?'작성 (소장 대행)':'작성',chief:'확인',safety:'검토'}[b.path.stage]):x?'사고보고서 · '+(b.decision==='approve'?'승인':'반려')+' · '+b.round+'차':v.title;
+   const source=JSON.parse(r.signed_source),v=Array.isArray(source)?{category:source[2],title:source[3],content:source[4]}:source,b=r.binding,x=['executive','closing'].includes(b.type),title=b.type==='closing'?'사고보고서 · '+({author:b.path.substitute?'작성 (소장 대행)':'작성',chief:'확인',safety:'검토'}[b.path.stage]):x?'사고보고서 · '+(b.decision==='approve'?'승인':'반려')+' · '+b.round+'차':v.title;
    const details=x?[v.siteName||v.siteId,v.title||v.eventType,v.occurredAt,v.reportDetails?.incidentHow||v.reportDetails?.incidentContent,v.corrective?.planDetail,v.corrective?.actionDetail,b.note].filter(Boolean).join('\n'):v.content;
    const tag=x?'사고보고':({tbm:'TBM',risk:'위험성평가',education:'안전보건교육',opinion:'종사자 의견청취'}[v.category]||'서명');
    const article=document.createElement('article');
    const line=(label,value)=>'<div><b>'+label+'</b>　'+esc(value)+'</div>';
    article.innerHTML='<small>이앤엘　/　전자서명 증빙　·　'+tag+'</small><h3>'+esc(title)+'</h3>'+
     line('서명자',r.signer+' · '+r.affiliation)+line('서명 시각',stamp(r.consumed_at))+line('문서 번호',b.id)+
-    line(r.evidence?.method==='password'?'통합앱 비밀번호 확인':'패스키 확인',stamp(r.verified_at))+(r.terms_text?line('전자서명 이용 동의',r.version+' · '+stamp(r.received_at))+line('최초 서명 문서',r.first_document)+(r.first_signature?'<b>이 문서에 서명하면서 최초 동의함</b>':'')+'<section class="pk-terms-copy">'+esc(r.terms_text)+'</section>':line('기존 동의서',r.version+' · '+String(r.signed_on).slice(0,10)+' · 등록자 '+r.collector_name))+
+    (r.evidence?.signatureStyle!=null?line('서명 방식',r.evidence.signatureStyle?'이름 서명 '+r.evidence.signatureStyle+'번':'직접 서명'):'')+
+    line(r.evidence?.method==='device_session'?'로그인 세션 확인':r.evidence?.method==='password'?'통합앱 비밀번호 확인':'패스키 확인',stamp(r.verified_at))+(r.terms_text?line('전자서명 이용 동의',r.version+' · '+stamp(r.received_at))+(r.first_document?line('최초 서명 문서',r.first_document):'')+(r.first_signature?'<b>이 문서에 서명하면서 최초 동의함</b>':'')+'<section class="pk-terms-copy">'+esc(r.terms_text)+'</section>':line('기존 동의서',r.version+' · '+String(r.signed_on).slice(0,10)+' · 등록자 '+r.collector_name))+
     line('동의 기록 번호',r.consent_id)+line('문서 SHA-256',b.digest)+line('동의 내용 SHA-256',r.fingerprint)+
     '<h4>'+(x?'결재 정보 요약 · 원문은 검증 기록에 포함':'서명 문서 내용')+'</h4><section>'+esc(details)+'</section>'+
-    '<h4>등록 및 승인 이력</h4>'+ (r.registration||[]).map(i=>line(({face_code:'대면 코드',mail_code:'메일 코드',register:'등록',remove:'해제',replace:'교체'})[i.event]||i.event,stamp(i.time))).join('')+
+    (r.registration?.length||r.recovery?.length?'<h4>등록 및 승인 이력</h4>':'')+ (r.registration||[]).map(i=>line(({face_code:'대면 코드',mail_code:'메일 코드',register:'등록',remove:'해제',replace:'교체'})[i.event]||i.event,stamp(i.time))).join('')+
     (r.recovery||[]).map(h=>line(h.operation==='remove'?'해제':'재등록',h.requester+' → '+(h.reviewer||'대기')+(h.reviewed?' · '+(h.approved?'승인':'반려')+' '+stamp(h.reviewed):''))).join('');
-   if(x&&r.evidence?.payload){
-    const ink=JSON.parse(r.evidence.payload)[5];
+   if((x&&r.evidence?.payload)||r.evidence?.ink){
+    const ink=r.evidence.ink||JSON.parse(r.evidence.payload)[5];
     if(ink){
      const img=document.createElement('img');
-     img.src=window.ENLApprovalSheet.inkImage(ink);img.alt='자필서명';
+     img.src=window.ENLApprovalSheet.inkImage(ink);img.alt='전자서명';
      img.style.cssText='display:block;width:160px;height:72px;object-fit:contain';
      article.querySelector('div').append(img);
     }
@@ -258,9 +174,9 @@
   q('[data-print]').onclick=()=>{
    const w=window.open('','_blank');if(!w){status.textContent='인쇄를 위해 팝업을 허용하세요.';return}
    const doc=w.document;doc.title='이앤엘 전자서명 증빙';
-   const style=doc.createElement('style');style.textContent='@page{size:A4;margin:16mm}body{font:11pt/1.65 sans-serif;color:#153453;overflow-wrap:anywhere}article+article{break-before:page}h3{font-size:17pt;border-bottom:2px solid #195487;padding-bottom:10px}small,h4,b{color:#175584}section{white-space:pre-wrap}div{break-inside:avoid}button{display:none}img{display:block;break-before:page;max-height:250mm;object-fit:contain}';
+   const style=doc.createElement('style');style.textContent='@page{size:A4;margin:16mm}body{font:11pt/1.65 sans-serif;color:#153453;overflow-wrap:anywhere}article+article{break-before:page}h3{font-size:17pt;border-bottom:2px solid #195487;padding-bottom:10px}small,h4,b{color:#175584}section{white-space:pre-wrap}div{break-inside:avoid}button{display:none}img{display:block;max-height:250mm;object-fit:contain}';
    doc.head.append(style);doc.body.append(content.cloneNode(true));w.opener=null;
-   const images=[...doc.querySelectorAll('img[alt="자필서명"]')];
+   const images=[...doc.querySelectorAll('img[alt="전자서명"]')];
    if(!images.length){w.focus();w.print();return}
    Promise.all(images.map(img=>img.decode())).then(()=>{if(!w.closed){w.focus();w.print()}}).catch(()=>{w.close();status.textContent='서명을 불러오지 못해 인쇄를 보류했습니다. 다시 시도해 주세요.'});
   };
@@ -271,7 +187,7 @@
  }
  function center(u){
   const ui=panel('전자서명 관리',u.name),{body,q,d,status,run}=ui;
-  body.innerHTML='<button class="pk-primary" data-review>재등록·해제 승인</button><hr><h3>서명 증빙 일괄 출력</h3><p>근로자 서명 및 사고보고 결재와 최초 동의 기록을 서명일 기준으로 조회합니다.</p><form class="pk-period"><label>시작일<input type="date" required name="from" value="'+dateKR().slice(0,8)+'01"></label><label>종료일<input type="date" required name="to" value="'+dateKR()+'"></label><button class="pk-primary">패스키 인증 후 조회</button></form>';
+  body.innerHTML='<button class="pk-primary" data-review>재등록·해제 승인</button><hr><h3>서명 증빙 일괄 출력</h3><p>근로자 서명 및 사고보고 결재와 전자서명 동의 기록을 서명일 기준으로 조회합니다.</p><form class="pk-period"><label>시작일<input type="date" required name="from" value="'+dateKR().slice(0,8)+'01"></label><label>종료일<input type="date" required name="to" value="'+dateKR()+'"></label><button class="pk-primary">패스키 인증 후 조회</button></form>';
   q('form').onsubmit=e=>{e.preventDefault();const x=Object.fromEntries(new FormData(e.target));run(async()=>{
    if(x.from>x.to||Date.parse(x.to)-Date.parse(x.from)>31*86400000)throw Error('narrow');
    showReport(u,ui,(await protectedAction(u,{kind:'export',...x})).rows);
@@ -318,7 +234,7 @@
    if(!d.open)return;
    body.innerHTML=`<p class="pk-state">${registered?'등록됨 · '+new Date(since).toLocaleDateString('ko-KR'):'등록 전'}</p>
     <p>${worker?'현장관리자 또는 안전관리자에게 대면 확인을 받고 등록 코드를 요청하세요.':'등록된 회사 이메일로 인증번호를 받아 주세요. 간편 로그인은 등록한 브라우저에서 이용할 수 있습니다.'}</p>
-    <p>개인 기기에서만 등록하세요. ${worker?'근로자 서명에는 패스키가 필요합니다. ':''}${registered?'재등록하면 이전 패스키는 해제됩니다.':''}</p>
+    <p>개인 기기에서만 등록하세요. ${registered?'재등록하면 이전 패스키는 해제됩니다.':''}</p>
     <form><label>일회용 인증번호</label><div class="pk-code"><input aria-label="일회용 인증번호" required pattern="[0-9]{6}" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="숫자 6자리">${worker?'':'<button type="button" data-mail>인증번호 받기</button>'}</div>
     <button class="pk-primary" type="submit" ${removeOnly?'hidden disabled':''}>${registered?'패스키 재등록':'패스키 등록하기'}</button>
     ${removeOnly?'<button class="pk-remove" type="submit" value="remove">간편 로그인 해제</button>':''}</form>`;
@@ -355,5 +271,5 @@
   body.innerHTML='<ol><li>비밀번호로 로그인합니다.</li><li>상단의 <b>내 이름 → 간편 로그인 등록</b>을 누릅니다.</li><li>본사와 현장관리자는 회사 이메일로 인증합니다. 근로자는 관리자에게 직접 본인 확인을 받고 등록 코드를 입력합니다.</li><li>개인 기기에서 지문, 얼굴 또는 잠금번호로 패스키를 등록합니다.</li><li>첫 문서에 서명할 때 전자서명 이용에 동의합니다.</li></ol><button class="pk-primary">확인</button>';
   q('.pk-primary').onclick=()=>d.close();
  }
- window.enlPasskeys={center,guide,login,issue,manage,sign,message,icon};
+ window.enlPasskeys={center,guide,login,issue,manage,message,icon};
 })();

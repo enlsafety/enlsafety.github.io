@@ -1,4 +1,4 @@
-import {validInk} from "./incident-password.ts";
+import "../../signature-model.js";
 import "../../risk-flow.js";
 const riskFlow=(globalThis as any).enlRiskFlow;
 import riskTemplates from "./risk-templates.json" with { type: "json" };
@@ -259,8 +259,8 @@ async function evaluationRequest(sql:any,actor:any,body:any,reply:any){
 const riskUUID=(s:any)=>typeof s==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(s);
 const riskMark=(a:any,action:string,revision:number,note:string)=>({action,revision,note,id:a.id,name:a.name,role:a.role,position:a.position,at:new Date().toISOString()});
 // Bind approval and handwritten acknowledgment to the exact revision read.
-const ruleInkConsent='이 실시규정에 직접 작성한 서명을 전자서명으로 사용하고 문서와 함께 보관하는 데 동의합니다.';
-const ruleConsent='해당 사업장의 현장소장으로서 실시규정을 읽고 적용 내용을 확인했습니다. 본인의 자필 전자서명과 서명 시각을 이 규정의 확인 기록으로 보관하는 데 동의합니다.';
+const ruleInkConsent='이 실시규정에 직접 그리거나 본인 이름으로 선택한 서명을 전자서명으로 사용하고 문서와 함께 보관하는 데 동의합니다.';
+const ruleConsent='해당 사업장의 현장소장으로서 실시규정을 읽고 적용 내용을 확인했습니다. 직접 그리거나 본인 이름으로 선택한 전자서명과 서명 시각을 이 규정의 확인 기록으로 보관하는 데 동의합니다.';
 async function ruleRoster(t:any,rev:number){
  return t`select s.site_id,s.site_name,s.eligibility,
   case when s.eligibility not in ('missing','multiple') then s.recipient end recipient,
@@ -319,8 +319,8 @@ async function riskRules(sql:any,a:any,b:any,reply:any,op:string,president:boole
     if(!row||(row.attempt||0)!==b.attempt)return conflict();
     return await queueRules(t,b.revision,b.target)?reply({ok:true}):conflict();
    }
-   if(!riskText(b.detail,1000)||!b.detail.trim()||b.consent!==ruleConsent||!validInk(b.ink))return no();
-   const proof={ink:b.ink,consent:ruleConsent,method:a.proof,documentHash:active.document_hash,position:a.position};
+   if(!riskText(b.detail,1000)||!b.detail.trim()||b.consent!==ruleConsent||!(globalThis as any).ENLSignature.matches(a.name,b.signatureStyle,b.ink))return no();
+   const proof={ink:b.ink,signatureStyle:b.signatureStyle??0,consent:ruleConsent,method:a.proof,documentHash:active.document_hash,position:a.position};
    const rows=await t`insert into private.enl_risk_ack(site_id,revision,actor,actor_id,detail,proof)
     select s.site_id,${b.revision},${a.name},${a.id},${b.detail.trim()},${t.json(proof)}
     from private.enl_rule_roster s where s.site_id=${a.siteId} and s.person_id=${a.id} and s.recipient=${a.name}
@@ -328,8 +328,8 @@ async function riskRules(sql:any,a:any,b:any,reply:any,op:string,president:boole
    return rows.length?reply({ok:true}):conflict();
   }
   if((last?.revision||0)!==b.revision)return conflict();
-  if(b.ink!=null&&(!['rule_submit','rule_approve'].includes(op)||b.consent!==ruleInkConsent||!validInk(b.ink)))return no();
-  const signed=b.ink?{ink:b.ink,consent:ruleInkConsent}:{};
+  if(b.ink!=null&&(!['rule_submit','rule_approve'].includes(op)||b.consent!==ruleInkConsent||!(globalThis as any).ENLSignature.matches(a.name,b.signatureStyle,b.ink)))return no();
+  const signed=b.ink?{ink:b.ink,signatureStyle:b.signatureStyle??0,consent:ruleInkConsent}:{};
   if(op==='rule_submit'){
    if(!safety)return no();
    if(last&&!last.decision)return conflict();

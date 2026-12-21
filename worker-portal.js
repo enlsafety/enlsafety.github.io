@@ -146,27 +146,31 @@
     const box=document.createElement('details');box.dataset.kind=r.category;box.dataset.request=r.id;
     box.innerHTML=requestRow(r)+(signed?
      `<p class="ws-done">${esc(r.signed_name)} 님 · ${time(r.signed_at)} ${r.passkey?'패스키 ':''}서명 완료</p>`:
-     !person.passkey?'<p class="ws-meta">현장관리자 또는 안전관리자에게 등록 코드를 받아 본인 패스키를 등록하세요.</p><button class="ws-primary" data-enroll>간편 로그인 등록</button>':
-     `<form><label class="ws-check" ><input type="checkbox" required>위 내용을 읽고 본인이 직접 서명합니다.</label>
-      <p class="ws-meta">${esc(person.name)} 님의 패스키로 인증합니다. 서명 후에는 수정할 수 없습니다.</p>
-      <button class="ws-primary">패스키로 서명</button><p role="alert"></p></form>`);
-    const enroll=box.querySelector('[data-enroll]');if(enroll)enroll.onclick=()=>window.enlPasskeys.manage(u,()=>refresh.onclick());
+     '<form><div class="ws-pad"></div><label class="ws-check"><input type="checkbox" required><span></span></label>'+
+      '<p class="ws-meta">'+esc(person.name)+' 님의 서명은 제출 후 수정할 수 없습니다.</p>'+
+      '<button class="ws-primary" type="submit">서명 완료</button><p role="alert"></p></form>');
     const form=box.querySelector('form');
-    if(form)form.onsubmit=async e=>{
-     e.preventDefault();if(!live()||loading)return;
-     const signature=person.name,alert=form.querySelector('[role=alert]');
-     if(signature!==person.name){alert.textContent='계정에 등록된 본인 이름을 정확하게 입력해 주세요.';return}
-     loading=true;refresh.disabled=true;form.querySelector('button').disabled=true;
-     try{
-      const passkeyTicket=await window.enlPasskeys.sign(u,{id:r.id,digest:r.digest});
-      if(!live())return;
-      if(person.passkey&&!passkeyTicket)throw Error('passkey_required');
-      const saved=await api(u,'worker_sign',{id:r.id,digest:r.digest,signature,confirm:true,passkeyTicket});
-      if(!live())return;
-      r.passkey=saved.passkey;r.signed_at=saved.signed_at;r.signed_name=saved.signed_name;paint();note.textContent='서명했습니다. 서명 완료에서 다시 확인할 수 있습니다.';
-     }catch(err){alert.textContent=err.message==='not_pending'?'대기 중인 요청이 아닙니다. 새로고침해 주세요.':(person.passkey||err.message==='passkey_required')?window.enlPasskeys.message(err):'서명 결과를 확인하지 못했습니다. 새로고침 후 확인해 주세요.'}
-     finally{loading=false;refresh.disabled=false;form.querySelector('button').disabled=false}
-    };
+    if(form){
+     const ink=[],send=form.querySelector('[type=submit]'),alert=form.querySelector('[role=alert]');
+     let choice;
+     form.querySelector('.ws-check span').textContent=window.ENLSignature.consent;
+     box.ontoggle=()=>{
+      if(box.open&&!choice)choice=window.enlPen.pad(form.querySelector('.ws-pad'),person.name,ink,()=>{alert.textContent=''});
+     };
+     form.onsubmit=async e=>{
+      e.preventDefault();if(!live()||loading)return;
+      if(!choice||!window.ENLSignature.validInk(ink)){alert.textContent='직접 서명하거나 이름 서명 하나를 선택해 주세요.';return}
+      if(!form.querySelector('input').checked)return;
+      loading=true;refresh.disabled=true;send.disabled=true;form.inert=true;
+      try{
+       const saved=await api(u,'worker_sign',{id:r.id,digest:r.digest,signature:person.name,confirm:true,
+         consent:window.ENLSignature.consent,signatureStyle:choice.style,ink});
+       if(!live())return;
+       r.passkey=false;r.signed_at=saved.signed_at;r.signed_name=saved.signed_name;paint();note.textContent='서명했습니다. 서명 완료에서 다시 확인할 수 있습니다.';
+      }catch(err){alert.textContent=err.message==='not_pending'?'대기 중인 요청이 아닙니다. 새로고침해 주세요.':'서명 결과를 확인하지 못했습니다. 새로고침 후 확인해 주세요.'}
+      finally{loading=false;refresh.disabled=false;send.disabled=false;form.inert=false}
+     };
+    }
     list.append(box);
    }
    if(!visible.length){
@@ -180,7 +184,7 @@
    try{
     const result=await api(u,'worker_list');
     if(!live())return;
-    person={...result.person,passkey:result.passkey};rows=result.rows;
+    person=result.person;rows=result.rows;
     let requested;
     try{const key=sessionStorage.getItem('enl.risk.request');requested=rows.find(r=>r.category==='risk'&&r.id===key);
      if(requested){category='risk';signed=!!requested.signed_at;search.value='';sessionStorage.removeItem('enl.risk.request')}

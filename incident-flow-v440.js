@@ -235,219 +235,38 @@
 
   const isOrdinaryCauseReview=i=>!!i&&!['historical_manual','historical_transfer'].includes(text(i.recordMode))&&!i.historicalImport?.enabled&&!i.historicalOrigin?.batchId&&!i.historicalTransfer?.mode;
 
-  // Rule-based suggestions only: no external AI or server write is involved.
-  // Every statement is a hypothesis to verify, never a confirmed accident cause.
-  const CAUSE_DRAFT_RULES=[
-    {types:['붕괴/전도','붕괴','전도'],pattern:/안전망|방풍망|펜스|휀스|구조물.{0,12}(?:붕괴|전도|쓰러)|강풍.{0,12}(?:붕괴|전도)|(?:붕괴|전도).{0,12}(?:구조물|시설물)/,
-      environment:'구조물의 고정 상태와 외력을 받은 방향 확인 필요',
-      behavior:'작업 전 고정상태 확인 및 위험구역 통제 여부',
-      mechanism:'구조물이 지지력을 잃은 경위'},
-    {types:['타구','골프공 맞음'],pattern:/골프공|타구|티샷|샷.{0,8}(?:맞|충돌)/,
-      environment:'경기구역에서 작업 위치까지의 타구 노출 범위 확인 필요',
-      behavior:'경기 진행 중 작업 위치와 대피 시점 확인 필요',
-      mechanism:'타구 경로와 작업 위치가 겹친 경위'},
-    {types:['차량/중장비','차량사고','차량 충돌'],pattern:/카트(?!\s*(?:도로|길))|지게차|차량|트럭|화물차|승용차|굴삭기|로더|중장비|후진|주행|운행/,
-      environment:'차량과 주변 사람 또는 시설물 사이의 통행 공간 확인 필요',
-      behavior:'차량 이동 전 진행 방향과 주변 간격 확인 여부',
-      mechanism:'차량 이동 경로가 주변 동선과 겹쳤는지'},
-    {types:['추락','떨어짐'],pattern:/추락|사다리|고소작업|작업발판|개구부|안전난간|높은 곳.{0,8}떨어/,
-      environment:'작업 위치의 높이 차이와 발판 상태 확인 필요',
-      behavior:'추락 직전 작업 자세와 지지점 확인 필요',
-      mechanism:'높이 차이가 있는 구간에서 지지를 잃은 경위'},
-    {types:['넘어짐','미끄러짐','낙상'],pattern:/넘어짐|넘어졌|미끄러|걸려 넘어|발을 헛딛|단차|낙상/,
-      environment:'통행로의 단차와 노면 상태 확인 필요',
-      behavior:'이동 당시 발 디딤 위치와 진행 방향 확인 필요',
-      mechanism:'보행 중 균형을 잃은 경위'},
-    {types:['끼임','협착'],pattern:/끼임|협착|말림|회전체|컨베이어|구동부/,
-      environment:'설비 가동부와 신체 사이의 간격 확인 필요',
-      behavior:'작업 당시 설비 정지 여부와 손의 위치 확인 필요',
-      mechanism:'설비 가동부에 신체가 접근한 경위'},
-    {types:['베임/찔림','베임','절단'],pattern:/베임|베였|찔림|절단|낫|예초기|칼날|톱날|절삭/,
-      environment:'공구 날 주변의 작업 공간과 방호 상태 확인 필요',
-      behavior:'공구 사용 시 날의 방향과 손의 위치 확인 필요',
-      mechanism:'공구 날과 신체가 접촉한 경위'},
-    {types:['감전'],pattern:/감전|누전|전선|전기설비|활선|콘센트/,
-      environment:'전기를 취급한 지점의 절연 상태 확인 필요',
-      behavior:'작업 전 전원 차단과 무전압 확인 여부',
-      mechanism:'전류가 신체에 흐른 경로'},
-    {types:['화재/폭발','화재','폭발'],pattern:/화재|폭발|화상|용접|인화성|발화|점화원/,
-      environment:'사고 지점의 열원과 가연물 배치 확인 필요',
-      behavior:'당시 작업에서 열이나 불꽃이 발생했는지 확인 필요',
-      mechanism:'발화 지점과 작업 과정의 관련성'},
-    {types:['질식/중독','질식','중독'],pattern:/질식|중독|산소결핍|밀폐공간|유해가스/,
-      environment:'사고 장소의 환기 상태와 유해물질 노출 가능성 확인 필요',
-      behavior:'작업 전 공기 상태 확인 및 환기 여부',
-      mechanism:'작업 중 노출된 물질 또는 산소 부족 여부'},
-    {types:['근골격','근골격계'],pattern:/근골격|중량물|반복작업|허리.{0,8}(?:통증|다침)|무거운 물건/,
-      environment:'취급물의 무게와 작업 높이 확인 필요',
-      behavior:'작업 자세와 동작 반복 횟수 확인 필요',
-      mechanism:'작업 하중과 신체 부담의 관련성'},
-    {types:['낙하/맞음','낙하물','맞음'],pattern:/낙하물|비래|떨어진 물체|물체.{0,8}맞|물건.{0,8}떨어/,
-      environment:'물체 위치와 낙하 경로의 방호 상태 확인 필요',
-      behavior:'물체가 이탈했을 때 작업자의 위치 확인 필요',
-      mechanism:'낙하 경로에 작업자가 노출된 경위'},
-    {types:['설비/시설 파손'],pattern:/설비.{0,8}파손|시설물.{0,8}파손|기계.{0,8}고장/,
-      environment:'파손 부위 주변의 간격과 시설 상태 확인 필요',
-      behavior:'파손 직전 설비 조작 또는 이동 경로 확인 필요',
-      mechanism:'시설에 힘이 가해진 지점과 파손 경위'}
-  ];
-  function causeGuidance(d,event,how,work){
-    const movement=[how,work].filter(Boolean).join(' ');
-    // A cart road is a location, not evidence that a vehicle was involved.
-    const scene=movement.replace(/카트\s*(?:도로|길)/g,'통행로');
-    const damage=[scene,d.damagedItem,d.damageDetail].map(text).join(' ');
-    const vehicle=/차량|자동차|승용차|화물차|트럭|작업차|카트|지게차|트랙터|승용모어|바퀴|타이어/.test(scene+' '+damage);
-    const turn=/회전|선회|유턴|방향.{0,3}전환|차를 돌리|차량을 돌리/.test(movement);
-    const reverse=/후진/.test(movement);
-    const fixture=(scene+' '+text(d.damagedItem)).match(/홀\s*맵\s*지주|안내표지판|안내판|표지판|볼라드|연석|경계석|기둥|펜스/)?.[0];
-    const contact=/충돌|접촉|들이받|부딪|부딫|충격을 가|추돌/.test(how)&&!/충돌.{0,4}(?:없|않)|접촉.{0,4}(?:없|않)/.test(how);
-    if(vehicle&&(turn||reverse||fixture&&contact)&&!/회전체|회전날/.test(movement)){
-      const narrow=/좁[은아았고]|좁음|협소|비좁|공간.{0,4}부족/.test(scene);
-      const wheelHit=damage.match(/(뒷바퀴|뒤쪽?\s*바퀴|후륜|뒤\s*타이어|앞바퀴|전륜|타이어)[^.!?]{0,14}?(?:파손|손상|펑크|찢어|터짐)/);
-      const wheel=wheelHit&&!/파손.{0,4}(?:없|아님|않)/.test(damage)?wheelHit[1]:'';
-      const motion=reverse&&turn?'후진 회전':reverse?'후진':turn?'회전':'이동';
-      const path=wheel?wheel+' 이동 경로':'차량 이동 경로';
-      const environmentCause=narrow?'차량 '+motion+' 공간이 좁아 주변과의 간격 확보에 제약'
-        :fixture&&contact?'차량 이동 구간과 '+fixture+' 사이의 여유 공간 확인 필요':'차량 '+motion+' 구간의 통행 폭과 주변 여유 공간 확인 필요';
-      const behaviorCause=motion+' 전 '+path+(fixture?'와 '+fixture+' 사이의 간격':'와 주변 간격')+' 확인 여부';
-      const outcome=wheel?'차량 '+motion+' 중 '+wheel+' 파손':fixture&&contact?'차량 '+motion+' 중 '+fixture+' 접촉':'차량 '+motion+' 중 사고 발생';
-      const mechanism=narrow&&turn&&wheel?'회전 궤적과 주변 간격이 파손에 영향을 주었을 가능성.':path+'와 주변 간격이 사고에 미친 영향 확인 필요.';
-      return {environmentCause,behaviorCause,causeAnalysisNote:outcome+'. '+mechanism};
-    }
-    const fallEvent=/^(넘어짐|미끄러짐|낙상)$/.test(event);
-    const fallMotion=/넘어(?:질\s*때|지면서|지며|졌|져|짐)|미끄러(?:지면서|졌|져|짐)|헛디[뎌딤]|헛딛|걸려\s*넘어/.test(how);
-    const negatedFall=/넘어지지|미끄러지지|넘어질\s*뻔|미끄러질\s*뻔/.test(how);
-    if((fallEvent||fallMotion)&&!negatedFall&&!/추락|전복|사다리.{0,15}떨어|(?:나무|지주|시설물|표지판|차량|카트)(?:이|가)\s*넘어/.test(how)){
-      const carry=/운반|옮기|옮기던|나르|들고/.test(movement);
-      // Only link a surface to the fall when the report describes the slip there.
-      const surface=how.match(/(?:빙판|결빙된|얼어붙은|젖은|물기가\s*있는|빗물에\s*젖은)[^.,\n]{0,18}?(?:에서|때문에|밟고|으로)\s*미끄러(?:졌|져|짐|지면서)/)?.[0];
-      const uncertainSurface=/없|않|미확인|불명|아님|추정|가능성/.test(how);
-      const onIce=surface&&/빙판|결빙|얼어붙/.test(surface);
-      const environment=surface&&!uncertainSurface
-        ?(onIce?'결빙된 바닥':'젖은 바닥')+'에서 미끄러졌다고 보고됨. 해당 지점의 노면 상태 확인 필요.'
-        :'넘어진 지점의 노면 상태, 단차 및 장애물 유무 확인 필요.';
-      const obstacle=how.match(/(단차|연석|경계석|턱|돌부리|호스|전선|로프|나무뿌리|매트|그린\s*(?:커버|카바))에\s*(?:발이?\s*)?(?:걸려|걸리면서)\s*넘어(?:져|졌|짐|지)/);
-      const reportedObstacle=obstacle&&!uncertainSurface?obstacle[1]:'';
-      const trigger=/걸려\s*넘어|헛디[뎌딤]|헛딛|미끄러(?:져|졌|짐)/.test(how);
-      const carriedImpact=how.match(/(?:주머니|호주머니)[^.,!?\n]{0,18}?(휴대폰|휴대전화|핸드폰|무전기|공구)(?:이|가|에)?\s*(옆구리|허리|가슴|복부|허벅지|골반)(?:에|를|와)\s*(?:부딪[혀힘혔]|부딫[혀힘]|충돌|닿음|충격을\s*줌)/);
-      const injuryMechanism=carriedImpact&&!/않|아님|추정|가능성|불명/.test(how)
-        ?'넘어지는 과정에서 휴대한 '+carriedImpact[1]+'에 의한 '+carriedImpact[2]+' 충격이 보고됨':'';
-      return {
-        injuryMechanism,
-        environmentCause:reportedObstacle?'넘어진 지점에 '+reportedObstacle+' 관련 걸림이 보고됨. 통행 경로와 장애물 위치 확인 필요.':environment,
-        behaviorCause:carry?'운반 당시 시야와 발 디딤 위치, 운반물이 이동에 영향을 주었는지 확인 필요.':'이동 당시 발 디딤 위치와 노면 상태 확인 필요.',
-        causeAnalysisNote:trigger?'경위서에 기재된 넘어짐 과정과 현장 조건의 관련성 확인 필요.':'최초로 넘어진 직접 원인은 확인 필요.'
-      };
-    }
-    if(/사다리/.test(scene)&&/추락|떨어[져졌짐]/.test(how)){
-      return {environmentCause:'사다리 설치면과 발판의 지지 상태 확인 필요',behaviorCause:'추락 직전 발 디딤 위치와 작업 자세 확인 필요',causeAnalysisNote:'사다리 작업 중 추락. 발판 상태와 작업 자세가 추락에 미친 영향 확인 필요.'};
-    }
-    const blade=movement.match(/예초기|낫|전정가위|칼날|톱날/)?.[0];
-    if(blade&&/베임|베였|베어|찔림|찔렸|절단|날에.{0,12}접촉/.test(how+' '+text(d.injuryDetail))){
-      return {environmentCause:blade+' 날 주변의 작업 여유 공간 확인 필요',behaviorCause:'작업 당시 날의 진행 방향과 신체 위치 확인 필요',causeAnalysisNote:blade+' 작업 중 날과 신체가 접촉한 경위 확인 필요.'};
-    }
-    const categoryRule=CAUSE_DRAFT_RULES.find(x=>x.types.includes(event));
-    const rule=(categoryRule&&!['설비/시설 파손','차량/중장비'].includes(event)?categoryRule:null)
-      ||CAUSE_DRAFT_RULES.find(x=>x.pattern.test(how))
-      ||categoryRule
-      ||CAUSE_DRAFT_RULES.find(x=>x.pattern.test([work,d.damageDetail,d.injuryDetail,event].map(text).join(' ')));
-    if(!rule)return {
-      environmentCause:'사고 지점의 작업공간과 시설 상태 확인 필요',
-      behaviorCause:'사고 직전 수행한 작업과 이동 경로 확인 필요',
-      causeAnalysisNote:'현재 경위서만으로는 직접 원인을 특정하기 어려움.'
-    };
-    return {
-      environmentCause:rule.environment,
-      behaviorCause:rule.behavior,
-      causeAnalysisNote:rule.mechanism+' 확인 필요.'
-    };
-  }
-
-  // Keep reported facts separate from the checks suggested by the matching rule.
-  function buildCauseDraft(i){
-    const d=i?.reportDetails||{},summary=text(i?.summary);
-    const section=summary.match(/\[사고 경위\]\s*([^[]+)/)?.[1];
-    const how=text(d.incidentHow)||text(section)||(!summary.startsWith('[')?summary:'');
-    const work=text(d.workAction),place=text(d.place);
-    const outcome=text(i?.category==='property'?d.damageDetail:d.injuryDetail)||text(d.damageDetail);
-    const {injuryMechanism,...draft}=causeGuidance(d,text(i?.eventType),how,work);
-    // Clip displayed quotations only after matching against the full description.
-    const quote=value=>{
-      const line=value.replace(/\s+/g,' ').trim();
-      return '“'+(line.length>150?line.slice(0,149)+'…':line)+'”';
-    };
-    if(place)draft.environmentCause='사고 장소 '+quote(place)+'. '+draft.environmentCause;
-    if(work)draft.behaviorCause='사고 전 작업 '+quote(work)+'. '+draft.behaviorCause;
-    const observations=[];
-    if(injuryMechanism)observations.push(injuryMechanism);
-    else if(how)observations.push('보고 경위 '+quote(how));
-    if(outcome&&outcome!==how)observations.push('보고된 피해 '+quote(outcome));
-    if(observations.length)draft.causeAnalysisNote=observations.join('. ')+'. '+draft.causeAnalysisNote;
-    return draft;
-  }
-
-  function hasSavedCause(d){
-    return ['analyzed','investigating'].includes(text(d?.causeAnalysisStatus))
-      ||[d?.environmentCause,d?.behaviorCause,d?.causeAnalysisNote].some(v=>!!text(v));
-  }
-
   function causePanel(i){
-    const d=i.reportDetails||{},auto=!hasSavedCause(d),draft=auto?buildCauseDraft(i):null;
+    const d=i.reportDetails||{},note=window.ENLIncidentCause.current(i),auto=!note&&d.causeAnalysisStatus!=='analyzed';
     const pending=d.causeAnalysisStatus==='investigating'||auto;
     const panel=document.createElement('section');panel.className='wf440-cause';panel.dataset.wf440Cause='1';
-    panel.dataset.wf440Draft=auto?'unreviewed':'stored';
+    panel.originalCause=d;
     panel.dataset.wf440Dirty='0';
     panel.innerHTML='<h3>안전관리자 사고원인 분석</h3>'
       +'<p>현장에는 원인 입력을 요청하지 않습니다. 사고경위와 확인자료를 검토해 근거가 있는 원인만 작성하세요. 조사 중이면 미확정을 선택할 수 있습니다.</p>'
       +'<div class="wf440-context"><strong>사고경위 참고</strong><p>'+ex(d.incidentHow||i.summary||'입력된 사고경위 없음')+'</p></div>'
-      +'<p class="wf440-auto-note" data-wf440-draft-note>'+(auto?'사고보고를 바탕으로 세 항목에 자동 분석 초안을 입력했습니다. 아직 확인된 원인이 아니므로 검토·수정·삭제 후 저장하세요.':'기존에 저장한 분석내용을 유지했습니다. 필요할 때만 아래 버튼으로 초안을 다시 작성할 수 있습니다.')+'</p>'
-      +'<label>환경적 요인<textarea id="wf440EnvironmentCause" maxlength="4000" rows="2" placeholder="예: 작업환경·시설물·장비 상태 등 확인된 요인">'+ex(auto?draft.environmentCause:d.environmentCause||'')+'</textarea></label>'
-      +'<label>행동적 요인<textarea id="wf440BehaviorCause" maxlength="4000" rows="2" placeholder="예: 확인된 작업방법·행동적 위험요인. 근로자 과실을 추정하지 마세요.">'+ex(auto?draft.behaviorCause:d.behaviorCause||'')+'</textarea></label>'
-      +'<label>기타·종합 원인<textarea id="wf440CauseAnalysisNote" maxlength="4000" rows="2" placeholder="기타 확인된 원인이나 분석 근거">'+ex(auto?draft.causeAnalysisNote:d.causeAnalysisNote||'')+'</textarea></label>'
+      +'<label>사고원인 분석<textarea id="wf440CauseAnalysisNote" rows="5" placeholder="확인된 원인과 판단 근거를 작성하세요.">'+ex(note)+'</textarea></label>'
       +'<label class="wf440-pending"><input id="wf440CausePending" type="checkbox" '+(pending?'checked':'')+'><span>조사 중 · 사고원인 미확정<br><small>현시점에 인과관계를 확정할 자료가 부족한 경우 선택해 주세요.</small></span></label>'
-      +'<button type="button" data-wf440-cause-generate>사고보고 내용으로 초안 다시 작성</button>'
       +'<p data-wf440-cause-message role="alert" aria-live="polite"></p>'
       +'<button type="button" data-wf440-cause-save>원인분석 별도 저장</button>';
     window.enlLayoutReportTables?.(panel);
     return panel;
   }
-  function bindCausePanel(panel,i){
-    const fields=['wf440EnvironmentCause','wf440BehaviorCause','wf440CauseAnalysisNote'];
-    const markReviewed=()=>{panel.dataset.wf440Dirty='1';if(panel.dataset.wf440Draft==='unreviewed')panel.dataset.wf440Draft='reviewed';};
-    fields.forEach(id=>panel.querySelector('#'+id)?.addEventListener('input',markReviewed));
-    panel.querySelector('#wf440CausePending')?.addEventListener('change',markReviewed);
-    panel.querySelector('[data-wf440-cause-generate]')?.addEventListener('click',()=>{
-      const values=fields.map(id=>panel.querySelector('#'+id));
-      if((panel.dataset.wf440Draft==='stored'||panel.dataset.wf440Dirty==='1')
-         &&values.some(el=>text(el?.value))
-         &&!confirm('직접 작성하거나 저장한 원인분석이 자동 초안으로 바뀝니다. 계속할까요?'))return;
-      const draft=buildCauseDraft(i);
-      values.forEach((el,n)=>{if(el)el.value=[draft.environmentCause,draft.behaviorCause,draft.causeAnalysisNote][n]});
-      const pending=panel.querySelector('#wf440CausePending');if(pending)pending.checked=true;
-      panel.dataset.wf440Draft='unreviewed';panel.dataset.wf440Dirty='0';
-      const note=panel.querySelector('[data-wf440-draft-note]');if(note)note.textContent='사고보고를 바탕으로 초안을 다시 작성했습니다. 조사 중·미확정으로 설정했으니 검토 후 수정·저장하세요.';
-      const message=panel.querySelector('[data-wf440-cause-message]');if(message)message.textContent='';
-    });
+  function bindCausePanel(panel){
+    for(const event of ['input','change'])panel.addEventListener(event,()=>{panel.dataset.wf440Dirty='1'});
   }
-  function collectCause({allowAutoDraft=false,root=null}={}){
-
-    const box=root||document.querySelector('#modalRoot [data-wf440-cause]');if(!box){alert('원인분석 입력화면을 찾지 못했습니다. 사고를 다시 열어 주세요.');return null;}
-    const get=id=>text(box.querySelector('#'+id)?.value);
-    const environmentCause=get('wf440EnvironmentCause'),behaviorCause=get('wf440BehaviorCause'),causeAnalysisNote=get('wf440CauseAnalysisNote');
-    const pending=!!box.querySelector('#wf440CausePending')?.checked,feedback=box.querySelector('[data-wf440-cause-message]');
-    if(!pending&&!environmentCause&&!behaviorCause&&!causeAnalysisNote){
-      if(feedback)feedback.textContent='원인을 확인한 항목에 작성하거나, 조사 중·미확정을 선택해 주세요.';
-      box.querySelector('#wf440EnvironmentCause')?.focus();return null;
-    }
-    if(box.dataset.wf440Draft==='unreviewed'&&!allowAutoDraft){
-      if(feedback)feedback.textContent='자동 입력된 원인을 검토하여 수정하거나 [원인분석 별도 저장]을 눌러 확인해 주세요.';
-      return null;
-    }
-    if(feedback)feedback.textContent='';
-    return {environmentCause,behaviorCause,causeAnalysisNote,causeAnalysisStatus:pending?'investigating':'analyzed'};
+  function collectCause({root=null}={}){
+    const box=root||document.querySelector('#modalRoot [data-wf440-cause]');
+    if(!box)return null;
+    const input=box.querySelector('#wf440CauseAnalysisNote'),note=text(input.value);
+    const pending=box.querySelector('#wf440CausePending').checked,feedback=box.querySelector('[data-wf440-cause-message]');
+    const fields=window.ENLIncidentCause.update(box.originalCause,note);
+    feedback.textContent=!pending&&!note?'사고원인을 작성하거나 조사 중을 선택해 주세요.':
+      fields.causeAnalysisNote?.length>4000?'수정한 분석 내용은 4,000자 이내로 입력해 주세요.':'';
+    if(feedback.textContent){input.focus();return null}
+    return {...fields,causeAnalysisStatus:pending?'investigating':'analyzed'};
   }
   async function saveCause(i,u){
-    const cause=collectCause({allowAutoDraft:true});if(!cause)return;
+    const cause=collectCause();if(!cause)return;
     const box=document.querySelector('#modalRoot [data-wf440-cause]'),button=box?.querySelector('[data-wf440-cause-save]');if(button?.disabled)return;
     if(button){button.disabled=true;button.textContent='원인분석 저장 중…';}
     try{
@@ -598,8 +417,6 @@
 
   window.enlCreateCauseEditor=i=>{const panel=causePanel(i);bindCausePanel(panel,i);return panel;};
   window.enlCollectCause=collectCause;
-  window.enlBuildCauseDraft=buildCauseDraft;
-  window.enlUnreviewedCauseDraft=i=>hasSavedCause(i?.reportDetails)?null:buildCauseDraft(i);
   window.enlOpenIncidentSupplement=openSupplementForm;
   window.enlRequestIncidentSupplement=openSupplementRequest;
   window.ENL_INCIDENT_FLOW_VERSION=VERSION;

@@ -30,7 +30,7 @@ function correctedOccurrence(i,value){
 const isMoney=k=>/Cost$/.test(k);
 const labels={occurredAt:'사고 발생일시 (한국시간)',summary:'사고 요약',eventType:'사고 유형',injuredName:'피해 직원',immediateAction:'사고 당시 즉시조치',
   'reportDetails.place':'사고 장소','reportDetails.workAction':'사고 당시 작업',
-  'reportDetails.incidentHow':'사고 경위','reportDetails.environmentCause':'환경적 요인',
+  'reportDetails.incidentHow':'사고 경위','reportDetails.causeAnalysisNote':'사고원인 분석',
   'reportDetails.job':'직종·업무','reportDetails.injuredName':'피해 직원명',
   'reportDetails.injuryDetail':'부상 내용','reportDetails.diagnosis':'진단명',
   'reportDetails.medicalCost':'치료비 (원)','reportDetails.workerName':'당시 작업자',
@@ -41,11 +41,11 @@ const labels={occurredAt:'사고 발생일시 (한국시간)',summary:'사고 �
   'historicalImport.erpApprovalDate':'기존 ERP 결재일',
   'historicalImport.existingActionNote':'기존 조치자료 설명',
   'historicalImport.additionalActionNote':'추가조치 관련 메모'};
-const common=['occurredAt','summary','eventType','immediateAction','reportDetails.place','reportDetails.workAction','reportDetails.incidentHow','reportDetails.environmentCause','reportDetails.job'];
+const common=['occurredAt','summary','eventType','immediateAction','reportDetails.place','reportDetails.workAction','reportDetails.incidentHow','reportDetails.causeAnalysisNote','reportDetails.job'];
 const damagePerson=['injuredName','reportDetails.injuredName','reportDetails.injuryDetail','reportDetails.diagnosis','reportDetails.medicalCost'];
 const damageProperty=['reportDetails.workerName','reportDetails.damagedItem','reportDetails.damageDetail','reportDetails.repairCost'];
 const meta=['historicalImport.originalReporterName','historicalImport.erpApprovalRef','historicalImport.erpApprovalDate','historicalImport.existingActionNote','historicalImport.additionalActionNote'];
-const reportField=k=>k.includes('incidentHow')||k.includes('injuryDetail')||k.includes('damageDetail')||k.includes('environmentCause')||k.includes('workAction')||k.includes('immediateAction')||k.endsWith('Note')||k==='summary';
+const reportField=k=>k.includes('incidentHow')||k.includes('injuryDetail')||k.includes('damageDetail')||k.includes('workAction')||k.includes('immediateAction')||k.endsWith('Note')||k==='summary';
 function css(){
  if(document.getElementById('historicalCorrectionCss'))return;
  const style=document.createElement('style');style.id='historicalCorrectionCss';
@@ -75,7 +75,7 @@ function errorText(err){
 }
 function inputs(i,keys=[...common,...(i.category==='person'?damagePerson:damageProperty),...(i.historicalImport?.enabled?meta:[])]){
  return keys.map(k=>{
-  const label=labels[k]||k,initial=val(i,k)??'';
+  const label=labels[k]||k,initial=k==='reportDetails.causeAnalysisNote'?window.ENLIncidentCause.current(i):val(i,k)??'';
   const attr='data-historical461-field="'+e(k)+'"';
   const control=k==='occurredAt'
    ?(unknownTime(i)
@@ -93,6 +93,10 @@ function collect(i,form){
  form.querySelectorAll('[data-historical461-field]').forEach(input=>{
   const k=input.dataset.historical461Field,original=val(i,k);
   let value=input.value.trim();
+  if(k==='reportDetails.causeAnalysisNote'){
+    if(value!==window.ENLIncidentCause.current(i).replace(/\r\n?/g,'\n'))Object.assign(changes.reportDetails??={},window.ENLIncidentCause.update(i.reportDetails,value));
+    return;
+  }
   if(k==='occurredAt'){value=correctedOccurrence(i,value);if(!value)return;}
   if(isMoney(k)){
     if(value!==''&&(!/^(?:0|[1-9]\d{0,11})$/.test(value)))throw Error('invalid_cost');

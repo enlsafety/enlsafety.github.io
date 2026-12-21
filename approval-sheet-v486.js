@@ -49,7 +49,7 @@
  function fillInk(container,ink){
   for(const el of container.querySelectorAll('[data-ink-ref]')){
    const img=el.ownerDocument.createElement('img');
-   img.alt='자필서명';img.src=inkImage(ink?.[el.dataset.inkRef]);
+   img.alt='전자서명';img.src=inkImage(ink?.[el.dataset.inkRef]);
    el.replaceChildren(img);
   }
  }

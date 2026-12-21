@@ -53,8 +53,24 @@ const {tab,noOverflow}=require('./field-entry-table-browser.cjs');
      await p.click('[data-category=tbm]');await p.click('#workerPortal summary');
      await noOverflow(p);assert.equal(await p.locator('.ws-text b').count(),0);
      assert.equal(await p.locator('[name=signature]').count(),0);
-     assert.equal(await p.locator('[data-enroll]').count(),1);
+     assert.equal(await p.locator('[data-enroll]').count(),0);
+     const form=p.locator('#workerPortal details[open] form');
+     await form.getByText('이름 서명 4종').click();
+     assert.equal(await form.locator('[data-style]').count(),4);
+     await noOverflow(p);
+     await form.locator('[data-style="3"]').click();
      assert.ok(!(calls.some(b=>b.action==='worker_sign')));
+     const draw=width===320||width===1440;
+     if(draw){
+      await form.getByText('직접 서명').click();
+      const pen=form.locator('.enl-pen-canvas');await pen.scrollIntoViewIfNeeded();
+      const {x,y}=await pen.boundingBox();await p.mouse.move(x+15,y+20);await p.mouse.down();await p.mouse.move(x+115,y+65,{steps:8});await p.mouse.up();
+     }
+     await form.locator('input').check();await form.locator('[type=submit]').click();
+     await p.waitForFunction(()=>!document.querySelector('#workerPortal details[open]'));
+     const sent=calls.find(b=>b.action==='worker_sign');
+     assert.ok(sent.deviceSession&&sent.ink.length&&sent.consent&&!sent.passkeyTicket);
+     assert.equal(sent.signatureStyle,draw?0:3);
      await p.evaluate(()=>{currentView='incidents';renderShell(currentUser());renderCurrentView(currentUser())});
      await p.waitForSelector('#workerPortal');await p.reload();await p.waitForSelector('#workerPortal summary');
      await p.click('[data-account]');await p.click('[data-password]');await p.waitForSelector('dialog[open] #enl420Current');

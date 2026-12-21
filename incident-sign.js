@@ -20,12 +20,14 @@
  }
  // Keep the live canvas in CSS pixels. Map the entire sheet uniformly to
  // the existing 1000 × 460 evidence format, including after rotation.
- function bindPad(root,openLayer){
+ function bindPad(root,openLayer,name){
+  let chosen=null;
   const find=s=>root.querySelector(s),area=find('.sig-writing'),pad=find('.sig-canvas'),undo=find('[data-undo]'),
     erase=find('[data-erase]'),expand=find('[data-enlarge]'),submit=find('.sig-submit'),status=find('.sig-ink');
   const lines=[],ctx=pad.getContext('2d');
   let active=null,total=0,limit=false,frame=0,box,w=0,h=0,source=null;
   const encoded=()=>{
+   if(chosen)return chosen;
    if(!w||!h)return [];
    const {width,height,strokes}=source||{width:w,height:h,strokes:lines};
    const k=Math.min(1000/width,460/height),dx=(1000-width*k)/2,dy=(460-height*k)/2;
@@ -117,7 +119,8 @@
    expand.hidden=true;panel.append(area);size();
   };
   update();
-  return {encoded,reset,destroy(){resize.disconnect();cancelAnimationFrame(frame);source=null;lines.length=0}};
+  const picker=window.enlPen.picker(area,name,ink=>{chosen=ink.length?ink:null;reset()});
+  return {encoded,reset:picker.reset,get style(){return picker.style},destroy(){resize.disconnect();cancelAnimationFrame(frame);source=null;lines.length=0}};
  }
  const clean=v=>String(v??'').trim();
  function when(v,unknown=false){
@@ -146,7 +149,7 @@
   const how=get('사고 경위')||tags['사고 경위']||raw||get('작업 내용');
   const damage=[...new Set([get('피해 대상'),get('피해 내용')].filter(Boolean))].join(' · ')||tags['피해 상황'];
   const meta=row('발생 일시',date)+row('발생 장소',get('장소')||(!date&&tags['사고 개요']))+row('사고 유형',type);
-  const causeLabel=d.investigating&&get('사고원인 분석')?'사고 원인 (조사 중)':'사고 원인';
+  const causeLabel=d.investigating&&get('사고원인 분석')?'사고원인 분석 (조사 중)':'사고원인 분석';
   if(full){
    return block('사고개요',meta+group(['보고자','담당 기안자','담당 안전관리자','부상자','작업자','담당 업무','작업 내용'])+
      row('사고 경위',get('사고 경위'))+row('보고서 기재 개요',raw!==get('사고 경위')?raw:''))+
@@ -347,14 +350,14 @@
     (data.terms?'<details open><summary>전자서명 이용 동의 · 최초 1회</summary><p>'+esc(data.terms)+'</p></details>':'')+
     '<label class="sig-check"><input type="checkbox"><span>'+(data.terms?'전자서명 이용에 동의하며, ':'')+'사고보고 내용을 확인하고 본인이 직접 서명합니다.</span></label></section>'+
     '<div class="sig-home"><section class="sig-writing"><div class="sig-pad-top"><h2>자필서명</h2><button type="button" data-enlarge>크게 쓰기</button></div>'+
-    '<div class="sig-paper"><canvas class="sig-canvas" aria-label="손가락으로 서명하는 칸"></canvas><span>여기에 서명해 주세요</span></div>'+
+    '<div class="sig-paper"><canvas class="sig-canvas" aria-label="마우스 또는 손가락으로 서명하는 칸"></canvas><span>여기에 서명해 주세요</span></div>'+
     '<div class="sig-edit"><button type="button" data-undo>한 획 취소</button><button type="button" data-erase>다시 쓰기</button></div>'+
     '<div class="sig-msg sig-ink" role="status"></div></section></div><button type="button" class="sig-go sig-submit" disabled>서명 완료</button>');
    const check=q('input[type=checkbox]'),reason=q('textarea'),select=q('select'),submit=q('.sig-submit');
    if(reason)reason.value=options.note??data.note??'';
    if(exec&&options.decision==='reject')select.value='reject';
    q('[data-original]').onclick=()=>original(snapshot);
-   const pen=bindPad(root,openLayer);dispose=pen.destroy;
+   const pen=bindPad(root,openLayer,data.person);dispose=pen.destroy;
    links(root,snapshot.document.files);
    const decision=()=>select?.value||'sign';
    if(exec){
@@ -366,7 +369,7 @@
     if(decision()==='reject'&&!reason.value.trim()){reason.focus();return warn('반려 사유를 입력해 주세요.')}
     run(submit,async()=>{
      const result=await request({action:'signature_submit',grant:data.grant,termsId:data.termsId,consent:check.checked,confirm:true,
-      ink:pen.encoded(),decision:decision(),note:reason?.value.trim()||''});
+      signatureStyle:pen.style,ink:pen.encoded(),decision:decision(),note:reason?.value.trim()||''});
      if(!alive())return;
      signed=true;clearTimeout(expires);
      if(result.next){

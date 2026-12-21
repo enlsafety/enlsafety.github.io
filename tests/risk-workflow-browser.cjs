@@ -11,12 +11,12 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),setu
  await p.route('**/risk-rule-2027.svg',r=>r.fulfill({path:'risk-rule-2027.svg',contentType:'image/svg+xml'}));
  await p.goto('http://localhost/');
  await p.exposeFunction('ask',invoke);
- for(const path of ['style.css','safety-ui.css','platform-dashboard.css','organization.css','document-photo-viewer.css','risk-assessment.css'])await p.addStyleTag({path});
- for(const path of ['document-photo-viewer.js','attachment-drop-v4813.js','risk-flow.js','risk-paper-templates.js','risk-paper.js','risk-editor.js','risk-assessment.js'])await p.addScriptTag({path});
+ for(const path of ['style.css','safety-ui.css','platform-dashboard.css','organization.css','document-photo-viewer.css','risk-assessment.css','signature-choice.css'])await p.addStyleTag({path});
+ for(const path of ['document-photo-viewer.js','attachment-drop-v4813.js','risk-flow.js','risk-paper-templates.js','risk-paper.js','risk-editor.js','signature-model.js','signature-choice.js','risk-assessment.js'])await p.addScriptTag({path});
  async function mount(role){
   await p.evaluate(async role=>{
    window.tool?.leave();const main=document.querySelector('main');main.replaceChildren();
-   window.tool=enlRiskAssessment(main,{role},data=>ask(role,data),()=>true);
+   window.tool=enlRiskAssessment(main,{role,name:({field:'QA 현장',executive:'QA 경영',safety:'QA 안전'})[role]},data=>ask(role,data),()=>true);
    tool.catalog({state:'live',enabled:true});await tool.open('qa-site');
   },role);
  }
@@ -99,6 +99,9 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),setu
   await p.locator('[data-mark='+role+']').waitFor({state:'attached'});
   await p.locator('.rf-sign-cell').click();
   await p.locator('.rf-rule-consent input').check();
+  if(role==='approval'){
+   await btn('이름 서명 4종').click();await p.locator('[data-style="4"]').click();return;
+  }
   const pad=p.locator('.rf-sign-entry .rf-rule-ink');await pad.scrollIntoViewIfNeeded();const r=await pad.boundingBox();
   await p.mouse.move(r.x+14,r.y+14);await p.mouse.down();await p.mouse.move(r.x+98,r.y+65,{steps:14});await p.mouse.move(r.x+180,r.y+22,{steps:10});await p.mouse.up();
  }

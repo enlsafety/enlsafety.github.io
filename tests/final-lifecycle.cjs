@@ -52,6 +52,7 @@ async function fixture({hubNotices=false,fetchMock}={}){
  vm.runInContext(read('edge-functions/enl-incident-sync-v411/site-contract-v451.js'),ctx);
  vm.runInContext(read('executive-approval-v482.js'),ctx);
  vm.runInContext(read('safety-card-model.js'),ctx);
+ vm.runInContext(read('signature-model.js'),ctx);
  vm.runInContext(read('incident-cause-model.js'),ctx);
  vm.runInContext(stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/safety-card-links.ts').replace(/^import .*;\r?\n/gm,'').replace(/export /g,'')),ctx);
  vm.runInContext(stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/safety-card.ts').replace(/^import .*;\r?\n/gm,'').replace(/export /g,'')),ctx);
@@ -71,7 +72,7 @@ async function fixture({hubNotices=false,fetchMock}={}){
  vm.runInContext(stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/platform-api.ts').replace(/^import .*;\r?\n/gm,'').replace(/export /g,'')),ctx);
  vm.runInContext('{'+stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/form-drafts.ts').replace(/export /g,''))+'globalThis.formDraftRequest=formDraftRequest;globalThis.consumeFormDraft=consumeFormDraft;}',ctx);
  vm.runInContext('{'+stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/incident-talk.ts').replace(/export /g,''))+'globalThis.talkAction=talkAction;globalThis.advanceTalk=advanceTalk;}',ctx);
- vm.runInContext('{'+stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/incident-password.ts').replace(/export /g,''))+'globalThis.validInk=validInk;globalThis.passwordFlow=passwordFlow;}',ctx);
+ vm.runInContext('{'+stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/incident-password.ts').replace(/^import .*;\r?\n/gm,'').replace(/export /g,''))+'globalThis.validInk=validInk;globalThis.passwordFlow=passwordFlow;}',ctx);
  // Put the endpoint in an inner scope because each imported file has its own module scope.
  vm.runInContext('{'+stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/index.ts').replace(/^import .*;\r?\n/gm,''))+'}',ctx);
  const actors={safety:{id:'qa-safety',role:'safety'},manager:{id:'qa-manager',role:'manager'},executive:{id:'qa-executive',role:'executive'},field:{id:'qa-field',role:'field',siteId:'qa-site'},other:{id:'qa-other',role:'field',siteId:'other-site'}};
@@ -276,7 +277,9 @@ async function run(){const sent=[];
   assert.equal((await send(chief,{consent:false})).status,400);
   assert.equal((await send(chief,{ink:[]})).status,400);
   assert.equal((await send(chief,{decision:'approve'})).status,400);
-  ok(await send(author));assert.equal((await send(author)).status,403);
+  require('../signature-model.js');
+  assert.equal((await send(author,{signatureStyle:1,ink:ENLSignature.generate('다른 사람',1)})).status,400);
+  ok(await send(author,{signatureStyle:2,ink:ENLSignature.generate(author.person,2)}));assert.equal((await send(author)).status,403);
   assert.equal((await open(job('author'),sha('new-test-only'))).status,403);
   ok(await send(chief));ok(await send(safety,{note:'QA'}));await deliver(4);
   const list=[];

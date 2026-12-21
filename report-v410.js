@@ -223,7 +223,7 @@
     add('A','현장 최초 사고보고',presentation==='screen'?executiveSummaryHtml(i,{initialOnly:true,includeOriginal}):reportReadOnlyHtml(i));
     add('B','안전관리자 원인분석 및 검토',
       reportRow('원인분석 상태',d.causeAnalysisStatus==='analyzed'?'분석 완료':d.causeAnalysisStatus==='investigating'?'조사 중 · 미확정':'분석 대기')+
-      reportRow('환경적 요인',d.environmentCause)+reportRow('행동적 요인',d.behaviorCause)+reportRow('기타·종합 원인',d.causeAnalysisNote)+(window.ENLIncidentCause.legacy(i)?'<details class="report410-legacy-cause"'+(presentation==='screen'?'':' open')+'><summary>기존 계획의 원인 기록 (전환 전)</summary>'+reportRow('보존된 기존 내용',window.ENLIncidentCause.legacy(i))+'</details>':'')+
+      reportRow('사고원인 분석',window.ENLIncidentCause.current(i))+(window.ENLIncidentCause.legacy(i)?'<details class="report410-legacy-cause"'+(presentation==='screen'?'':' open')+'><summary>기존 계획의 원인 기록 (전환 전)</summary>'+reportRow('보존된 기존 내용',window.ENLIncidentCause.legacy(i))+'</details>':'')+
       reportRow('분석 담당 / 일시',[d.causeAnalyzedBy,d.causeAnalyzedAt&&fmt(d.causeAnalyzedAt)].filter(Boolean).join(' · '))+
       reportRow('검토의견',i.safetyNote)+reportRow('사고보고 승인',[i.approvedBy,i.approvedAt&&fmt(i.approvedAt)].filter(Boolean).join(' · ')));
     if(c.planDetail||c.planAt)add('C','안전관리자 재발방지계획',reportRow('재발방지계획',c.planDetail)+reportRow('조치 담당자 / 완료예정일',[c.ownerName,c.dueDate].filter(Boolean).join(' · '))+reportRow('계획 수립',[c.planBy,c.planAt&&fmt(c.planAt)].filter(Boolean).join(' · ')));
@@ -410,7 +410,7 @@
       if(unchanged('unknownTime410')&&unchanged('occurredDate410')&&unchanged('occurredTime410'))common.occurredAt=existing.occurredAt;
       const panel=document.querySelector('#unifiedReportForm [data-wf440-cause]');
       if(u?.role==='safety'&&panel?.dataset.wf440Dirty==='1'){
-        const cause=window.enlCollectCause?.({root:panel,allowAutoDraft:true});if(!cause)return;Object.assign(details,cause);
+        const cause=window.enlCollectCause?.({root:panel});if(!cause)return;Object.assign(details,cause);
       }
       const factChanged=['occurredAt','eventType','immediateAction','injuredName','job'].some(k=>JSON.stringify(existing[k]??'')!==JSON.stringify(common[k]??''))||Object.keys(details).filter(k=>!['generatedSummary','recordedAt','templateVersion','reportType',...['environmentCause','behaviorCause','causeAnalysisNote','causeAnalysisStatus']].includes(k)).some(k=>JSON.stringify(details[k]??'')!==JSON.stringify(existing.reportDetails?.[k]??''));
       if(!factChanged||existing.summary!==existing.reportDetails?.generatedSummary){common.summary=existing.summary;details.generatedSummary=existing.reportDetails?.generatedSummary;}

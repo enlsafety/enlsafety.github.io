@@ -1,23 +1,11 @@
+import "../../signature-model.js";
 // Neither a link nor this single-purpose grant opens a general account session.
-const terms='이앤엘 사고보고 전자서명 이용 동의\n본인은 통합앱 비밀번호로 본인을 확인한 뒤 문서를 검토하고 직접 작성한 자필서명을 본인의 전자서명으로 사용합니다. 회사는 해당 문서, 서명자, 서명과 시각, 인증 방법 및 동의 기록을 보관합니다.';
+const terms='이앤엘 사고보고 전자서명 이용 동의\n본인은 통합앱 비밀번호로 본인을 확인한 뒤 문서를 검토하고 직접 그리거나 본인 이름으로 선택한 서명을 본인의 전자서명으로 사용합니다. 회사는 해당 문서, 서명자, 서명과 시각, 인증 방법 및 동의 기록을 보관합니다.';
 const hashPW=async(v:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v))),n=>n.toString(16).padStart(2,'0')).join('');
 const hexPW=(v:any)=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 const badPW=(message='signature_expired',status=403):never=>{throw Object.assign(Error(message),{httpStatus:status})};
 const samePW=(x:string,y:string)=>{let v=0;for(let n=0;n<64;n++)v|=x.charCodeAt(n)^y.charCodeAt(n);return v===0};
-export function validInk(ink:any){
- if(!Array.isArray(ink)||!ink.length||ink.length>64)return false;
- let points=0,length=0,left=1000,right=0,top=460,bottom=0;
- for(const line of ink){
-  if(!Array.isArray(line)||line.length<2||line.length%2||(points+=line.length/2)>3500)return false;
-  for(let i=0;i<line.length;i+=2){
-   const x=line[i],y=line[i+1];
-   if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||x>1000||y<0||y>460)return false;
-   if(i)length+=Math.hypot(x-line[i-2],y-line[i-1]);
-   left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
-  }
- }
- return length>=60&&Math.max(right-left,bottom-top)>=32;
-}
+export const validInk=(globalThis as any).ENLSignature.validInk;
 
 function signDocument(d:any,hqUpload=false){
  const r=d.reportDetails||{},c=d.corrective||{},person=d.category==='person';
@@ -39,8 +27,8 @@ function signDocument(d:any,hqUpload=false){
   ['진료비',person?cost(r.medicalCost,r.medicalCostPending):''],['진료비 상세',r.medicalCostDetail],
   ['복구 예상비',person?'':cost(r.repairCost,r.repairCostPending)],['견적 상세',r.repairCostDetail],
   ['초동 조치',d.immediateAction],['특이사항',r.specialNote],
-  ['사고원인 분석',r.causeAnalysisNote||[r.environmentCause,r.behaviorCause,r.otherCause].filter(Boolean).join('\n')],
-  ['근본 원인',c.rootCause!==r.causeAnalysisNote?c.rootCause:null],['최초 예방 대책',r.preventionPlan!==c.planDetail?r.preventionPlan:null],['재발방지 계획',c.planDetail],
+  ['사고원인 분석',[...new Set([r.environmentCause,r.behaviorCause,r.causeAnalysisNote,r.otherCause].filter(Boolean))].join('\n')],
+  ['근본 원인',(globalThis as any).ENLIncidentCause.legacy(d)||null],['최초 예방 대책',r.preventionPlan!==c.planDetail?r.preventionPlan:null],['재발방지 계획',c.planDetail],
   ['조치 기한',c.dueDate],['조치 내용',c.actionDetail],['시행일',c.actionDate],['완료일',c.actionCompletedDate||c.completedDate],
   ['조치 담당자',c.actionOwner||c.ownerName],['추가 확인사항',c.additionalNotes],['제출자',c.submittedBy],
   ['검토 의견',c.status==='approved'?c.reviewNote:null]
@@ -174,14 +162,14 @@ export async function passwordFlow(sql:any,b:any,env:any,closing:any,executive:a
     terms:prior?null:terms,termsId:fingerprint,document:signDocument(report,hqUpload),
     note:stage==='safety'?d.officialRecord.signRequest.approvalNote||'':''};
   }
-  if(!validInk(b.ink)||b.confirm!==true||b.termsId!==fingerprint||(!prior&&b.consent!==true))badPW('signature_confirm',400);
+  if(!(globalThis as any).ENLSignature.matches(user.name,b.signatureStyle,b.ink)||b.confirm!==true||b.termsId!==fingerprint||(!prior&&b.consent!==true))badPW('signature_confirm',400);
   const note=typeof b.note==='string'?b.note.trim():'',decision=b.decision;
   if(note.length>2000||exec&&(!['approve','reject'].includes(decision)||decision==='reject'&&!note)||!exec&&(decision!=='sign'||stage!=='safety'&&note))badPW('signature_confirm',400);
   const now=new Date().toISOString();
   const binding={type:exec?'executive':'closing',id:d.id,version,digest,note,cycle:job.cycle,
     ...(exec?{round:d.executiveApproval.round,decision}:{path:current.route})};
   const consent=prior?.consent_id||crypto.randomUUID(),received=prior?.received_at||now;
-  const evidence={method:'password',channel:viaLink?'talk':'app',payload:JSON.stringify([jobId,k,'password',binding,{consent,fingerprint,received},b.ink,now])};
+  const evidence={method:'password',signatureStyle:b.signatureStyle??0,channel:viaLink?'talk':'app',payload:JSON.stringify([jobId,k,'password',binding,{consent,fingerprint,received},b.ink,now,b.signatureStyle??0])};
   const inkRef=await hashPW(evidence.payload);
   await t`insert into private.enl_password_receipts(ink_ref,job,stage,account_key,signer,affiliation,verified_at,consumed_at,binding,signed_source,evidence,fingerprint,terms_text,consent_id,received_at)
     values(${inkRef},${jobId}::uuid,${stage},${k},${user.name},${affiliation},${grant.verified_at},${now},${t.json(binding)}::jsonb,

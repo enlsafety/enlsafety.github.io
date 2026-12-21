@@ -271,20 +271,21 @@
         open.textContent=ink.length?'서명 수정':'서명';meta.dirty?.();
       };
       agree.onchange=change;
-      pad.append($('summary',slotNames[role]+' 전자서명'+(role==='chief'?'':' (선택)')),terms,rulePad(ink,change,slotNames[role]),note);
+      pad.append($('summary',slotNames[role]+' 전자서명'+(role==='chief'?'':' (선택)')),terms,rulePad(ink,change,slotNames[role],meta.signer),note);
       pad.open=role==='chief';parent.append(pad);
       if(role==='author')resetInk=()=>{
-        if(!ink.length)return;
-        pad.querySelector('.rf-rule-pad button').click();agree.checked=false;
+        if(!ink.length&&!agree.checked)return;
+        pad.querySelector('.rf-rule-pad').choice.reset();agree.checked=false;
         warning.textContent='본문이 변경되어 작성자 서명을 지웠습니다. 수정 후 다시 서명해 주세요.';
       };
       signed=()=>{
-        if(role!=='chief'&&!ink.length&&!agree.checked)return {};
-        if(!agree.checked||!ink.some(line=>line.length>=4)){
-          pad.open=true;note.textContent=!agree.checked?'전자서명 보관에 동의해 주세요.':'서명란에 직접 서명해 주세요.';
+        const choice=pad.querySelector('.rf-rule-pad').choice;
+        if(role!=='chief'&&!ink.length&&!agree.checked&&!choice.choosing)return {};
+        if(!agree.checked||!window.ENLSignature.validInk(ink)){
+          pad.open=true;note.textContent=!agree.checked?'전자서명 보관에 동의해 주세요.':'직접 서명하거나 이름 서명 하나를 선택해 주세요.';
           pad.scrollIntoView({block:'center'});return null;
         }
-        return {consent,ink};
+        return {consent,ink,signatureStyle:choice.style};
       };
     }
     return {validate,inputs:sheet.inputs,signed,toolbar};
@@ -327,49 +328,25 @@
   }
   const commonSite={site_name:'본사 공통',site_id:null,common:true};
   const koreaTime=value=>new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});
-  function rulePad(ink,change,caption='현장소장'){
-    const pad=$('canvas',null,'rf-rule-ink');
-    pad.width=1000;pad.height=460;
-    pad.setAttribute('aria-label',caption+(change?' 자필서명 입력':' 자필서명'));
-    const ctx=pad.getContext('2d');
-    ctx.lineWidth=6;ctx.strokeStyle='#123454';ctx.lineCap=ctx.lineJoin='round';
-    function draw(){
-      ctx.clearRect(0,0,1000,460);
-      for(const line of ink){
-        ctx.beginPath();ctx.moveTo(line[0],line[1]);
-        for(let i=2;i<line.length;i+=2)ctx.lineTo(line[i],line[i+1]);
-        ctx.stroke();
-      }
+  function rulePad(ink,change,caption='현장소장',name){
+    if(!change){
+      const canvas=window.enlPen.preview(ink);
+      canvas.className='rf-rule-ink readonly';canvas.removeAttribute('aria-hidden');canvas.setAttribute('aria-label',caption+' 전자서명');return canvas;
     }
-    draw();
-    if(!change){pad.classList.add('readonly');return pad}
-    let pointer=null,count=0;
-    const point=e=>{
-      if(e.pointerId!==pointer||count>=3500)return;
-      const rect=pad.getBoundingClientRect();
-      const x=Math.round((e.clientX-rect.left)*1000/rect.width),y=Math.round((e.clientY-rect.top)*460/rect.height);
-      ink.at(-1).push(Math.max(0,Math.min(1000,x)),Math.max(0,Math.min(460,y)));count++;draw();
-    };
-    pad.onpointerdown=e=>{
-      if(pointer!==null||e.button!==0||ink.length>=64||count>=3500)return;
-      pad.setPointerCapture(e.pointerId);pointer=e.pointerId;ink.push([]);point(e);change();
-    };
-    pad.onpointermove=point;
-    pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=e=>{if(pointer===e.pointerId)pointer=null};
     const zone=$('div',null,'rf-rule-pad');
-    zone.append(pad,button('서명 지우기',()=>{pointer=null;ink.length=0;count=0;draw();change()}));
+    zone.choice=window.enlPen.pad(zone,name,ink,change,caption);
     return zone;
   }
-  function collectRuleSignature(box,site,r,consent,change,act){
+  function collectRuleSignature(box,site,r,consent,change,act,name){
     const ink=[],agree=$('input'),terms=$('label',null,'rf-rule-consent'),help=$('p');
     agree.type='checkbox';agree.onchange=change;terms.append(agree,$('span',consent));
     const detail=$('textarea');detail.placeholder='현장 적용 방법이나 의견이 있다면 입력하세요 (선택)';detail.maxLength=1000;detail.oninput=change;
-    box.append($('h4',site.site_name+' · 제'+r.revision+'판 전자서명'),detail,terms,rulePad(ink,change),help,
+    box.append($('h4',site.site_name+' · 제'+r.revision+'판 전자서명'),detail,terms,rulePad(ink,change,'현장소장',name),help,
       button('현장소장 전자서명 제출',()=>{
         if(!agree.checked){help.textContent='내용을 읽고 전자서명에 동의해 주세요.';agree.focus();return}
-        if(!ink.some(s=>s.length>=4)){help.textContent='서명란에 직접 서명해 주세요.';return}
+        if(!window.ENLSignature.validInk(ink)){help.textContent='직접 서명하거나 이름 서명 하나를 선택해 주세요.';return}
         act(['ack',site.site_name+' 실시규정 제'+r.revision+'판에 전자서명'],{
-          revision:r.revision,documentHash:r.document_hash,consent,ink,detail:detail.value.trim()||'실시규정 확인'
+          revision:r.revision,documentHash:r.document_hash,consent,ink,signatureStyle:box.querySelector('.rf-rule-pad').choice.style,detail:detail.value.trim()||'실시규정 확인'
         });
       },'org-primary'));
   }
@@ -505,7 +482,7 @@
       const first=rules.filter(r=>r.decision==='approve').at(-1);
       const siteLabel=site.common?'이앤엘 전 사업장':site.site_name;
       const firstDate=first?.body.method.startsWith(launchHeader)?launchDate:shortDay(first?.reviewed_at);
-      const draftMeta={site:siteLabel,initial:!first,first:firstDate||launchDate,updated:first?'':launchDate};
+      const draftMeta={signer:user.name,site:siteLabel,initial:!first,first:firstDate||launchDate,updated:first?'':launchDate};
       const change=()=>{dirty=true};
       if(!last&&!admin){
         wrap.append(message('승인된 공통규정이 없습니다. 사장 승인 후 본문이 표시됩니다.'));
@@ -519,7 +496,7 @@
        box.append($('summary',stamp+' · '+r.author));
        const role=!r.decision&&president?'approval':!ack&&r===active&&chief&&site.active!==false?'chief':null;
        const launch=r.body.method.startsWith(launchHeader);
-       const meta={stamp,dirty:change,site:siteLabel,
+       const meta={signer:user.name,stamp,dirty:change,site:siteLabel,
         first:launch?launchDate:first&&first.revision<=r.revision?firstDate:'',
         updated:launch?launchDate:approved&&first!==r?shortDay(r.reviewed_at):'',
         author:{name:r.author,role:'안전관리자',kind:'전자상신',ink:r.author_ink},
@@ -542,7 +519,7 @@
         box.append(message(site.site_name+' · 현장 확인 · '+ack.actor+' / '+koreaTime(ack.confirmed_at)+' / '+ack.detail));
         if(!form&&ack.ink)box.append(rulePad(ack.ink));
        }else if(role==='chief'){
-        if(!form)collectRuleSignature(box,site,r,data.consent,change,act);
+        if(!form)collectRuleSignature(box,site,r,data.consent,change,act,user.name);
         else{
           const detail=$('textarea');detail.placeholder='현장 적용 방법이나 의견 (선택)';detail.maxLength=1000;detail.oninput=change;
           box.append(detail,button('현장소장 전자서명 제출',()=>{

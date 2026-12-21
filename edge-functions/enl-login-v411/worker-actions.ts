@@ -1,3 +1,4 @@
+import "../../signature-model.js";
 import { hashToken } from "../_shared/device-runtime.ts";
 
 // The device runtime has already checked the role-specific session key.
@@ -30,16 +31,17 @@ export async function workerActions(sql:any,b:any,verify:any,reply:any){
      and a.worker_id=${actor.id} and a.signed_at is null and r.digest=${b.digest} for update of a,r`;
    if(!pending||await hashToken(JSON.stringify([b.id,pending.site_id,pending.category,pending.title,pending.content]))!==b.digest)
     return reply({ok:false,message:'not_pending'},409);
-   const details=JSON.stringify({type:'worker',id:b.id,digest:b.digest,name:person.name});
-   const [auth]=await tx`select private.enl_pk_consume(${'worker:'+actor.id},${await hashToken(b.deviceSession||'')},
-     ${String(b.passkeyTicket||'')},${details}::text::jsonb) as receipt`;
-   if(auth.receipt==='deny')return reply({ok:false,message:'passkey_required'},403);
+   const signature=(globalThis as any).ENLSignature;
+   if(b.consent!==signature.consent||!signature.matches(person.name,b.signatureStyle,b.ink))return invalid();
+   const proof={method:'device_session',signatureStyle:b.signatureStyle??0,ink:b.ink,affiliation:person.site_name,
+     account:'worker:'+actor.id,consent:b.consent,fingerprint:await hashToken(b.consent),consentId:crypto.randomUUID(),
+     source:JSON.stringify([b.id,pending.site_id,pending.category,pending.title,pending.content])};
    const [saved]=await tx`update private.enl_signature_recipients a
-     set signed_at=now(),signed_name=${person.name},signed_digest=r.digest
+     set signed_at=now(),signed_name=${person.name},signed_digest=r.digest,signature_proof=${JSON.stringify(proof)}::text::jsonb
      from private.enl_signature_requests r where a.request_id=r.id and r.id=${b.id}
      and r.site_id=${workerSite} and a.worker_id=${actor.id} and a.signed_at is null and r.digest=${b.digest}
      returning a.signed_at,a.signed_name`;
-   return saved?reply({ok:true,...saved,passkey:auth.receipt!=='legacy'}):reply({ok:false,message:'not_pending'},409);
+   return saved?reply({ok:true,...saved,passkey:false}):reply({ok:false,message:'not_pending'},409);
   });
  }
  const staff=await verify();

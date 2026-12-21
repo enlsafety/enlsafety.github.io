@@ -56,8 +56,7 @@
         '휴업기간 또는 사망 여부: ' + lookup(i.leaveEstimate||d.leaveEstimate, {fatal:'사망',unknown:'아직 확인 중',none:'휴업 없음', under3:'3일 미만', '3plus':'3일 이상', longterm:'장기치료 예상'})])
         : join([d.damagedItem && '파손 대상: ' + d.damagedItem, text(d.damageDetail)]),
       immediate: text(i.immediateAction, '조치 내용 미기재'),
-      cause: join([causeState, d.environmentCause && '작업환경: ' + d.environmentCause, d.behaviorCause && '작업방법: ' + d.behaviorCause,
-        d.causeAnalysisNote, window.ENLIncidentCause.legacy(i) && '기존 계획의 원인 기록 (전환 전): ' + window.ENLIncidentCause.legacy(i)]),
+      cause: join([causeState, window.ENLIncidentCause.current(i), window.ENLIncidentCause.legacy(i) && '기존 계획의 원인 기록 (전환 전): ' + window.ENLIncidentCause.legacy(i)]),
       plan: text(c.planDetail || d.preventionPlan || h.additionalActionNote || h.existingActionNote, '예방계획 미기재'),
       action: join([actionStatus(c), c.actionDetail || (h.workflowExempt ? h.existingActionNote : ''),
         (c.actionCompletedDate || c.completedDate) && '완료일: ' + dateText(c.actionCompletedDate || c.completedDate), c.additionalNotes]),
@@ -164,7 +163,7 @@
     field(20,22,f.person ? '다친 내용' : '파손 내용',f.damage);
     field(23,25,'즉시 한 조치',f.immediate);
     section(27,'3. 왜 발생했고, 다시 막으려면 무엇을 하나요?');
-    field(28,30,'확인된 원인',f.cause);
+    field(28,30,'사고원인 분석',f.cause);
     field(31,33,'재발 방지 계획',f.plan);
     field(34,36,'실제 한 조치',f.action);
     pair(37,38,['조치 담당자',f.owner],['완료 목표일',f.due]);

@@ -116,8 +116,17 @@ async function secureOffice(t:any,p:any,b:any,s:string,cred:any){
    from private.enl_password_receipts r
    where r.consumed_at>=${b.from}::date::timestamp at time zone 'Asia/Seoul' and r.consumed_at<(${b.to}::date+1)::timestamp at time zone 'Asia/Seoul'
    order by r.consumed_at limit 1001`;
- if(rows.length+passwordRows.length>1000)return fail('narrow',409);
- rows.push(...passwordRows);
+ const workerRows=await t`select a.signed_name signer,a.signed_at verified_at,a.signed_at consumed_at,
+    jsonb_build_object('id',a.request_id,'type','worker','digest',a.signed_digest) binding,
+    a.signature_proof->>'source' signed_source,a.signature_proof-'source' evidence,
+    a.signature_proof->>'consentId' consent_id,a.signature_proof->>'consent' terms_text,
+    a.signature_proof->>'fingerprint' fingerprint,a.signed_at received_at,a.signature_proof->>'affiliation' affiliation,
+    '근로자 문서별 동의 1' as version
+   from private.enl_signature_recipients a where a.signature_proof is not null
+    and a.signed_at>=${b.from}::date::timestamp at time zone 'Asia/Seoul' and a.signed_at<(${b.to}::date+1)::timestamp at time zone 'Asia/Seoul'
+   order by a.signed_at limit 1001`;
+ if(rows.length+passwordRows.length+workerRows.length>1000)return fail('narrow',409);
+ rows.push(...passwordRows,...workerRows);
  rows.sort((a:any,b:any)=>Date.parse(a.consumed_at)-Date.parse(b.consumed_at));
  return reply({rows});
 }
