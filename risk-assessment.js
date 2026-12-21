@@ -46,79 +46,200 @@
     }
     return values;
   }
-  function ruleSections(values){
-    return regulation.filter(([k])=>k!=='share').map(([k,title])=>[title,k==='people'?values.people+'\n'+values.share:values[k]]);
+  // Coordinates in PDF points from the supplied 2027 A4 page. The SVG contains
+  // the original fixed rules, title, section headings and footer only.
+  const pageWidth=595.304,pageHeight=841.89;
+  const ruleBounds={purpose:[171.8,205.65],roles:[224.74,287.48],scope:[306.56,354.87],
+    when:[373.95,465.56],process:[484.64,532.95],level:[552.03,600.33],
+    people:[619.41,665.71],share:[665.71,696.58],archive:[715.66,763.96]};
+  const slots={author:[99.64,157.63,206.93],chief:[251.11,316.49,365.78],approval:[415.07,489.23,537.6]};
+  const slotNames={author:'작성자',chief:'현장소장 확인',approval:'사장 승인'};
+  const shortDay=d=>d?new Date(d).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'}):'';
+  const ruleDefaults=()=>Object.fromEntries(regulation.map(([k,,v])=>[k,v]));
+  function layer(tag,attrs){
+    const n=document.createElementNS('http://www.w3.org/2000/svg',tag);
+    for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);
+    return n;
   }
-  function printRules(values,stamp){
-    const root=$('div'),table=$('table'),style=$('style','@page {size:A4 portrait;margin:12mm}');
-    root.id='risk-print-page';root.className='rf-regulation';root.append(table);
-    const row=(...cells)=>{
-      const tr=$('tr');
-      for(const [tag,text,n=1] of cells){
-        const td=$(tag,text);td.colSpan=n;tr.append(td);
+  function position(node,x,y,w,h){
+    Object.assign(node.style,{left:x/pageWidth*100+'%',top:y/pageHeight*100+'%',width:w/pageWidth*100+'%',height:h/pageHeight*100+'%'});
+  }
+  function makeRulePage(values,meta,onChange){
+    const page=$('div',null,'org-paper rf-rule-page'),img=$('img'),svg=layer('svg',{viewBox:'0 0 '+pageWidth+' '+pageHeight});
+    img.alt='위험성평가 실시규정 원본 서식';img.src='risk-rule-2027.svg';
+    page.append(img,svg);
+    const measure=document.createElement('canvas').getContext('2d');
+    const family='"Malgun Gothic","Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif';
+    const width=(text,size)=>{measure.font=(size*10)+'px '+family;return measure.measureText(text).width/10};
+    function label(text,x,y,max,size=8,parent=svg){
+      const t=layer('text',{x,y,'text-anchor':'middle','font-size':Math.min(size,size*max/Math.max(1,width(text,size))),'font-family':family});
+      t.textContent=text;parent.append(t);return t;
+    }
+    label(meta.site||'이앤엘 전 사업장',153.28,94.9,102,9.1);
+    label(meta.first||'',308.45,94.9,108);label(meta.updated||'',476.33,94.9,115);
+    label(meta.stamp,294,148.1,480,7.5).setAttribute('class','rf-stamp');
+    for(const [role,[left,mid,right]] of Object.entries(slots)){
+      const mark=meta[role];
+      if(mark){
+        label(mark.role,(left+mid)/2,112.7,mid-left-4,6.8);
+        label(mark.name,(left+mid)/2,129,mid-left-4,8.3);
       }
-      table.append(tr);
+      const g=layer('g',{'data-mark':role});svg.append(g);
+      if(mark?.ink?.length){
+        const lines=mark.ink,xs=[],ys=[];
+        for(const line of lines)line.forEach((v,i)=>(i%2?ys:xs).push(v));
+        const x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x,h=Math.max(...ys)-y;
+        const scale=Math.min((right-mid-6)/(w+10),26/(h+10));
+        g.setAttribute('transform','translate('+((mid+right)/2)+' 120.34) scale('+scale+') translate('+(-x-w/2)+' '+(-y-h/2)+')');
+        for(const line of lines)g.append(layer('polyline',{points:line.join(' '),fill:'none',stroke:'#122e53','stroke-width':Math.max(4,0.85/scale),'stroke-linejoin':'round','stroke-linecap':'round'}));
+      }else label(mark?mark.kind:'(서명 / 인)',(mid+right)/2,124.2,right-mid-4,mark?7.4:9.1,g);
+    }
+    const inputs=new Map(),overflow=new Set();
+    for(const [key,title] of regulation){
+      const [top,bottom]=ruleBounds[key],height=bottom-top;
+      const g=layer('g',{'data-rule-text':key,'aria-label':title});svg.append(g);
+      function render(){
+        const text=values[key]||'';
+        let size=9.1,lines;
+        for(;;){
+          lines=[];
+          for(const raw of text.split('\n')){
+            if(width(raw,size)<=483){lines.push(raw);continue}
+            let line='',len=0;
+            for(const c of raw){
+              const advance=width(c,size);
+              if(len+advance>481){lines.push(line);line='';len=0}
+              line+=c;len+=advance;
+            }
+            lines.push(line);
+          }
+          if(lines.length*size*1.23<=height-1.8||size<7.2)break;
+          size-=.25;
+        }
+        const fits=lines.length*size*1.23<=height-1.8;
+        if(fits)overflow.delete(key);else overflow.add(key);
+        g.replaceChildren();
+        const dy=Math.min(13.35,(height-1.8)/lines.length);
+        if(!fits)lines=['내용이 칸을 초과했습니다. 분량을 줄여 주세요.'];
+        const start=(top+bottom)/2-(lines.length-1)*dy/2+size*.35;
+        lines.forEach((line,i)=>{
+          const t=layer('text',{x:51.6,y:start+i*dy,'font-size':size,'font-family':family,fill:fits?'#1f1f1f':'#ae2431','xml:space':'preserve'});
+          t.textContent=line;g.append(t);
+        });
+      }
+      render();
+      if(onChange){
+        const area=$('textarea',null,'rf-rule-input');area.setAttribute('aria-label',title);area.dataset.ruleField=key;area.value=values[key];
+        area.spellcheck=false;area.maxLength=4000;position(area,51,top+.45,486,height-.9);
+        area.oninput=()=>{values[key]=area.value;render();onChange()};
+        page.append(area);inputs.set(key,area);
+      }
+    }
+    return {page,img,inputs,overflow};
+  }
+  function ruleSheet(parent,values,meta,onChange,role,consent){
+    const toolbar=$('div',null,'rf-page-tools'),preview=$('div',null,'org-preview rf-rule-preview');
+    let resetInk=()=>{};
+    const sheet=makeRulePage(values,meta,onChange?()=>{resetInk();onChange()}:null),warning=$('div',null,'rf-page-warning');
+    warning.setAttribute('role','alert');
+    const zoom=button('확대',()=>{
+      const large=preview.classList.toggle('org-zoomed');
+      zoom.textContent=large?'한 장 보기':'확대';zoom.setAttribute('aria-pressed',String(large));
+    },'org-zoom');zoom.setAttribute('aria-pressed','false');
+    const validate=()=>{
+      warning.textContent='';
+      if(!sheet.overflow.size)return true;
+      const key=[...sheet.overflow][0];
+      warning.textContent=labelFor(key)+' 내용이 너무 깁니다. 원본 한 장에 맞게 줄여 주세요.';
+      sheet.inputs.get(key)?.focus();warning.scrollIntoView({block:'nearest'});return false;
     };
-    row(['th','위험성평가 실시규정',9]);
-    row(['th','사업장명'],['td','이앤엘 전 사업장',2],['th','제정일'],['td','',2],['th','개정일'],['td','',2]);
-    row(...['작성','검토지원','승인'].flatMap(t=>[['th',t],['td','(서명 / 인)',2]]));
-    row(['td',stamp,9]);
-    for(const [title,text] of ruleSections(values)){
-      row(['th',title,9]);row(['td',text,9]);
-    }
-    row(['td','근거  |  산업안전보건법 제36조, 같은 법 시행규칙 제37조~제37조의4, 사업장 위험성평가에 관한 지침(고용노동부고시 제2026-73호)',9]);
-    document.getElementById(root.id)?.remove();document.body.append(root);document.head.append(style);
-    const cleanup=()=>{style.remove();root.remove()};
-    window.addEventListener('afterprint',cleanup,{once:true});
-    try{window.print()}catch(e){cleanup();throw e}
-  }
-  function ruleEditor(wrap,last,status,onChange,submit){
-    const defaults=Object.fromEntries(regulation.map(([k,,v])=>[k,v]));
-    const form=$('div',null,'risk-fields rf-reg-fields');
-    const inputs=new Map();
-    let structured=true;
-    function fill(values){
-      structured=!!values;form.replaceChildren();inputs.clear();
-      const fields=structured?regulation:Object.entries(window.enlRiskFlow.rules);
-      for(const [key,title] of fields){
-        const label=$('label',structured&&key==='share'?'　결과 공유 방법':title);
-        const area=$('textarea');
-        area.value=(values||last.body)[key]||'';area.dataset.ruleField=key;
-        area.oninput=onChange;area.maxLength=4000;
-        area.rows=Math.max(3,area.value.split('\n').length+1);
-        inputs.set(key,area);label.append(area);form.append(label);
-      }
-      print.hidden=!structured;
-    }
-    const read=()=>Object.fromEntries([...inputs].map(([k,v])=>[k,v.value.trim()]));
-    const print=button('개정안 인쇄 / PDF',()=>printRules(read(),'2027. 1. 1. 기준 개정안  |  승인 후 적용'));
-    const load=button('2027년 개정안 불러오기',()=>{
-      if(!confirm('현재 입력 내용이 2027년 공통 개정안으로 바뀝니다. 불러올까요?'))return;
-      fill(defaults);onChange();inputs.get('purpose').focus();
+    const print=button(onChange?'개정안 인쇄 / PDF':'실시규정 인쇄 / PDF',async()=>{
+      if(!validate())return;
+      const root=$('div'),style=$('style','@page {size:A4 portrait;margin:0}');
+      root.id='risk-print-page';root.className='rf-regulation';
+      const copy=makeRulePage(values,meta);
+      try{await copy.img.decode()}catch{warning.textContent='원본 양식을 불러오지 못했습니다. 다시 시도해 주세요.';return}
+      if(!parent.isConnected)return;
+      root.append(copy.page);document.getElementById(root.id)?.remove();document.body.append(root);document.head.append(style);
+      const cleanup=()=>{style.remove();root.remove()};
+      window.addEventListener('afterprint',cleanup,{once:true});
+      try{window.print()}catch(e){cleanup();throw e}
     });
-    wrap.append($('h4','전 사업장 공통규정 '+(last?'개정':'작성')),
-      $('p','2027년 1월 1일 기준 개정안을 검토하고 수정하세요. 사장 승인 전에는 현장에 적용되지 않습니다.','risk-guide'),
-      load,form,print,button('사장 승인 요청',()=>{
+    toolbar.append($('span',onChange?'본문을 눌러 직접 수정하세요.':meta.stamp),zoom,print);
+    sheet.img.onerror=()=>{warning.textContent='양식을 불러오지 못했습니다. 연결을 확인하고 다시 열어 주세요.'};
+    preview.append(sheet.page);parent.append(toolbar,warning,preview);
+    const ink=[];
+    let signed=()=>({});
+    if(role){
+      const pad=$('details',null,'rf-sign-entry'),terms=$('label',null,'rf-rule-consent'),agree=$('input');
+      const [left,mid,right]=slots[role];
+      const open=button('서명',()=>{pad.open=true;pad.scrollIntoView({block:'center'})},'rf-sign-cell');
+      open.setAttribute('aria-label',slotNames[role]+' 서명란');position(open,mid+.65,104.4,right-mid-1.3,31.9);sheet.page.append(open);
+      agree.type='checkbox';terms.append(agree,$('span',consent));
+      const note=$('p'),change=()=>{
+        open.textContent=ink.length?'서명 수정':'서명';meta.dirty?.();
+      };
+      agree.onchange=change;
+      pad.append($('summary',slotNames[role]+' 전자서명'+(role==='chief'?'':' (선택)')),terms,rulePad(ink,change,slotNames[role]),note);
+      pad.open=role==='chief';parent.append(pad);
+      if(role==='author')resetInk=()=>{
+        if(!ink.length)return;
+        pad.querySelector('.rf-rule-pad button').click();agree.checked=false;
+        warning.textContent='본문이 변경되어 작성자 서명을 지웠습니다. 수정 후 다시 서명해 주세요.';
+      };
+      signed=()=>{
+        if(role!=='chief'&&!ink.length&&!agree.checked)return {};
+        if(!agree.checked||!ink.some(line=>line.length>=4)){
+          pad.open=true;note.textContent=!agree.checked?'전자서명 보관에 동의해 주세요.':'서명란에 직접 서명해 주세요.';
+          pad.scrollIntoView({block:'center'});return null;
+        }
+        return {consent,ink};
+      };
+    }
+    return {validate,inputs:sheet.inputs,signed,toolbar};
+  }
+  function ruleEditor(wrap,last,status,onChange,submit,consent){
+    const editor=$('div',null,'rf-reg-editor');
+    wrap.append(editor);
+    function fill(values){
+      editor.replaceChildren();
+      const legacy=!values;
+      const v=values||{...last.body};
+      const inputs=new Map();
+      let form;
+      if(legacy){
+        for(const [key,title] of Object.entries(window.enlRiskFlow.rules)){
+          const label=$('label',title),area=$('textarea');area.value=v[key];area.maxLength=4000;
+          area.oninput=()=>{v[key]=area.value;onChange()};label.append(area);editor.append(label);inputs.set(key,area);
+        }
+      }else{
+        form=ruleSheet(editor,v,{stamp:'2027. 1. 1. 기준 개정안  |  승인 후 적용',dirty:onChange},onChange,'author',consent);
+        for(const item of form.inputs)inputs.set(...item);
+      }
+      const load=button('2027년 개정안 불러오기',()=>{
+        if(!confirm('현재 입력 내용이 2027년 공통 개정안으로 바뀝니다. 불러올까요?'))return;
+        fill(ruleDefaults());onChange();
+      });
+      editor.append(load,button('사장 승인 요청',()=>{
+        if(form&&!form.validate())return;
         const missing=[...inputs.values()].find(x=>!x.value.trim());
         if(missing){status.textContent='비어 있는 항목을 작성해 주세요.';missing.focus();return}
-        const values=read(),body=structured?encodeRules(values):values;
-        if(Object.values(body).some(v=>v.length>4000)){
-          status.textContent='목적·대상·절차·방법은 제목을 포함해 합계 4,000자까지 입력할 수 있습니다.';
-          status.scrollIntoView({block:'center'});return;
+        const values=Object.fromEntries([...inputs].map(([k,v])=>[k,v.value.trim()]));
+        const body=legacy?values:encodeRules(values);
+        if(Object.values(body).some(v=>v.length>4000)||(!legacy&&methodKeys.some(k=>decodeRules(body)?.[k]!==values[k]))){
+          status.textContent='항목 제목이 중복되거나 입력 가능한 분량을 초과했습니다.';status.scrollIntoView({block:'center'});return;
         }
-        if(structured&&methodKeys.some(k=>decodeRules(body)?.[k]!==values[k])){
-          status.textContent='본문에 중복된 항목 제목이 있는지 확인해 주세요.';status.scrollIntoView({block:'center'});return;
-        }
-        submit(body);
+        const proof=form?form.signed():{};if(proof)submit(body,proof);
       },'org-primary'));
-    fill(last?decodeRules(last.body):defaults);
+    }
+    fill(last?decodeRules(last.body):ruleDefaults());
   }
   const commonSite={site_name:'본사 공통',site_id:null,common:true};
   const koreaTime=value=>new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});
-  function rulePad(ink,change){
+  function rulePad(ink,change,caption='현장소장'){
     const pad=$('canvas',null,'rf-rule-ink');
     pad.width=1000;pad.height=460;
-    pad.setAttribute('aria-label',change?'현장소장 자필서명 입력':'현장소장 자필서명');
+    pad.setAttribute('aria-label',caption+(change?' 자필서명 입력':' 자필서명'));
     const ctx=pad.getContext('2d');
     ctx.lineWidth=6;ctx.strokeStyle='#123454';ctx.lineCap=ctx.lineJoin='round';
     function draw(){
@@ -202,6 +323,7 @@
             const active=sites.filter(s=>s.active!==false),E=window.enlDocumentEvidence;
             host.setDocumentApprovalState?.('risk',active.filter(s=>E.aggregate(Object.values(s.documentStates||{}))!=='approved').length,'위험성평가 작성 상태',active.length,'평가 완료',active.filter(s=>E.aggregate(Object.values(s.documentStates||{}))!=='empty').length);
             if(main?.querySelector('.org-site-grid'))drawSites();
+            else if(!docOpen&&selectedSite()&&main?.querySelector('[data-risk-kind]'))drawDocuments(selectedSite());
             if(view)drawSummary();
           }
           return result;
@@ -225,9 +347,17 @@
     function drawSummary(){view?.paintSummary(sites,selected,docOpen?selectedKind:null)}
     function drawSites(){
       view?.paintSites(sites);
-      if(main&&(admin||user.role==='executive')&&!main.querySelector('.rf-rule-common')){
-        main.prepend(button('본사 공통 실시규정 · 결재 및 서명 현황',()=>chooseType(commonSite,'rules'),'org-primary rf-rule-common'));
-      }
+      if(!main)return;
+      const local=user.role==='field'?sites.find(s=>s.site_id===user.siteId):null;
+      const site=local?{...local,fromSites:true}:user.role==='field'?null:commonSite;
+      main.querySelector('.rf-rule-common')?.remove();
+      if(!site)return;
+      const first=button(local?'01. 실시규정 · '+local.site_name+' 확인':'01. 실시규정 · 본사 공통 결재 및 서명 현황',
+        ()=>chooseType(site,'rules'),'org-primary rf-rule-common');
+      const active=sites.filter(s=>s.active!==false);
+      const needsRules=local?nextTask(local)==='rules':!active.some(s=>s.documentStates?.rules)||active.some(s=>s.pending?.some(r=>r.common));
+      if(needsRules)first.setAttribute('aria-current','step');
+      main.prepend(first);
     }
     function drawDocuments(site){view?.paintDocuments(site)}
     const F=window.enlRiskFlow;
@@ -241,6 +371,16 @@
       ['status','평가 현황','평가별 진행 단계와 결재 대기'],
       ['archive','평가 이력 및 증빙','확정 결과표·전자서명·인쇄']
     ];
+    function nextTask(site){
+      const d=site.documentStates||{};
+      if(d.rules!=='approved')return 'rules';
+      if(site.needsFix)return 'fix';
+      if(site.awaitingReview)return 'status';
+      if(d.initial!=='approved')return 'initial';
+      if(d.event==='progress')return 'event';
+      if(d.regular&&d.regular!=='approved')return 'regular';
+      return 'archive';
+    }
     function describe(site){
      return menu.map(([key,title,schedule],i)=>{
       const state=site.documentStates?.[key],statusLabel=state?({approved:'완료',progress:'진행 중',empty:'미작성'})[state]:'';
@@ -248,7 +388,7 @@
      });
     }
     function back(site){
-     if(site.common)return button('← 사업장 목록',()=>choose(null,true),'org-back');
+     if(site.common||site.fromSites)return button('← 사업장 목록',()=>choose(null,true),'org-back');
      return button('← 평가구분 선택',()=>{if(!canLeave())return;++sequence;closeEditor();docOpen=false;selectedKind=null;drawSummary();drawDocuments(selectedSite()||site);},'org-back');
     }
     function management(site,kind,data,seq){
@@ -271,37 +411,67 @@
        }catch{status.textContent='처리하지 못했습니다. 최신 규정과 권한을 확인해 주세요. 서명은 너무 짧으면 등록되지 않습니다.';status.scrollIntoView({block:'center'})}
        finally{busy=false;wrap.inert=false}
       };
-      if(!active)wrap.append(message('승인된 공통규정이 없습니다. 안전관리자가 규정을 작성하고 사장이 승인하면 현장소장이 확인할 수 있습니다.'));
-      if(admin||president){
-       wrap.append(message('본사에서 한 번 작성한 규정은 사장 전자결재 후 전 사업장에 적용됩니다. 현장소장 서명은 적용 여부와 별도로 기록합니다.'));
-       showRuleStatus(wrap,roster,active,admin,act,()=>chooseType(site,'rules'),row=>{
-        const target=sites.find(s=>s.site_id===row.site_id);if(target)chooseType(target,'rules');
-       });
+      const approvals=rules.filter(r=>r.decision==='approve');
+      const change=()=>{dirty=true};
+      if(!last&&!admin){
+        wrap.append(message('승인된 공통규정이 없습니다. 사장 승인 후 본문이 표시됩니다.'));
+        const blank=makeRulePage({},{stamp:'미승인 · 빈 양식'});
+        wrap.append(blank.page);
       }
       for(const r of rules){
-       const box=$('details',null,'rf-box'),ack=acks.find(a=>a.revision===r.revision);
+       const box=$('details',null,'rf-box rf-rule-copy'),ack=acks.find(a=>a.revision===r.revision);
        box.open=r===active||r===last;
-       box.append($('summary','제'+r.revision+'판 · '+(r.decision==='approve'?r===active?'시행 중':'구판':r.decision==='return'?'반려':'사장 승인 대기')+' · '+r.author));
-       box.append(message(new Date(r.created_at).toLocaleDateString('ko-KR')+(r.reviewer?' / '+r.reviewer+' 전자결재 '+koreaTime(r.reviewed_at):'')+(r.note?' / '+r.note:'')));
+       const approved=r.decision==='approve',stamp='제'+r.revision+'판 · '+(approved?r===active?'시행 중':'구판':r.decision==='return'?'반려':'사장 승인 대기');
+       box.append($('summary',stamp+' · '+r.author));
+       const role=!r.decision&&president?'approval':!ack&&r===active&&chief&&site.active!==false?'chief':null;
+       const first=approvals.at(-1);
+       const meta={stamp,dirty:change,site:site.common?'이앤엘 전 사업장':site.site_name,
+        first:first&&first.revision<=r.revision?shortDay(first.reviewed_at):'',
+        updated:approved&&first!==r?shortDay(r.reviewed_at):'',
+        author:{name:r.author,role:'안전관리자',kind:'전자상신',ink:r.author_ink},
+        approval:approved?{name:r.reviewer,role:'사장',kind:'전자결재',ink:r.approval_ink}:null,
+        chief:ack?{name:ack.actor,role:'현장확인',kind:'확인 완료',ink:ack.ink}:null};
        const values=decodeRules(r.body);
+       let form;
        if(values){
-        for(const [title,text] of ruleSections(values))box.append($('strong',title),$('p',text));
-        box.append(button('실시규정 인쇄 / PDF',()=>printRules(values,'제'+r.revision+'판 · '+(r.decision==='approve'?r===active?'시행 중':'구판':r.decision==='return'?'반려':'사장 승인 대기'))));
-       }else for(const [k,v] of Object.entries(F.rules))box.append($('strong',v),$('p',r.body[k]));
+        form=ruleSheet(box,values,meta,null,role,role==='chief'?data.consent:data.inkConsent);
+       }else{
+        for(const [k,v] of Object.entries(F.rules))box.append($('strong',v),$('p',r.body[k]));
+       }
+       box.append(message(koreaTime(r.created_at)+(r.reviewer?' / '+r.reviewer+(approved?' 전자결재 ':' 반려 ')+koreaTime(r.reviewed_at):'')+(r.note?' / '+r.note:'')));
        if(!r.decision&&president)box.append(message('승인하면 전 사업장에 적용하고 현장소장에게 서명 요청 알림톡을 자동 발송합니다.'),
-        button('공통규정 승인',()=>act(['approve','전 사업장 공통규정 승인'],{paid:true,documentHash:r.document_hash}),'org-primary'),
+        button('공통규정 승인',()=>{
+          const proof=form?form.signed():{};if(proof)act(['approve','전 사업장 공통규정 승인'],{paid:true,documentHash:r.document_hash,...proof});
+        },'org-primary'),
         button('반려',()=>{const note=prompt('반려 사유');if(note?.trim())act(['return','반려'],{note})}));
        if(ack){
         box.append(message(site.site_name+' · 현장 확인 · '+ack.actor+' / '+koreaTime(ack.confirmed_at)+' / '+ack.detail));
-        if(ack.ink)box.append(rulePad(ack.ink));
-       }else if(r===active&&chief&&site.active!==false){
-        collectRuleSignature(box,site,r,data.consent,()=>dirty=true,act);
+        if(!form&&ack.ink)box.append(rulePad(ack.ink));
+       }else if(role==='chief'){
+        if(!form)collectRuleSignature(box,site,r,data.consent,change,act);
+        else{
+          const detail=$('textarea');detail.placeholder='현장 적용 방법이나 의견 (선택)';detail.maxLength=1000;detail.oninput=change;
+          box.append(detail,button('현장소장 전자서명 제출',()=>{
+           const proof=form.signed();if(proof)act(['ack',site.site_name+' 실시규정 제'+r.revision+'판에 전자서명'],{
+             revision:r.revision,documentHash:r.document_hash,...proof,detail:detail.value.trim()||'실시규정 확인'
+           });
+          },'org-primary'));
+        }
        }else if(r===active&&!site.common)box.append(message(site.site_name+' · 현장소장 서명 대기'));
        wrap.append(box);
       }
       if(admin&&(!last||last.decision)){
-       ruleEditor(wrap,last,status,()=>dirty=true,body=>act(['submit','전 사업장 공통규정 상신'],{body}));
+       const target=last?$('details',null,'rf-rule-revise'):wrap;
+       if(last){target.append($('summary','공통규정 개정하기'));wrap.append(target)}
+       ruleEditor(target,last,status,change,(body,proof)=>act(['submit','전 사업장 공통규정 상신'],{body,...proof}),data.inkConsent);
       }
+      if(admin||president){
+       showRuleStatus(wrap,roster,active,admin,act,()=>chooseType(site,'rules'),row=>{
+        const target=sites.find(s=>s.site_id===row.site_id);if(target)chooseType(target,'rules');
+       });
+       wrap.append(message('본사 공통규정은 사장 전자결재 즉시 전 사업장에 적용됩니다. 현장소장 서명은 사업장별로 기록합니다.'));
+      }
+
       return;
      }
      const rows=data.rows.sort((x,y)=>Date.parse(y.saved_at)-Date.parse(x.saved_at));
@@ -367,7 +537,7 @@
         const result=await api({action:'platform_risk_documents',siteId:site.site_id,kind,period});
         if(!sameUser()||seq!==sequence)return;
         const head=$('div',null,'org-page-title');head.append($('h3',site.site_name+' / '+F.kinds[kind]+' 위험성평가'),message(menu.find(m=>m[0]===kind)[2]));
-        main.replaceChildren(button('← 평가구분 선택',()=>{if(canLeave()){closeEditor();docOpen=false;selectedKind=null;drawSummary();drawDocuments(site);}},'org-back'),head);
+        main.replaceChildren(button('← 평가구분 선택',()=>{if(canLeave()){closeEditor();docOpen=false;selectedKind=null;drawSummary();drawDocuments(selectedSite()||site);}},'org-back'),head);
         if(kind==='event'){
           const previous=button('← 수시평가 목록',()=>chooseType(site,'event'),'org-back');
           main.firstChild.replaceWith(previous);
@@ -413,7 +583,11 @@
       const token=++sequence;
       view=window.enlDocumentWorkspace(panel,{title:'위험성평가',admin,onManage:manage,onFolder:choose,onDocument:chooseType,
         describe,state:site=>window.enlDocumentEvidence.aggregate(Object.values(site.documentStates||{})),
-        decorate:(b,s,item)=>{b.dataset.riskKind=item.key},intro:'사업장을 선택하면 실시규정과 최초·정기·수시평가를 관리할 수 있습니다.'});
+        decorate:(b,s,item)=>{
+          b.dataset.riskKind=item.key;
+          if(item.key===nextTask(s))b.setAttribute('aria-current','step');
+          else b.dataset.actionState='not-needed';
+        },intro:'사업장을 선택하면 실시규정과 최초·정기·수시평가를 관리할 수 있습니다.'});
       ({main}=view);
       try{
         const result=await readList();

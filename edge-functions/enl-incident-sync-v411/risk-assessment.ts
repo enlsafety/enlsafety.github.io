@@ -28,10 +28,15 @@ export async function riskRequest(sql:any,actor:any,body:any,reply:any){
     if(body.includeTasks===true){
       const [common]=await sql`select max(revision) filter(where decision='approve') approved,max(revision) filter(where decision is null) pending from private.enl_risk_rules`;
       const confirmed=common.approved?await sql`select site_id from private.enl_risk_ack s where ${visible} and revision=${common.approved}`:[];
-      const latest=await sql`select distinct on(r.site_id,r.kind,r.period,r.template_id) r.site_id,r.kind,r.period,r.template_id,r.state,r.approved_period,r.content->>'phase' phase,r.saved_at,r.content->>'assessmentDate' as day
-        from private.enl_risk_records r join public.enl_site_master s using(site_id)
-        where ${visible}
-        order by r.site_id,r.kind,r.period,r.template_id,r.revision desc`;
+      const latest=await sql`select site_id,kind,period,template_id,state,approved_period,phase,saved_at,day,
+        (state<>'completed' and exists(select 1 from jsonb_array_elements(content->'rows') a
+          where a->>'level' in ('상','중') and a->>'excluded'='false' and
+           (coalesce(a->>'doneDate','')='' or coalesce(a->>'actual','')='' or a->>'residual' is distinct from '하'
+           or coalesce(content#>>'{flow,checked}','')<a->>'doneDate' or coalesce(content#>>'{flow,checkers}','')=''))) needs_fix
+        from (select distinct on(r.site_id,r.kind,r.period,r.template_id) r.site_id,r.kind,r.period,r.template_id,r.state,r.approved_period,r.content,r.content->>'phase' phase,r.saved_at,r.content->>'assessmentDate' as day
+          from private.enl_risk_records r join public.enl_site_master s using(site_id)
+          where ${visible}
+          order by r.site_id,r.kind,r.period,r.template_id,r.revision desc) current_records`;
       for(const site of sites){
         const allRecords=latest.filter((r:any)=>r.site_id===site.site_id);
         const year=new Date(Date.now()+32400000).toISOString().slice(0,4);
@@ -44,6 +49,8 @@ export async function riskRequest(sql:any,actor:any,body:any,reply:any){
           const group=records.filter((r:any)=>r.kind===kind);
           return [kind,!group.length?'empty':group.every((r:any)=>r.state==='completed'&&(r.phase==='final'||r.approved_period===riskReviewPeriod()))?'approved':'progress'];
         }));
+        site.needsFix=allRecords.some((r:any)=>r.needs_fix);
+        site.awaitingReview=allRecords.some((r:any)=>['chief','review','president'].includes(r.phase));
         const ack=confirmed.some((r:any)=>r.site_id===site.site_id);
         site.ruleStatus=ack?'서명 완료':common.approved?'시행 중 · 서명 대기':common.pending?'사장 승인 대기':'공통규정 미등록';
         if(common.approved)site.documentStates.rules=ack?'approved':'progress';
@@ -252,6 +259,7 @@ async function evaluationRequest(sql:any,actor:any,body:any,reply:any){
 const riskUUID=(s:any)=>typeof s==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(s);
 const riskMark=(a:any,action:string,revision:number,note:string)=>({action,revision,note,id:a.id,name:a.name,role:a.role,position:a.position,at:new Date().toISOString()});
 // Bind approval and handwritten acknowledgment to the exact revision read.
+const ruleInkConsent='이 실시규정에 직접 작성한 서명을 전자서명으로 사용하고 문서와 함께 보관하는 데 동의합니다.';
 const ruleConsent='해당 사업장의 현장소장으로서 실시규정을 읽고 적용 내용을 확인했습니다. 본인의 자필 전자서명과 서명 시각을 이 규정의 확인 기록으로 보관하는 데 동의합니다.';
 async function ruleRoster(t:any,rev:number){
  return t`select s.site_id,s.site_name,s.eligibility,
@@ -283,7 +291,9 @@ async function riskRules(sql:any,a:any,b:any,reply:any,op:string,president:boole
  if(op==='rule_list'){
   if((safety||president)&&!(await sql`select 1 from public.enl_hq_users h where h.user_id=${a.id} and h.active and coalesce(to_jsonb(h)->>'source','')<>'role-demonstration'`).length)return no();
   if(chief&&!(await sql`select 1 from public.enl_site_personnel p where p.personnel_id::text=${a.id} and p.site_id=${a.siteId} and p.active and coalesce(to_jsonb(p)->>'source','')<>'role-demonstration'`).length)return no();
-  const rules=await sql`select revision,body,author,created_at,decision,reviewer,reviewed_at,note,document_hash
+  const rules=await sql`select revision,body,author,created_at,decision,reviewer,reviewed_at,note,document_hash,
+    case when ${safety||chief||president} then author_proof->'ink' end author_ink,
+    case when decision='approve' and ${safety||chief||president} then approval_proof->'ink' end approval_ink
    from private.enl_risk_rules where ${a.role!=='field'} or decision='approve' order by revision desc`;
   const rev=rules.find((r:any)=>r.decision==='approve')?.revision||0;
   if(b.link){
@@ -292,7 +302,7 @@ async function riskRules(sql:any,a:any,b:any,reply:any,op:string,president:boole
   const acks=await sql`select revision,detail,actor,confirmed_at,case when ${safety||chief||president} then proof->'ink' end ink
    from private.enl_risk_ack where site_id=${b.siteId||''}`;
   const roster=safety||president?await ruleRoster(sql,rev):[];
-  return reply({ok:true,rules,acks,chief,president,consent:ruleConsent,roster});
+  return reply({ok:true,rules,acks,chief,president,consent:ruleConsent,inkConsent:ruleInkConsent,roster});
  }
  if(!Number.isInteger(b.revision))return conflict();
  return sql.begin(async(t:any)=>{
@@ -318,6 +328,8 @@ async function riskRules(sql:any,a:any,b:any,reply:any,op:string,president:boole
    return rows.length?reply({ok:true}):conflict();
   }
   if((last?.revision||0)!==b.revision)return conflict();
+  if(b.ink!=null&&(!['rule_submit','rule_approve'].includes(op)||b.consent!==ruleInkConsent||!validInk(b.ink)))return no();
+  const signed=b.ink?{ink:b.ink,consent:ruleInkConsent}:{};
   if(op==='rule_submit'){
    if(!safety)return no();
    if(last&&!last.decision)return conflict();
@@ -326,14 +338,14 @@ async function riskRules(sql:any,a:any,b:any,reply:any,op:string,president:boole
     if(!riskText(b.body?.[k],4000)||!b.body[k].trim())return reply({ok:false,message:'invalid_record'},400);
     body[k]=b.body[k];
    }
-   await t`insert into private.enl_risk_rules(revision,body,author,author_id,document_hash)
-     values(${b.revision+1},${t.json(body)},${a.name},${a.id},encode(sha256(convert_to(${t.json(body)}::jsonb::text,'UTF8')),'hex'))`;
+   await t`insert into private.enl_risk_rules(revision,body,author,author_id,author_proof,document_hash)
+     values(${b.revision+1},${t.json(body)},${a.name},${a.id},${t.json({...signed,method:a.proof,position:a.position})},encode(sha256(convert_to(${t.json(body)}::jsonb::text,'UTF8')),'hex'))`;
   }else{
    if(!president||!['rule_approve','rule_return'].includes(op))return no();
    if(!last||last.decision||op==='rule_return'&&!isText(b.note,500))return conflict();
    const approve=op==='rule_approve';
    if(approve&&(b.paid!==true||!last.document_hash||b.documentHash!==last.document_hash))return conflict();
-   const proof={method:a.proof,position:a.position,documentHash:last.document_hash,action:op};
+   const proof={...signed,method:a.proof,position:a.position,documentHash:last.document_hash,action:op};
    await t`update private.enl_risk_rules set decision=${approve?'approve':'return'},reviewer=${a.name},reviewer_id=${a.id},
     approval_proof=${t.json(proof)},reviewed_at=now(),note=${approve?null:b.note} where revision=${b.revision}`;
    if(approve)return reply({ok:true,queued:await queueRules(t,b.revision,null)});

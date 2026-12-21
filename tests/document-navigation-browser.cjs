@@ -60,7 +60,11 @@ const setup=require('./risk-setup.cjs');
    await click('[data-doc=chart]');await wait('.org-chart-view');
    await p.goBack();await wait('[data-doc=chart]');
    await open('risk');await filter();await click(site);await wait('[data-risk-kind=event]');await list('.org-document-card');
+   assert.equal(await view.locator('[data-risk-kind=rules][aria-current=step]').count(),1);
+   assert.equal(await view.locator('[data-risk-kind][data-action-state=not-needed]').count(),6);
+   assert(await view.locator('[data-risk-kind=event]').evaluate(n=>getComputedStyle(n).backgroundColor==='rgb(237, 240, 243)'));
    await click('[data-risk-kind=rules]');await wait('.rf-board');await noOverflow(p);
+   if(process.env.SAVE_QA)await p.screenshot({path:'../form-'+width+'.png',fullPage:true});
    const fields=view.locator('[data-rule-field]');
    assert.equal(await fields.count(),role==='safety'?9:0);
    if(role==='safety'){
@@ -68,7 +72,8 @@ const setup=require('./risk-setup.cjs');
     assert.match(await view.locator('[data-rule-field=scope]').inputValue(),/전기톱/);
     await p.evaluate(()=>{window.print=()=>{}});
     await view.getByText('개정안 인쇄 / PDF').click();
-    assert.equal(await p.locator('#risk-print-page.rf-regulation tr').count(),21);
+    await p.locator('#risk-print-page.rf-regulation img').waitFor({state:'attached',timeout:3500});
+    assert.equal(await p.locator('#risk-print-page.rf-regulation [data-rule-text]').count(),9);
     if(process.env.SAVE_QA)await p.pdf({path:'../rules-'+width+'.pdf',preferCSSPageSize:true,printBackground:true});
     await p.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
    }

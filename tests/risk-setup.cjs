@@ -5,6 +5,7 @@ module.exports=async(options)=>{
  await f.db.exec(fs.readFileSync('supabase/migrations/20261217050403_worker_signature_access.sql','utf8').split('create function')[0]);
  await f.db.exec("alter table enl_site_personnel add column phone text;create table private.enl_talk_wake_keys(digest bytea);create schema net;create function net.http_post(url text,headers jsonb,body jsonb,timeout_milliseconds int) returns int language sql as 'select 1';");
  await f.db.exec(fs.readFileSync('supabase/migrations/20261221022000_risk_rule_signatures.sql','utf8'));
+ await f.db.exec(fs.readFileSync('supabase/migrations/20261221025000_risk_rule_author_proof.sql','utf8'));
  return f;
 };
 module.exports.fill=c=>{
