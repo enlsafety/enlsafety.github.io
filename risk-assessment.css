@@ -40,8 +40,6 @@
 .risk-editor .org-chart-detail>.risk-fields:not(:empty),.rf-box,.rf-evidence{border:1px solid #c7dbeb;border-radius:12px;padding:16px;margin:12px 0;background:#fff}
 .rf-tabs{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:10px 0 0}
 #app .rf-tabs button{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:10px;min-height:44px;width:100%;color:#284c6a;border:1px solid #c6d9e8;border-radius:8px;background:#f6fafd;font-size:14px;padding:8px;white-space:normal;min-width:0}
-#app .rf-tabs button.ready{background:#e8f7ed;color:#17643d;border-color:#93cbb0}
-#app .rf-tabs button[aria-pressed=true]{color:white;background:#125b97;border-color:#125b97}
 #app .rf-tabs button:hover,#app .rf-line:hover{box-shadow:inset 0 0 0 2px #598fbb}
 #app .risk-editor button.rf-line{display:block;width:100%;white-space:normal;text-align:left;line-height:1.6;margin:8px 0;padding:12px;color:#1e4d72;border:1px solid #c6d9e8;background:#f5faff;border-radius:9px;overflow-wrap:anywhere}
 #app .risk-editor button.rf-line.late{color:#922733;border-color:#e0a8ab;background:#fff2f2}
@@ -78,15 +76,37 @@
 
 #app .risk-editor .org-workflow{border-width:1px;padding:12px}
 .risk-editor .org-chart-detail{scroll-margin-top:90px}
-/* Preserve access to event assessments even when a different step is highlighted. */
-#app .org-panel.risk-panel button.org-document-card[data-action-state=not-needed]{
- background:#edf0f3;border-color:#d5dbe1;border-left-color:#b9c2cb;box-shadow:none;color:#5b6876;
+/* Only shade the step picker and workflow. Site status colors belong to the shared workspace. */
+@media screen{
+ #app .risk-panel .org-main:has(>.org-document-grid>[data-risk-kind]),
+ #app .risk-panel .org-workflow:has(>.rf-tabs){
+   background:#c7cdd2;border:3px solid #526c81;border-radius:11px
+ }
+ #app .org-panel.risk-panel button.org-document-card[data-risk-kind],
+ #app .risk-panel .rf-tabs button[data-rf-step]{
+   background:#c2c9cf;color:#253f56;border:2px solid #657f92;box-shadow:none
+ }
+ #app .risk-panel [data-risk-kind] :is(strong,.org-row-state,.org-status,.org-document-schedule){color:inherit}
+ #app .risk-panel [data-risk-kind] .org-document-schedule{background:transparent;border-color:currentColor}
+ #app .risk-panel [data-risk-kind] .org-document-dot:not(.is-approved){display:none}
+ #app .risk-panel [data-risk-kind] .org-document-dot.is-approved{color:inherit}
+ #app .org-panel.risk-panel button.org-document-card[data-risk-kind][aria-current=step],
+ #app .risk-panel .rf-tabs button[data-rf-step][aria-pressed=true],
+ #app .risk-panel button.rf-rule-common[aria-current=step]{
+   background:#fff3f3;border:3px solid #c5424c;color:#8e2031;box-shadow:inset 0 0 0 1px #c5424c;font-weight:700
+ }
+ #app .risk-panel [data-risk-kind][aria-current=step] .org-document-heading strong::before{
+   content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;background:#d33742;vertical-align:middle
+ }
+ #app .risk-panel [data-risk-kind][aria-current=step] .org-document-heading::after{content:"바로가기"}
+ #app .risk-panel [data-risk-kind][aria-current=step] .org-document-heading::after,
+ #app .risk-panel .rf-tabs button[aria-pressed=true] span{
+   background:#b22639;color:white;border-radius:6px;padding:6px 10px;white-space:nowrap;font-size:13px;font-weight:700
+ }
+ #app .org-panel.risk-panel button[data-risk-kind]:hover,
+ #app .risk-panel .rf-tabs button[data-rf-step]:hover{filter:brightness(.95)}
+ #app .risk-panel .org-workflow:has(>.rf-tabs) .org-flow-guidance{background:transparent;border-color:#657f92}
 }
-#app .org-panel.risk-panel button.org-document-card[data-action-state=not-needed]:hover{background:#e3e8ed;border-color:#93a5b4}
-#app .org-panel.risk-panel [data-risk-kind][data-action-state=not-needed] :is(strong,span){color:#566573}
-#app .org-panel.risk-panel [data-action-state=not-needed] .org-document-dot{background:#82909e!important;border-color:#82909e!important;color:#fff!important}
-#app .risk-panel [data-risk-kind][aria-current=step] .org-document-heading::after{content:'현재 단계';font-weight:700;font-size:13px;color:#165b95}
-#app .risk-panel .rf-tabs button:not(.ready)[aria-pressed=false]{background:#edf0f3;color:#566573;border-color:#d5dbe1}
 #app .risk-panel .rf-rule-preview{max-width:100%;overflow:auto;overscroll-behavior-x:contain}
 .org-paper.rf-rule-page{width:100%;max-width:1000px;aspect-ratio:595.304/841.89;container-type:inline-size;text-size-adjust:none;-webkit-text-size-adjust:none}
 .rf-rule-page>svg{pointer-events:none}
@@ -131,9 +151,5 @@
 .rf-rule-ink.readonly{width:200px;touch-action:auto}
 .rf-rule-pad{margin-bottom:12px}
 
-#app .risk-panel [data-risk-kind][data-action-state=not-needed] .org-document-schedule{background:#e6e9ed;color:#596573;border-color:#c9d0d8}
-#app .risk-panel .rf-rule-common[aria-current=step]~.org-site-grid button.org-site-card{background:#edf0f3;border-color:#d4dbe2;--site-ink:#586574}
-#app .risk-panel .rf-rule-common[aria-current=step]~.org-site-grid .org-site-card :is(.org-state,strong){color:#586574}
-#app .risk-panel .rf-rule-common[aria-current=step]~.org-site-grid button.org-site-card:hover{border-color:#8299ab;background:#e4e8ed}
 #app .risk-panel .rf-rule-common:not([aria-current]){background:#edf0f3;border:1px solid #c4ced7;color:#425d73}
 #app .risk-panel .rf-rule-common{white-space:normal;text-align:left}

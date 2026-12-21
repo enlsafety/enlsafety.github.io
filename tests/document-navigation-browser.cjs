@@ -37,6 +37,16 @@ const setup=require('./risk-setup.cjs');
   const wait=async css=>view.locator(css).first().waitFor({timeout:4500});
   const back=()=>p.keyboard.press('Backspace');
   const site='.org-site-card[data-site-id="qa-site"]';
+  const sitePalette=()=>view.locator(site).evaluate(card=>{
+   const n=card.cloneNode(true);n.style.transition='none';card.after(n);
+   const colors=['empty','progress','approved'].map(state=>{n.dataset.status=state;return getComputedStyle(n).backgroundColor});
+   n.remove();return colors;
+  });
+  const focusColors=async(active,other)=>{
+   assert.equal(await view.locator(active).count(),1);
+   assert.deepEqual(await view.locator(active).evaluate(n=>[getComputedStyle(n).backgroundColor,getComputedStyle(n).borderTopColor]),['rgb(255, 243, 243)','rgb(197, 66, 76)']);
+   assert(await view.locator(other).evaluateAll(nodes=>nodes.length>0&&nodes.every(n=>getComputedStyle(n).backgroundColor==='rgb(194, 201, 207)')));
+  };
   const open=async key=>{await p.locator('.hub-document-menus [data-hub="feature:'+key+'"]').waitFor({state:'attached'});await p.evaluate(key=>document.querySelector('.platform-hub').activateWorkTab(key),key);await wait(site)};
   const list=async css=>{
    await noOverflow(p);assert.equal(await view.locator('.org-rail').count(),0);
@@ -56,13 +66,17 @@ const setup=require('./risk-setup.cjs');
   try{
    await open('policy');await filter();await list('.org-site-card');await click(site);await wait('.policy-document-card');await list('.policy-document-card');
    await click('.policy-document-card');await wait('.policy-poster');await p.goBack();await wait('.policy-document-card');await back();await wait(site);
-   assert.equal(await search.inputValue(),'qa가');await open('organization');await filter();await list('.org-site-card');await click(site);await wait('[data-doc=chart]');await list('.org-document-card');
+   assert.equal(await search.inputValue(),'qa가');await open('organization');await filter();await list('.org-site-card');
+   const palette=await sitePalette();assert.equal(new Set(palette).size,3);
+   await click(site);await wait('[data-doc=chart]');await list('.org-document-card');
    await click('[data-doc=chart]');await wait('.org-chart-view');
    await p.goBack();await wait('[data-doc=chart]');
-   await open('risk');await filter();await click(site);await wait('[data-risk-kind=event]');await list('.org-document-card');
+   await open('risk');await filter();assert.deepEqual(await sitePalette(),palette);
+   if(process.env.SAVE_QA)await p.screenshot({path:'../sites-'+width+'.png'});
+   await click(site);await wait('[data-risk-kind=event]');await list('.org-document-card');
    assert.equal(await view.locator('[data-risk-kind=rules][aria-current=step]').count(),1);
    assert.equal(await view.locator('[data-risk-kind][data-action-state=not-needed]').count(),6);
-   assert(await view.locator('[data-risk-kind=event]').evaluate(n=>getComputedStyle(n).backgroundColor==='rgb(237, 240, 243)'));
+   await focusColors('[data-risk-kind][aria-current=step]','[data-risk-kind][data-action-state=not-needed]');
    await click('[data-risk-kind=rules]');await wait('.rf-board');await noOverflow(p);
    if(process.env.SAVE_QA)await p.screenshot({path:'../form-'+width+'.png',fullPage:true});
    const fields=view.locator('[data-rule-field]');
@@ -80,7 +94,9 @@ const setup=require('./risk-setup.cjs');
    await click('.org-back');await wait('[data-risk-kind=event]');
    if(process.env.SAVE_QA)await p.screenshot({path:'../nav-'+width+'.png'});
    await click('[data-risk-kind=initial]');await wait('[data-risk-template=course]');await list('.org-document-card');
-   await click('[data-risk-template=office]');await wait('[data-risk-field=target]');await list('[data-rf-step]');if(process.env.SAVE_QA)await p.screenshot({path:'../editor-'+width+'.png'});
+   await click('[data-risk-template=office]');await wait('[data-risk-field=target]');await list('[data-rf-step]');
+   await focusColors('[data-rf-step][aria-pressed=true]','[data-rf-step][aria-pressed=false]');
+   if(process.env.SAVE_QA)await p.screenshot({path:'../editor-'+width+'.png'});
    if(role!=='manager'){
     const input=view.locator('[data-risk-field=target]');await input.fill('QA12');await back();assert.equal(await input.inputValue(),'QA1');
    }
