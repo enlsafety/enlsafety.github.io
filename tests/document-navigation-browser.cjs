@@ -89,6 +89,7 @@ const setup=require('./risk-setup.cjs');
     await p.locator('#risk-print-page.rf-regulation img').nth(1).waitFor({state:'attached',timeout:3500});
     const pages=p.locator('#risk-print-page.rf-regulation .rf-rule-page');
     assert.equal(await pages.count(),2);
+    assert.deepEqual((await pages.first().locator('svg > text').allTextContents()).slice(2,5),['QA 가상 사업장','2027-01-01','2027-01-01']);
     assert.deepEqual(await pages.evaluateAll(nodes=>nodes.map(n=>[n.querySelectorAll('[data-rule-text]').length,n.querySelectorAll('[data-mark]').length])),[[4,3],[5,0]]);
     await p.emulateMedia({media:'print'});
     assert.deepEqual(await pages.evaluateAll(nodes=>nodes.flatMap(n=>[...n.querySelectorAll('[data-rule-text] text')].filter(t=>{

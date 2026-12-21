@@ -71,14 +71,18 @@
   ];
   const methodKeys=['purpose','scope','process','level'];
   const labelFor=k=>regulation.find(row=>row[0]===k)[1];
-  function encodeRules(values){
+  // Keep the document dates inside the signed body. Approval and signature
+  // timestamps are separate audit events. Older six-field records have no header.
+  const launchDate='2027-01-01';
+  const launchHeader='제정일 '+launchDate+' · 개정일 '+launchDate+'\n\n';
+  function encodeRules(values,initial){
     const {roles,when,people,share,archive}=values;
     const method=methodKeys.map(k=>labelFor(k)+'\n'+values[k]).join('\n\n');
-    return {method,roles,when,people,share,archive};
+    return {method:initial?launchHeader+method:method,roles,when,people,share,archive};
   }
   function decodeRules(body){
-    if(!body?.method?.startsWith(labelFor('purpose')+'\n'))return null;
-    let rest=body.method;
+    let rest=body?.method||'';
+    if(rest.startsWith(launchHeader))rest=rest.slice(launchHeader.length);
     const values={...body};
     for(const [i,key] of methodKeys.entries()){
       const start=labelFor(key)+'\n';
@@ -285,7 +289,7 @@
     }
     return {validate,inputs:sheet.inputs,signed,toolbar};
   }
-  function ruleEditor(wrap,last,status,onChange,submit,consent){
+  function ruleEditor(wrap,last,status,onChange,submit,consent,documentMeta){
     const editor=$('div',null,'rf-reg-editor');
     wrap.append(editor);
     function fill(values){
@@ -300,7 +304,7 @@
           area.oninput=()=>{v[key]=area.value;onChange()};label.append(area);editor.append(label);inputs.set(key,area);
         }
       }else{
-        form=ruleSheet(editor,v,{stamp:'2027. 1. 1. 기준 개정안  |  승인 후 적용',dirty:onChange},onChange,'author',consent);
+        form=ruleSheet(editor,v,{...documentMeta,stamp:'2027. 1. 1. 기준 개정안  |  승인 후 적용',dirty:onChange},onChange,'author',consent);
         for(const item of form.inputs)inputs.set(...item);
       }
       const load=button('2027년 개정안 불러오기',()=>{
@@ -312,7 +316,7 @@
         const missing=[...inputs.values()].find(x=>!x.value.trim());
         if(missing){status.textContent='비어 있는 항목을 작성해 주세요.';missing.focus();return}
         const values=Object.fromEntries([...inputs].map(([k,v])=>[k,v.value.trim()]));
-        const body=legacy?values:encodeRules(values);
+        const body=legacy?values:encodeRules(values,documentMeta.initial);
         if(Object.values(body).some(v=>v.length>4000)||(!legacy&&methodKeys.some(k=>decodeRules(body)?.[k]!==values[k]))){
           status.textContent='항목 제목이 중복되거나 입력 가능한 분량을 초과했습니다.';status.scrollIntoView({block:'center'});return;
         }
@@ -498,11 +502,14 @@
        }catch{status.textContent='처리하지 못했습니다. 최신 규정과 권한을 확인해 주세요. 서명은 너무 짧으면 등록되지 않습니다.';status.scrollIntoView({block:'center'})}
        finally{busy=false;wrap.inert=false}
       };
-      const approvals=rules.filter(r=>r.decision==='approve');
+      const first=rules.filter(r=>r.decision==='approve').at(-1);
+      const siteLabel=site.common?'이앤엘 전 사업장':site.site_name;
+      const firstDate=first?.body.method.startsWith(launchHeader)?launchDate:shortDay(first?.reviewed_at);
+      const draftMeta={site:siteLabel,initial:!first,first:firstDate||launchDate,updated:first?'':launchDate};
       const change=()=>{dirty=true};
       if(!last&&!admin){
         wrap.append(message('승인된 공통규정이 없습니다. 사장 승인 후 본문이 표시됩니다.'));
-        const blank=makeRulePages({},{stamp:'미승인 · 빈 양식'});
+        const blank=makeRulePages({},{...draftMeta,stamp:'미승인 · 빈 양식'});
         wrap.append(...blank.pages);
       }
       for(const r of rules){
@@ -511,10 +518,10 @@
        const approved=r.decision==='approve',stamp='제'+r.revision+'판 · '+(approved?r===active?'시행 중':'구판':r.decision==='return'?'반려':'사장 승인 대기');
        box.append($('summary',stamp+' · '+r.author));
        const role=!r.decision&&president?'approval':!ack&&r===active&&chief&&site.active!==false?'chief':null;
-       const first=approvals.at(-1);
-       const meta={stamp,dirty:change,site:site.common?'이앤엘 전 사업장':site.site_name,
-        first:first&&first.revision<=r.revision?shortDay(first.reviewed_at):'',
-        updated:approved&&first!==r?shortDay(r.reviewed_at):'',
+       const launch=r.body.method.startsWith(launchHeader);
+       const meta={stamp,dirty:change,site:siteLabel,
+        first:launch?launchDate:first&&first.revision<=r.revision?firstDate:'',
+        updated:launch?launchDate:approved&&first!==r?shortDay(r.reviewed_at):'',
         author:{name:r.author,role:'안전관리자',kind:'전자상신',ink:r.author_ink},
         approval:approved?{name:r.reviewer,role:'사장',kind:'전자결재',ink:r.approval_ink}:null,
         chief:ack?{name:ack.actor,role:'현장확인',kind:'확인 완료',ink:ack.ink}:null};
@@ -550,7 +557,7 @@
       if(admin&&(!last||last.decision)){
        const target=last?$('details',null,'rf-rule-revise'):wrap;
        if(last){target.append($('summary','공통규정 개정하기'));wrap.append(target)}
-       ruleEditor(target,last,status,change,(body,proof)=>act(['submit','전 사업장 공통규정 상신'],{body,...proof}),data.inkConsent);
+       ruleEditor(target,last,status,change,(body,proof)=>act(['submit','전 사업장 공통규정 상신'],{body,...proof}),data.inkConsent,draftMeta);
       }
       if(admin||president){
        showRuleStatus(wrap,roster,active,admin,act,()=>chooseType(site,'rules'),row=>{

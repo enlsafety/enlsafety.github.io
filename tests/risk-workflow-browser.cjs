@@ -63,6 +63,19 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),setu
  // Exercise the real six-field handler against the isolated fixture.
  const rules=async role=>{await mount(role);await p.locator('[data-risk-kind=rules]').click();await p.locator('.rf-board').waitFor()};
  await mount('safety');await p.locator('.org-back').click();await p.locator('.rf-rule-common').click();await p.locator('[data-rule-field=scope]').waitFor();await fits();
+ const checkHeader=async(container,name)=>{
+  const sheets=p.locator(container+' .rf-rule-page');
+  assert.equal(await sheets.count(),2);
+  const header=await sheets.first().locator('svg > text').allTextContents();
+  assert.deepEqual(header.slice(2,5),[name,'2027-01-01','2027-01-01']);
+  assert((await sheets.last().locator('.rf-stamp').first().textContent()).startsWith(name+' '));
+ };
+ await checkHeader('.rf-reg-editor','이앤엘 전 사업장');
+ await btn('개정안 인쇄 / PDF').click();
+ await p.locator('#risk-print-page .rf-rule-page').nth(1).waitFor({state:'attached'});
+ await checkHeader('#risk-print-page','이앤엘 전 사업장');
+ if(process.env.SAVE_QA)await p.pdf({path:'../common269.pdf',preferCSSPageSize:true,printBackground:true});
+ await p.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
  const field=k=>p.locator('[data-rule-field="'+k+'"]');
  const pages=p.locator('.rf-reg-editor .rf-rule-page');
  assert.equal(await pages.count(),2);
@@ -98,9 +111,10 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),setu
  await btn('사장 승인 요청').click();await p.locator('summary').filter({hasText:/제1판 · 사장 승인 대기/}).waitFor();
  await rules('field');assert.equal(await p.locator('.rf-box').count(),0);
  await rules('executive');assert.match(await p.locator('.rf-box:not(.rf-rule-status)').innerText(),/검수/);
+ await checkHeader('.rf-rule-copy','QA 가상 사업장');
  await p.locator('[data-mark=author] polyline').first().waitFor({state:'attached'});
  await draw('approval');await btn('공통규정 승인').click();await p.locator('summary').filter({hasText:/제1판 · 시행 중/}).waitFor();
- await rules('field');await p.locator('.rf-box textarea').fill('검수');await p.locator('.rf-rule-consent input').check();
+ await rules('field');await checkHeader('.rf-rule-copy','QA 가상 사업장');await p.locator('.rf-box textarea').fill('검수');await p.locator('.rf-rule-consent input').check();
  await p.setViewportSize({width:390,height:844});
  const pad=p.locator('.rf-rule-ink');await pad.scrollIntoViewIfNeeded();const rect=await pad.boundingBox();
  await p.mouse.move(rect.x+15,rect.y+20);await p.mouse.down();await p.mouse.move(rect.x+105,rect.y+74,{steps:15});await p.mouse.move(rect.x+164,rect.y+42,{steps:10});await p.mouse.up();
@@ -115,7 +129,8 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),setu
  assert.equal(await p.locator('#risk-print-page [data-mark]:has(polyline)').count(),3);
  assert.equal(await p.locator('#risk-print-page .rf-rule-page').count(),2);
  assert.match(await p.locator('#risk-print-page [data-rule-text=people]').textContent(),/참여 예외/);
- if(process.env.SAVE_QA)await p.pdf({path:'../signed268.pdf',preferCSSPageSize:true,printBackground:true});
+ await checkHeader('#risk-print-page','QA 가상 사업장');
+ if(process.env.SAVE_QA)await p.pdf({path:'../signed269.pdf',preferCSSPageSize:true,printBackground:true});
  await p.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
  await p.locator('.rf-rule-revise>summary').click();
  assert.deepEqual(await p.locator('[data-rule-field]').evaluateAll(xs=>xs.map(x=>x.value)),values);
