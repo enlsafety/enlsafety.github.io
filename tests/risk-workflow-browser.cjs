@@ -64,6 +64,19 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),setu
  const rules=async role=>{await mount(role);await p.locator('[data-risk-kind=rules]').click();await p.locator('.rf-board').waitFor()};
  await mount('safety');await p.locator('.org-back').click();await p.locator('.rf-rule-common').click();await p.locator('[data-rule-field=scope]').waitFor();await fits();
  const field=k=>p.locator('[data-rule-field="'+k+'"]');
+ const pages=p.locator('.rf-reg-editor .rf-rule-page');
+ assert.equal(await pages.count(),2);
+ assert(await pages.evaluateAll(([one,two])=>two.getBoundingClientRect().top>one.getBoundingClientRect().bottom));
+ assert.match(await field('purpose').inputValue(),/수급인의 평가 결과.*개선.*\n.*공동 평가.*양측/);
+ assert.match(await field('roles').inputValue(),/사업장별로 실질적인 총괄관리자를 지정/);
+ const people=await field('people').inputValue();
+ assert.match(people,/순회점검.*경우에만 면담·설문.*기록/);
+ await field('people').fill('참여'.repeat(800));
+ await btn('개정안 인쇄 / PDF').click();
+ assert.match(await p.locator('.rf-page-warning').innerText(),/2쪽 분량/);
+ assert.equal(await p.locator('#risk-print-page').count(),0);
+ await field('people').fill(people);
+ assert.equal(await p.locator('.rf-overflow').count(),0);
  const original=await field('scope').inputValue();
  await field('scope').fill('검수');await btn('2027년 개정안 불러오기').click();
  assert.equal(await field('scope').inputValue(),original);
@@ -77,7 +90,8 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),setu
   await p.mouse.move(r.x+14,r.y+14);await p.mouse.down();await p.mouse.move(r.x+98,r.y+65,{steps:14});await p.mouse.move(r.x+180,r.y+22,{steps:10});await p.mouse.up();
  }
  await draw('author');
- await field('scope').fill(original+' 검수 수정');
+ await field('people').fill(people+' 검수 수정');
+ await field('people').fill(people);
  assert.equal(await p.locator('.rf-rule-consent input').isChecked(),false);
  await field('scope').fill(original+' 검수');
  await draw('author');
@@ -99,7 +113,9 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),setu
  await btn('실시규정 인쇄 / PDF').click();
  await p.locator('#risk-print-page [data-mark=chief] polyline').first().waitFor({state:'attached'});
  assert.equal(await p.locator('#risk-print-page [data-mark]:has(polyline)').count(),3);
- if(process.env.SAVE_QA)await p.pdf({path:'../signed266.pdf',preferCSSPageSize:true,printBackground:true});
+ assert.equal(await p.locator('#risk-print-page .rf-rule-page').count(),2);
+ assert.match(await p.locator('#risk-print-page [data-rule-text=people]').textContent(),/참여 예외/);
+ if(process.env.SAVE_QA)await p.pdf({path:'../signed268.pdf',preferCSSPageSize:true,printBackground:true});
  await p.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
  await p.locator('.rf-rule-revise>summary').click();
  assert.deepEqual(await p.locator('[data-rule-field]').evaluateAll(xs=>xs.map(x=>x.value)),values);

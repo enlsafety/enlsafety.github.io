@@ -86,8 +86,15 @@ const setup=require('./risk-setup.cjs');
     assert.match(await view.locator('[data-rule-field=scope]').inputValue(),/전기톱/);
     await p.evaluate(()=>{window.print=()=>{}});
     await view.getByText('개정안 인쇄 / PDF').click();
-    await p.locator('#risk-print-page.rf-regulation img').waitFor({state:'attached',timeout:3500});
-    assert.equal(await p.locator('#risk-print-page.rf-regulation [data-rule-text]').count(),9);
+    await p.locator('#risk-print-page.rf-regulation img').nth(1).waitFor({state:'attached',timeout:3500});
+    const pages=p.locator('#risk-print-page.rf-regulation .rf-rule-page');
+    assert.equal(await pages.count(),2);
+    assert.deepEqual(await pages.evaluateAll(nodes=>nodes.map(n=>[n.querySelectorAll('[data-rule-text]').length,n.querySelectorAll('[data-mark]').length])),[[4,3],[5,0]]);
+    await p.emulateMedia({media:'print'});
+    assert.deepEqual(await pages.evaluateAll(nodes=>nodes.flatMap(n=>[...n.querySelectorAll('[data-rule-text] text')].filter(t=>{
+     const b=t.getBBox();return b.x<50||b.x+b.width>537.6||b.y+b.height>764;
+    }).map(t=>[t.textContent,t.getBBox().toJSON()]))),[]);
+    await p.emulateMedia({media:null});
     if(process.env.SAVE_QA)await p.pdf({path:'../rules-'+width+'.pdf',preferCSSPageSize:true,printBackground:true});
     await p.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
    }

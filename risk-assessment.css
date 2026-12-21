@@ -109,6 +109,10 @@
 }
 #app .risk-panel .rf-rule-preview{max-width:100%;overflow:auto;overscroll-behavior-x:contain}
 .org-paper.rf-rule-page{width:100%;max-width:1000px;aspect-ratio:595.304/841.89;container-type:inline-size;text-size-adjust:none;-webkit-text-size-adjust:none}
+.rf-rule-preview .rf-rule-page{box-shadow:0 2px 6px #17334d26}
+.rf-rule-preview .rf-rule-page+.rf-rule-page{margin-top:24px}
+.rf-rule-page.rf-overflow [data-rule-text]{visibility:hidden}
+#app .risk-panel .rf-rule-page.rf-overflow textarea.rf-rule-input{opacity:1;background:#fff4f3;color:#762334}
 .rf-rule-page>svg{pointer-events:none}
 .rf-rule-page .rf-stamp{font-weight:bold;fill:#1f4e78}
 #app .rf-rule-preview.org-zoomed .rf-rule-page{width:1150px;min-width:1150px;max-width:none}
@@ -118,7 +122,7 @@
 .rf-page-warning{color:#a42537;font-weight:700}
 #app .risk-panel .rf-rule-page textarea.rf-rule-input{
  display:block;box-sizing:border-box;position:absolute;min-height:0;min-width:0;margin:0;padding:0 .1cqw;resize:none;border:none;border-radius:0;
- font:1.525cqw/1.43 'Malgun Gothic','Apple SD Gothic Neo','Noto Sans CJK KR',sans-serif;
+ font:1.72cqw/1.38 'Malgun Gothic','Apple SD Gothic Neo','Noto Sans CJK KR',sans-serif;
  background:transparent;opacity:0;white-space:pre-wrap;overflow:auto;color:#172e44;cursor:text;
 }
 #app .risk-panel .rf-rule-page textarea.rf-rule-input:hover:not(:focus){opacity:1;color:transparent;outline:1.5px solid #4787bb;background:#c0e6ff33}
@@ -138,6 +142,7 @@
 @media print{
  html:has(#risk-print-page.rf-regulation){background:#fff!important;padding:0!important}
  #risk-print-page.rf-regulation{padding:0!important;margin:0!important}
+ #risk-print-page.rf-regulation .rf-rule-page+.rf-rule-page{break-before:page;page-break-before:always}
  #risk-print-page.rf-regulation .rf-rule-page{width:209.8mm;height:296.7mm;max-width:none;margin:0;print-color-adjust:exact;-webkit-print-color-adjust:exact;break-inside:avoid}
 }
 #app .risk-panel button.rf-rule-common{width:100%;margin-bottom:16px;min-height:50px;text-align:left;padding:12px 16px;white-space:normal}

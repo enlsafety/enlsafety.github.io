@@ -14,15 +14,60 @@
   };
   // Keep the six existing API fields and the original eight printed sections.
   const regulation=[
-    ["purpose","1. 목적·적용","이앤엘 본사와 전 사업장의 모든 작업에서 부상과 질병을 예방하기 위해 위험을 찾아 개선한다.\n도급인과 수급인은 각각 또는 함께 평가하고, 혼재작업의 위험과 조치 주체를 서로 확인한다."],
-    ["roles","2. 역할과 책임","• 대표이사는 평가를 총괄하고 인력·예산을 지원하며 공통규정의 제정·개정을 승인한다.\n• 본사 안전관리자는 규정을 관리하고 평가자 교육, 현장 기술지원 및 개선 이행 점검을 맡는다.\n• 현장소장은 규정 적용을 확인한다. 관리감독자는 작업자와 위험을 찾아 개선하고 장비·설비는 전문가와 평가한다.\n• 현장 담당자는 사전 공지, 자료 수집, 결과 공유 및 기록을 맡고 작업자는 위험과 개선 의견을 제시한다."],
-    ["scope","3. 평가대상","일상·비정기·비상작업 중 노출되거나 노출이 예상되는 모든 위험과 아차사고·재해 원인을 평가한다.\n코스·조경은 타구, 예초기 비산물, 전기톱 베임, 경사면 장비 전도, 폭염과 농약 노출을 확인한다.\n관수·정비는 잔압과 불시 가동, 물류는 지게차 충돌과 랙 붕괴, 연구실은 화학물질, 사무실은 반복동작을 살핀다."],
-    ["when","4. 실시시기","• 최초평가는 사업장별 첫 작업을 시작하기 전에 전체 작업을 대상으로 실시한다.\n• 정기평가는 최초평가를 실시한 다음 연도부터 매년 1회 이상 실시한다. 이앤엘은 11~12월에 전체 작업을\n  재검토하고 설비 성능 저하, 안전보건 지식·경험의 변화와 기존 대책의 효과를 확인한다.\n• 수시평가는 시설·장비·약제·작업방법 변경이나 정비 등으로 기존에 파악하지 못한 위험이 생길 우려가 있거나\n  산업재해·중대산업사고가 발생하면 관련 작업 시작·재개 전에 해당 위험과 사고 원인에 대해 실시한다.\n  중대재해 시에는 근로자와 함께 해당 사업장 전체의 기존 평가 결과가 여전히 유효한지도 다시 확인한다."],
-    ["process","5. 실시절차","① 작업순서·장비 설명서·물질안전보건자료를 확인한다. ② 작업자와 현장을 돌며 위험요인을 찾는다.\n③ 위험 수준과 허용 여부를 정한다. ④ 대책별 담당자·기한을 정해 실행한다. ⑤ 효과를 확인하고 공유한다.\n제거·대체 → 방호장치 등 공학적 조치 → 작업절차 변경 등 관리적 조치 → 보호구 순으로 대책을 검토한다."],
-    ["level","6. 평가방법","현재 조치와 발생 가능성·피해 정도를 고려해 3단계로 판단한다. 상(사망·중대재해 우려 또는 안전조치 미흡)은\n즉시 개선하고, 중(휴업재해 우려 또는 일부 개선 필요)도 개선한다. 법정 조치를 갖추고 안전조치가 적정하며\n경미한 피해만 예상되는 ‘하’만 허용한다. 급박한 위험이 있으면 즉시 작업을 중지하고 대피한 뒤 안전을 확보한다."],
-    ["people","7. 근로자 참여·결과 공유","실시 전 일정·방법을 게시하거나 앱으로 알린다. 해당 작업자는 순회점검으로 위험 파악, 수준 결정, 대책 수립과\n효과 확인에 참여한다. 직접 참여가 어려운 특별한 사정이 있으면 면담·설문 등으로 의견을 듣는다.\n근로자대표가 요구하면 일정·범위·방법을 협의해 참여시키고, 제시된 의견과 반영 결과를 기록한다."],
-    ["share","결과 공유","평가 후 사업장 전 근로자에게 위험요인·등급·대책·이행 결과를 게시·교육 등으로 알린다. 신규·전환자 등\n미전달자에게는 작업 전에 알리고 중대재해 위험은 작업 전 안전점검회의(TBM)에서 반복 안내한다."],
-    ["archive","8. 점검·기록 보존","현장소장은 개선이 지연되면 임시조치를 하고, 잔여 위험과 새 위험을 확인해 ‘하’가 될 때까지 추가 개선한다.\n평가일·대책 수립일·담당자·참여 근로자와 근로자대표·위험요인·등급·대책·이행 결과·공유 증빙을 통합앱에 기록한다.\n평가별 개선대책 수립을 마친 다음 날부터 3년 이상 보존한다. 법령·작업 변경 시 규정을 재검토한다."]
+    ["purpose","1. 목적·적용",[
+      "목적 | 이앤엘 본사와 전 사업장의 모든 작업에서 유해·위험요인을 찾아 개선하고 사망·부상·질병을 예방한다.",
+      "개별 평가 | 각각 평가하는 경우 도급인은 도급 작업에 대한 수급인의 평가 결과를 검토하고 소관 사항을 개선한다.",
+      "공동 평가 | 도급인과 수급인, 양측의 해당 작업 근로자가 모두 참여한다. 개별·공동 평가 모두 혼재 작업의 위험과 조치 주체를 서로 확인한다."
+    ].join("\n")],
+    ["roles","2. 역할과 책임",[
+      "대표이사 | 전사 평가를 총괄하고 인력과 예산을 지원하며 공통규정의 제정·개정을 승인한다.",
+      "사업장 총괄 | 사업주는 사업장별로 실질적인 총괄관리자를 지정한다. 총괄관리자는 해당 사업장의 위험성평가 실시와 개선대책 이행을 총괄한다.",
+      "안전관리자 | 본사 공통규정을 관리하고 평가 수행자를 교육한다. 기술적 사항은 사업장 총괄자를 보좌하고 관리감독자에게 지도·조언하며 개선 이행을 점검한다.",
+      "현장소장 | 공통규정의 현장 적용을 확인하고 개선 진행 상황을 점검한다.",
+      "관리감독자 | 작업자와 위험요인을 찾고 개선대책을 이행한다. 기계·기구·설비 평가에는 해당 분야의 전문 지식을 갖춘 사람을 참여시킨다.",
+      "현장 담당자 | 사전 공지, 자료 수집, 결과 공유 및 기록을 맡는다.",
+      "작업자 | 작업 중 확인한 위험요인과 개선 의견을 제시하고 개선 효과를 확인한다."
+    ].join("\n")],
+    ["scope","3. 평가대상",[
+      "전체 작업 | 일상·비정기·비상 작업에서 노출되거나 노출이 합리적으로 예상되는 모든 위험요인과 아차사고·재해 원인을 평가한다.",
+      "코스·조경 | 타구, 예초기 비산물, 전기톱 베임, 경사면 장비 전도, 폭염과 농약 노출을 살핀다.",
+      "기타 작업 | 관수·정비 시 잔압과 불시 가동, 물류 현장의 지게차 충돌과 랙 붕괴, 연구실의 화학물질 노출과 사무실의 반복동작 등을 확인한다."
+    ].join("\n")],
+    ["when","4. 실시시기",[
+      "최초평가 | 사업장별 첫 작업을 시작하기 전에 전체 작업을 대상으로 실시한다.",
+      "정기평가 | 최초평가를 실시한 다음 연도부터 매년 1회 이상 실시한다. 이앤엘은 11~12월에 전체 작업을 재검토하고 설비 성능 저하, 안전보건 지식·경험의 변화와 기존 대책의 효과를 확인한다.",
+      "수시평가 | 시설·장비·약제·작업방법 변경이나 정비 등으로 미처 파악하지 못한 위험이 생길 우려가 있거나 산업재해·중대산업사고가 발생하면 관련 작업 시작·재개 전에 추가 위험과 사고 원인에 대해 실시한다.",
+      "중대재해 | 재해 원인에 대해 수시평가를 하고 근로자와 함께 해당 사업장 전체 위험요인에 대한 기존 평가 결과가 여전히 유효한지 다시 확인한다."
+    ].join("\n")],
+    ["process","5. 실시절차",[
+      "① 사전 준비 | 작업 순서와 장비 설명서, 물질안전보건자료 등을 확인하고 평가 기준을 정한다.",
+      "② 위험 파악 | 해당 작업자와 현장을 돌며 작업별 유해·위험요인과 현재 안전조치를 확인한다.",
+      "③ 위험 결정 | 각 위험요인에 대해 제6항의 기준으로 위험 수준과 허용 여부를 결정한다.",
+      "④ 대책 이행 | 제거·대체, 방호장치 등 공학적 조치, 작업절차 변경 등 관리적 조치, 보호구 사용 순으로 검토하고 대책별 담당자와 기한을 정해 실행한다.",
+      "⑤ 효과 확인 | 작업자와 개선 후 위험 수준을 다시 평가하고 결과를 근로자에게 공유한다."
+    ].join("\n")],
+    ["level","6. 평가방법",[
+      "판단 기준 | 현재의 안전보건조치, 사고 발생 가능성과 피해 정도를 고려해 3단계로 판단한다. 법정 조치를 갖추고 ‘하’에 해당하는 경우에만 위험을 허용한다.",
+      "상 · 불허 | 사망·중대재해 우려가 있거나 안전조치가 미흡하면 즉시 개선한다.",
+      "중 · 불허 | 휴업재해 우려가 있거나 일부 개선이 필요하면 대책을 수립하고 이행한다.",
+      "하 · 허용 | 안전보건조치가 적정하고 경미한 피해만 예상되면 현재 조치를 유지·점검한다.",
+      "급박한 위험 | 즉시 작업을 중지하고 근로자를 대피시킨 후 안전을 확보한다."
+    ].join("\n")],
+    ["people","7. 근로자 참여·결과 공유",[
+      "사전 공지 | 평가 전에 해당 사업장 근로자에게 일정과 방법을 게시하거나 통합앱으로 알린다.",
+      "근로자 참여 | 해당 작업에 실제 종사하는 근로자를 현장 순회점검에 참여시킨다. 위험요인 파악, 위험성 결정, 대책 수립 및 이행 후 허용 수준 확인까지 함께한다.",
+      "참여 예외 | 사업장 특성이나 근로 형태 등 특별한 사정으로 해당 작업자를 단 한 명도 순회점검에 직접 참여시킬 수 없는 경우에만 면담·설문 등으로 참여시키고 사유와 방법을 기록한다.",
+      "근로자대표 | 참여를 요구하면 일정·범위·방법을 협의하여 참여시킨다. 제시된 의견과 반영 결과를 기록한다."
+    ].join("\n")],
+    ["share","결과 공유",[
+      "결과 공유 | 평가 후 해당 사업장 전 근로자에게 위험요인, 위험성 수준, 개선대책과 이행 결과를 게시·교육 등으로 알린다.",
+      "작업 전 확인 | 신규 채용이나 작업 변경 등으로 결과를 전달받지 못한 근로자에게는 작업 전에 알린다. 중대재해 위험은 작업 전 안전점검회의(TBM)에서 반복 안내한다."
+    ].join("\n")],
+    ["archive","8. 점검·기록 보존",[
+      "추가 개선 | 현장소장은 개선이 지연되면 임시조치를 하고 잔여 위험과 새 위험을 확인해 ‘하’가 될 때까지 추가 대책을 수립·이행한다.",
+      "통합앱 기록 | 평가일, 대책 수립일, 담당자, 참여 근로자와 근로자대표, 위험요인, 등급, 대책, 이행 결과와 공유 증빙을 기록한다.",
+      "보존·관리 | 평가별 개선대책 수립을 마친 다음 날부터 3년 이상 보존한다. 법령이나 작업이 변경되면 규정을 재검토한다."
+    ].join("\n")]
   ];
   const methodKeys=['purpose','scope','process','level'];
   const labelFor=k=>regulation.find(row=>row[0]===k)[1];
@@ -46,12 +91,10 @@
     }
     return values;
   }
-  // Coordinates in PDF points from the supplied 2027 A4 page. The SVG contains
-  // the original fixed rules, title, section headings and footer only.
+  // Reuse the original A4 title and legal footer on both sheets.
+  // Only the first sheet has approval cells. Body rows expand with the text.
   const pageWidth=595.304,pageHeight=841.89;
-  const ruleBounds={purpose:[171.8,205.65],roles:[224.74,287.48],scope:[306.56,354.87],
-    when:[373.95,465.56],process:[484.64,532.95],level:[552.03,600.33],
-    people:[619.41,665.71],share:[665.71,696.58],archive:[715.66,763.96]};
+  const sheetKeys=[['purpose','roles','scope','when'],['process','level','people','share','archive']];
   const slots={author:[99.64,157.63,206.93],chief:[251.11,316.49,365.78],approval:[415.07,489.23,537.6]};
   const slotNames={author:'작성자',chief:'현장소장 확인',approval:'사장 승인'};
   const shortDay=d=>d?new Date(d).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'}):'';
@@ -64,117 +107,161 @@
   function position(node,x,y,w,h){
     Object.assign(node.style,{left:x/pageWidth*100+'%',top:y/pageHeight*100+'%',width:w/pageWidth*100+'%',height:h/pageHeight*100+'%'});
   }
-  function makeRulePage(values,meta,onChange){
-    const page=$('div',null,'org-paper rf-rule-page'),img=$('img'),svg=layer('svg',{viewBox:'0 0 '+pageWidth+' '+pageHeight});
-    img.alt='위험성평가 실시규정 원본 서식';img.src='risk-rule-2027.svg';
-    page.append(img,svg);
+  function makeRulePages(values,meta,onChange){
+    const inputs=new Map(),overflow=new Map(),images=[];
     const measure=document.createElement('canvas').getContext('2d');
     const family='"Malgun Gothic","Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif';
     const width=(text,size)=>{measure.font=(size*10)+'px '+family;return measure.measureText(text).width/10};
-    function label(text,x,y,max,size=8,parent=svg){
-      const t=layer('text',{x,y,'text-anchor':'middle','font-size':Math.min(size,size*max/Math.max(1,width(text,size))),'font-family':family});
-      t.textContent=text;parent.append(t);return t;
-    }
-    label(meta.site||'이앤엘 전 사업장',153.28,94.9,102,9.1);
-    label(meta.first||'',308.45,94.9,108);label(meta.updated||'',476.33,94.9,115);
-    label(meta.stamp,294,148.1,480,7.5).setAttribute('class','rf-stamp');
-    for(const [role,[left,mid,right]] of Object.entries(slots)){
-      const mark=meta[role];
-      if(mark){
-        label(mark.role,(left+mid)/2,112.7,mid-left-4,6.8);
-        label(mark.name,(left+mid)/2,129,mid-left-4,8.3);
+    const pages=sheetKeys.map((keys,index)=>{
+      const page=$('div',null,'org-paper rf-rule-page'),img=$('img'),svg=layer('svg',{viewBox:'0 0 '+pageWidth+' '+pageHeight,'font-family':family});
+      page.setAttribute('role','group');page.setAttribute('aria-label','위험성평가 실시규정 '+(index+1)+'쪽');
+      img.alt='위험성평가 실시규정 원본 서식';img.src='risk-rule-2027.svg';
+      page.append(img,svg);images.push(img);
+      const top=index?101:159,end=763.96;
+      function write(parent,text,x,y,size,attrs={}){
+        const t=layer('text',{x,y,'font-size':size,...attrs});t.textContent=text;parent.append(t);return t;
       }
-      const g=layer('g',{'data-mark':role});svg.append(g);
-      if(mark?.ink?.length){
-        const lines=mark.ink,xs=[],ys=[];
-        for(const line of lines)line.forEach((v,i)=>(i%2?ys:xs).push(v));
-        const x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x,h=Math.max(...ys)-y;
-        const scale=Math.min((right-mid-6)/(w+10),26/(h+10));
-        g.setAttribute('transform','translate('+((mid+right)/2)+' 120.34) scale('+scale+') translate('+(-x-w/2)+' '+(-y-h/2)+')');
-        for(const line of lines)g.append(layer('polyline',{points:line.join(' '),fill:'none',stroke:'#122e53','stroke-width':Math.max(4,0.85/scale),'stroke-linejoin':'round','stroke-linecap':'round'}));
-      }else label(mark?mark.kind:'(서명 / 인)',(mid+right)/2,124.2,right-mid-4,mark?7.4:9.1,g);
-    }
-    const inputs=new Map(),overflow=new Set();
-    for(const [key,title] of regulation){
-      const [top,bottom]=ruleBounds[key],height=bottom-top;
-      const g=layer('g',{'data-rule-text':key,'aria-label':title});svg.append(g);
-      function render(){
-        const text=values[key]||'';
-        let size=9.1,lines;
-        for(;;){
-          lines=[];
-          for(const raw of text.split('\n')){
-            if(width(raw,size)<=483){lines.push(raw);continue}
-            let line='',len=0;
-            for(const c of raw){
-              const advance=width(c,size);
-              if(len+advance>481){lines.push(line);line='';len=0}
-              line+=c;len+=advance;
-            }
-            lines.push(line);
+      function label(text,x,y,max,size=8,parent=svg){
+        return write(parent,text,x,y,Math.min(size,size*max/Math.max(1,width(text,size))),{'text-anchor':'middle'});
+      }
+      // Keep the supplied artwork intact and replace only its variable area.
+      const cover=index?79.16:137.28;
+      svg.append(layer('rect',{x:49,y:cover,width:490,height:end-cover,fill:'white'}));
+      label((index?(meta.site||'이앤엘 전 사업장')+'    |    ':'')+meta.stamp,294,top-8,480,8.5).setAttribute('class','rf-stamp');
+      label((index+1)+'  /  '+sheetKeys.length,294,802,100,9).setAttribute('class','rf-stamp');
+      if(!index){
+        label(meta.site||'이앤엘 전 사업장',153.28,94.9,102,9.1);
+        label(meta.first||'',308.45,94.9,108);label(meta.updated||'',476.33,94.9,115);
+        for(const [role,[left,mid,right]] of Object.entries(slots)){
+          const mark=meta[role];
+          if(mark){
+            label(mark.role,(left+mid)/2,112.7,mid-left-4,6.8);
+            label(mark.name,(left+mid)/2,129,mid-left-4,8.3);
           }
-          if(lines.length*size*1.23<=height-1.8||size<7.2)break;
+          const g=layer('g',{'data-mark':role});svg.append(g);
+          if(mark?.ink?.length){
+            const lines=mark.ink,xs=[],ys=[];
+            for(const line of lines)line.forEach((v,i)=>(i%2?ys:xs).push(v));
+            const x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x,h=Math.max(...ys)-y;
+            const scale=Math.min((right-mid-6)/(w+10),26/(h+10));
+            g.setAttribute('transform','translate('+((mid+right)/2)+' 120.34) scale('+scale+') translate('+(-x-w/2)+' '+(-y-h/2)+')');
+            for(const line of lines)g.append(layer('polyline',{points:line.join(' '),fill:'none',stroke:'#122e53','stroke-width':Math.max(4,0.85/scale),'stroke-linejoin':'round','stroke-linecap':'round'}));
+          }else label(mark?mark.kind:'(서명 / 인)',(mid+right)/2,124.2,right-mid-4,mark?7.4:9.1,g);
+        }
+      }
+      const body=layer('g',{});svg.append(body);
+      // A short label before " | " occupies the left column. Free text still
+      // works, including previously submitted versions without labels.
+      function wrap(raw,size){
+        const split=raw.indexOf(' | '),tag=split>0&&split<=12?raw.slice(0,split):'';
+        const x=tag?136:60,lines=[];
+        let rest=tag?raw.slice(split+3):raw;
+        while(width(rest,size)>526-x){
+          let low=1,high=rest.length;
+          while(high-low>1){
+            const mid=Math.floor((low+high)/2);
+            if(width(rest.slice(0,mid),size)<=526-x)low=mid;else high=mid;
+          }
+          const space=rest.lastIndexOf(' ',low);
+          const cut=space>low*.68?space:low;
+          lines.push(rest.slice(0,cut));rest=rest.slice(cut).trimStart();
+        }
+        lines.push(rest);return {tag,x,lines};
+      }
+      function render(changed){
+        const heading=23,available=end-top-4*heading;
+        let size=10.75,blocks,count,rows,leading,gap;
+        for(;;){
+          blocks=keys.map(key=>({key,items:(values[key]||'').split('\n').map(raw=>wrap(raw,size))}));
+          count=blocks.reduce((n,b)=>n+b.items.length,0);
+          rows=blocks.reduce((n,b)=>n+b.items.reduce((t,item)=>t+item.lines.length,0),0);
+          leading=Math.min(size*1.55,(available-4*(count+4))/rows);
+          if(leading>=size*1.36||size<=(changed?9.5:7))break;
           size-=.25;
         }
-        const fits=lines.length*size*1.23<=height-1.8;
-        if(fits)overflow.delete(key);else overflow.add(key);
-        g.replaceChildren();
-        const dy=Math.min(13.35,(height-1.8)/lines.length);
-        if(!fits)lines=['내용이 칸을 초과했습니다. 분량을 줄여 주세요.'];
-        const start=(top+bottom)/2-(lines.length-1)*dy/2+size*.35;
-        lines.forEach((line,i)=>{
-          const t=layer('text',{x:51.6,y:start+i*dy,'font-size':size,'font-family':family,fill:fits?'#1f1f1f':'#ae2431','xml:space':'preserve'});
-          t.textContent=line;g.append(t);
-        });
+        if(leading<size*1.36&&changed){
+          overflow.set(index,changed);
+          page.classList.add('rf-overflow');
+          return;
+        }
+        page.classList.remove('rf-overflow');overflow.delete(index);
+        gap=(available-leading*rows)/(count+4);
+        body.replaceChildren();let y=top;
+
+        for(const {key,items} of blocks){
+          if(key!=='share'){
+            body.append(layer('rect',{x:50.35,y,width:487.25,height:heading,fill:'#d9eaf7',stroke:'#181818','stroke-width':.62}));
+            write(body,labelFor(key),58,y+15.7,12,{'font-weight':700,fill:'#1f4e78'});
+            y+=heading;
+          }
+          const start=y,g=layer('g',{'data-rule-text':key,'aria-label':labelFor(key)});body.append(g);
+          y+=key==='share'?gap/2:gap;
+          for(const {tag,x,lines} of items){
+            const baseline=y+leading/2+size*.35;
+            if(tag)write(g,tag,60,baseline,Math.min(size,size*65/width(tag,size)),{fill:'#1f4e78','font-weight':700});
+            lines.forEach((line,i)=>write(g,line,x,baseline+i*leading,size,{fill:'#1f1f1f','xml:space':'preserve'}));
+            y+=leading*lines.length+gap;
+          }
+          if(key==='people')y-=gap/2;
+          if(onChange)position(inputs.get(key),51,start+.45,486,y-start-.9);
+        }
+        body.append(layer('rect',{x:50.35,y:top,width:487.25,height:end-top,fill:'none',stroke:'#181818','stroke-width':.62}));
       }
-      render();
-      if(onChange){
-        const area=$('textarea',null,'rf-rule-input');area.setAttribute('aria-label',title);area.dataset.ruleField=key;area.value=values[key];
-        area.spellcheck=false;area.maxLength=4000;position(area,51,top+.45,486,height-.9);
-        area.oninput=()=>{values[key]=area.value;render();onChange()};
+      if(onChange)for(const key of keys){
+        const area=$('textarea',null,'rf-rule-input');area.setAttribute('aria-label',labelFor(key));area.dataset.ruleField=key;area.value=values[key];
+        area.spellcheck=false;area.maxLength=4000;
+        area.oninput=()=>{values[key]=area.value;render(key);onChange()};
         page.append(area);inputs.set(key,area);
       }
-    }
-    return {page,img,inputs,overflow};
+      render();
+      return page;
+    });
+    return {pages,images,inputs,overflow};
   }
   function ruleSheet(parent,values,meta,onChange,role,consent){
     const toolbar=$('div',null,'rf-page-tools'),preview=$('div',null,'org-preview rf-rule-preview');
     let resetInk=()=>{};
-    const sheet=makeRulePage(values,meta,onChange?()=>{resetInk();onChange()}:null),warning=$('div',null,'rf-page-warning');
+    const warning=$('div',null,'rf-page-warning');
+    const sheet=makeRulePages(values,meta,onChange?()=>{
+      warning.textContent=overflowMessage();resetInk();onChange();
+    }:null);
+    function overflowMessage(){
+      if(!sheet.overflow.size)return '';
+      const [index,key]=sheet.overflow.entries().next().value;
+      return (index+1)+'쪽 분량을 초과했습니다. '+labelFor(key)+' 내용을 줄여 주세요.';
+    }
     warning.setAttribute('role','alert');
     const zoom=button('확대',()=>{
       const large=preview.classList.toggle('org-zoomed');
-      zoom.textContent=large?'한 장 보기':'확대';zoom.setAttribute('aria-pressed',String(large));
+      zoom.textContent=large?'너비 맞춤':'확대';zoom.setAttribute('aria-pressed',String(large));
     },'org-zoom');zoom.setAttribute('aria-pressed','false');
     const validate=()=>{
-      warning.textContent='';
       if(!sheet.overflow.size)return true;
-      const key=[...sheet.overflow][0];
-      warning.textContent=labelFor(key)+' 내용이 너무 깁니다. 원본 한 장에 맞게 줄여 주세요.';
-      sheet.inputs.get(key)?.focus();warning.scrollIntoView({block:'nearest'});return false;
+      warning.textContent=overflowMessage();
+      sheet.inputs.get(sheet.overflow.values().next().value)?.focus();warning.scrollIntoView({block:'nearest'});return false;
     };
     const print=button(onChange?'개정안 인쇄 / PDF':'실시규정 인쇄 / PDF',async()=>{
       if(!validate())return;
       const root=$('div'),style=$('style','@page {size:A4 portrait;margin:0}');
       root.id='risk-print-page';root.className='rf-regulation';
-      const copy=makeRulePage(values,meta);
-      try{await copy.img.decode()}catch{warning.textContent='원본 양식을 불러오지 못했습니다. 다시 시도해 주세요.';return}
+      const copy=makeRulePages(values,meta);
+      try{await Promise.all(copy.images.map(img=>img.decode()))}catch{warning.textContent='원본 양식을 불러오지 못했습니다. 다시 시도해 주세요.';return}
       if(!parent.isConnected)return;
-      root.append(copy.page);document.getElementById(root.id)?.remove();document.body.append(root);document.head.append(style);
+      root.append(...copy.pages);document.getElementById(root.id)?.remove();document.body.append(root);document.head.append(style);
       const cleanup=()=>{style.remove();root.remove()};
       window.addEventListener('afterprint',cleanup,{once:true});
       try{window.print()}catch(e){cleanup();throw e}
     });
-    toolbar.append($('span',onChange?'본문을 눌러 직접 수정하세요.':meta.stamp),zoom,print);
-    sheet.img.onerror=()=>{warning.textContent='양식을 불러오지 못했습니다. 연결을 확인하고 다시 열어 주세요.'};
-    preview.append(sheet.page);parent.append(toolbar,warning,preview);
+    toolbar.append($('span',onChange?'총 2쪽 · 본문을 눌러 수정하세요. ‘항목명 | 내용’ 형식으로 입력하면 두 칸으로 정렬됩니다.':meta.stamp),zoom,print);
+    for(const img of sheet.images)img.onerror=()=>{warning.textContent='양식을 불러오지 못했습니다. 연결을 확인하고 다시 열어 주세요.'};
+    preview.append(...sheet.pages);parent.append(toolbar,warning,preview);
     const ink=[];
     let signed=()=>({});
     if(role){
       const pad=$('details',null,'rf-sign-entry'),terms=$('label',null,'rf-rule-consent'),agree=$('input');
       const [left,mid,right]=slots[role];
       const open=button('서명',()=>{pad.open=true;pad.scrollIntoView({block:'center'})},'rf-sign-cell');
-      open.setAttribute('aria-label',slotNames[role]+' 서명란');position(open,mid+.65,104.4,right-mid-1.3,31.9);sheet.page.append(open);
+      open.setAttribute('aria-label',slotNames[role]+' 서명란');position(open,mid+.65,104.4,right-mid-1.3,31.9);sheet.pages[0].append(open);
       agree.type='checkbox';terms.append(agree,$('span',consent));
       const note=$('p'),change=()=>{
         open.textContent=ink.length?'서명 수정':'서명';meta.dirty?.();
@@ -415,8 +502,8 @@
       const change=()=>{dirty=true};
       if(!last&&!admin){
         wrap.append(message('승인된 공통규정이 없습니다. 사장 승인 후 본문이 표시됩니다.'));
-        const blank=makeRulePage({},{stamp:'미승인 · 빈 양식'});
-        wrap.append(blank.page);
+        const blank=makeRulePages({},{stamp:'미승인 · 빈 양식'});
+        wrap.append(...blank.pages);
       }
       for(const r of rules){
        const box=$('details',null,'rf-box rf-rule-copy'),ack=acks.find(a=>a.revision===r.revision);
