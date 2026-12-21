@@ -1,0 +1,83 @@
+'use strict';
+const assert=require('node:assert/strict'),{chromium}=require('playwright');
+const {tab,noOverflow}=require('./field-entry-table-browser.cjs');
+const setup=require('./risk-setup.cjs');
+(async()=>{
+ const f=await setup(),b=await chromium.launch({executablePath:process.env.CHROME_EXE,args:['--no-sandbox']});
+ try{
+ const fs=require('node:fs');
+ for(const name of ['20261217010000_policy_posters_and_folders','20261120090000_policy_management','20261126000001_policy_photo_only'])await f.db.exec(fs.readFileSync('supabase/migrations/'+name+'.sql','utf8'));
+ await f.db.exec("insert into private.enl_policy_posters(document_kind,pdf) values ('policy',decode('255044462d31','hex')),('objectives',decode('255044462d32','hex'))");
+ await f.db.exec(`update private.enl_platform_catalog set modules=(select jsonb_agg(case when item->>'key'='policy' then item || '{"roles":["safety","field","manager","executive"],"state":"live","enabled":true,"pilots":[]}'::jsonb else item end) from jsonb_array_elements(modules) item)`);
+ await f.db.query("insert into private.enl_org_templates values('v1',$1),('supervisor-appointment-v1',$1)",[require('fs').readFileSync('assets/banners/golf-r86.webp')]);
+ for(const [width,role] of [[1440,'safety'],[390,'field'],[320,'manager'],[820,'safety']]){
+  const {p,c}=await tab(b,width,role);
+  let discard=false,dialogs=0;
+  const errors=[];p.on('pageerror',e=>errors.push(e.message));p.on('dialog',d=>{dialogs++;return discard?d.accept():d.dismiss()});
+  await p.waitForFunction(()=>!!currentUser()&&!!window.enlPlatformHome);
+  await p.exposeFunction('docApi',async payload=>{
+   delete payload.actor;
+   const r=await f.call(role,JSON.parse(JSON.stringify(payload)));
+   if(!r.body.ok){console.log(payload.action,r.body.message);throw Error(r.body.message)}
+   return r.body;
+  });
+  await p.evaluate(()=>{
+   const base=window.enlIncidentApi;
+   const make=key=>({key,state:'live',roles:['field','manager','safety','executive'],enabled:true,canEnter:true,preview:false,pilots:[]});
+   window.enlIncidentApi=async b=>{
+    if(b.action==='platform_enter')return {ok:true,key:b.key,state:'live'};
+    if(b.action==='platform_catalog')return {ok:true,modules:['incident','organization','risk','policy'].map(make),services:['history','approvals','documents'].map(make),revision:1};
+    if(/^platform_(org|risk|policy)_/.test(b.action))return docApi(b);
+    return base(b);
+   };
+   document.querySelector('.platform-hub')?.remove();currentView='platform';window.enlRenderApp(currentUser());
+  });
+  const view=p.locator('.org-panel:not([hidden])');
+  const click=async css=>view.locator(css).first().click();
+  const wait=async css=>view.locator(css).first().waitFor({timeout:4500});
+  const back=()=>p.keyboard.press('Backspace');
+  const site='.org-site-card[data-site-id="qa-site"]';
+  const open=async key=>{await p.locator('.hub-document-menus [data-hub="feature:'+key+'"]').waitFor({state:'attached'});await p.evaluate(key=>document.querySelector('.platform-hub').activateWorkTab(key),key);await wait(site)};
+  const list=async css=>{
+   await noOverflow(p);assert.equal(await view.locator('.org-rail').count(),0);
+   assert(await view.locator(css).evaluateAll(nodes=>nodes.length>0&&nodes.every((n,i)=>{const r=n.getBoundingClientRect();return r.width>=n.parentElement.clientWidth-3&&(!i||r.top>nodes[i-1].getBoundingClientRect().bottom)})));
+  };
+  try{
+   await open('policy');await list('.org-site-card');await click(site);await wait('.policy-document-card');await list('.policy-document-card');
+   await click('.policy-document-card');await wait('.policy-poster');await p.goBack();await wait('.policy-document-card');await back();await wait(site);
+   await open('organization');await list('.org-site-card');await click(site);await wait('[data-doc=chart]');await list('.org-document-card');
+   await click('[data-doc=chart]');await wait('.org-chart-view');
+   await p.goBack();await wait('[data-doc=chart]');
+   await open('risk');await click(site);await wait('[data-risk-kind=event]');await list('.org-document-card');
+   if(process.env.SAVE_QA)await p.screenshot({path:'../nav-'+width+'.png'});
+   await click('[data-risk-kind=initial]');await wait('[data-risk-template=course]');await list('.org-document-card');
+   await click('[data-risk-template=office]');await wait('[data-risk-field=target]');await list('[data-rf-step]');if(process.env.SAVE_QA)await p.screenshot({path:'../editor-'+width+'.png'});
+   if(role!=='manager'){
+    const input=view.locator('[data-risk-field=target]');await input.fill('QA12');await back();assert.equal(await input.inputValue(),'QA1');
+   }
+   await click('[data-rf-step="2"]');await click('[data-rf-step="4"]');await back();await wait('[data-risk-field=workers]');
+   await p.goBack();await wait('[data-risk-field=target]');
+   if(role!=='manager'){
+    await p.goBack();await p.waitForFunction(()=>document.querySelector('[data-risk-field=target]')?.value==='QA1');
+    assert.equal(dialogs,1);discard=true;
+   }
+   await back();await wait('[data-risk-template=office]');
+   await p.goBack();await wait('[data-risk-kind=event]');
+   if(role!=='manager'){
+    await click('[data-risk-kind=event]');await wait('.rf-board');await view.getByText('수시평가 새로 작성').click();
+    await wait('[data-risk-template=office]');await click('[data-risk-template=office]');await wait('[data-risk-field=target]');
+    await p.goBack();await wait('[data-risk-template=office]');await back();await wait('.rf-board');await p.goBack();await wait('[data-risk-kind=event]');
+   }
+   await back();await wait(site);await p.goBack();await wait('[data-doc=chart]');
+   await back();await wait(site);await p.goBack();await p.locator('.platform-hub[data-workspace=policy]').waitFor();
+   await p.goBack();await p.locator('.platform-hub[data-workspace=home]').waitFor();
+   await p.evaluate(()=>document.querySelector('.platform-hub').activateWorkTab('document:incident'));
+   await wait('.org-site-card');await list('.org-site-card');await click('.org-site-card[data-site-id=s01]');await wait('.org-back');
+   if(await view.locator('.org-document-card').count())await list('.org-document-card');
+   await p.goBack();await wait('.org-site-card');await back();await p.locator('.platform-hub[data-workspace=home]').waitFor();
+   assert.deepEqual(errors,[]);console.log('PASS',role,width,'one-step navigation, unsaved guard, full-width rows');
+  }catch(e){console.log(errors,await p.evaluate(()=>[location.href,history.state,document.querySelector('.platform-hub')?.dataset.workspace,document.querySelector('.org-panel:not([hidden])')?.innerText.slice(0,250)]));throw e}
+  finally{await c.close()}
+ }
+ }finally{await b.close();await f.db.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

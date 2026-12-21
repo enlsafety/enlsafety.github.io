@@ -38,8 +38,8 @@
 .risk-editor .org-workflow .org-flow-step button{width:100%}
 .risk-editor .org-chart-detail>h4,.rf-board h4{margin:16px 0 8px;font-size:18px;color:#154876}
 .risk-editor .org-chart-detail>.risk-fields:not(:empty),.rf-box,.rf-evidence{border:1px solid #c7dbeb;border-radius:12px;padding:16px;margin:12px 0;background:#fff}
-.rf-tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px;margin:12px 0}
-#app .rf-tabs button{color:#284c6a;border:1px solid #c6d9e8;border-radius:8px;background:#f6fafd;font-size:14px;padding:8px;white-space:normal;min-width:0}
+.rf-tabs{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:10px 0 0}
+#app .rf-tabs button{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:10px;min-height:44px;width:100%;color:#284c6a;border:1px solid #c6d9e8;border-radius:8px;background:#f6fafd;font-size:14px;padding:8px;white-space:normal;min-width:0}
 #app .rf-tabs button.ready{background:#e8f7ed;color:#17643d;border-color:#93cbb0}
 #app .rf-tabs button[aria-pressed=true]{color:white;background:#125b97;border-color:#125b97}
 #app .rf-tabs button:hover,#app .rf-line:hover{box-shadow:inset 0 0 0 2px #598fbb}
@@ -60,9 +60,9 @@
 .risk-editor .risk-fields input,.risk-editor .risk-fields textarea{font-weight:400}
 .risk-editor .risk-fields input:is([type=date],[type=datetime-local]){appearance:none;min-width:0}
 @media(max-width:750px){
- .rf-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+
  .rf-box,.rf-evidence,.risk-editor .org-chart-detail>.risk-fields:not(:empty){padding:11px}
- .risk-editor .org-chart-upcoming,.risk-editor .org-chart-progress{max-height:105px;overflow:auto}
+ .rf-tabs button span{font-size:12px}
  .risk-editor .risk-row-head{gap:4px}
 }
 @media print{
@@ -75,3 +75,6 @@
 .risk-editor .rf-scope label{display:flex;align-items:center;gap:8px;padding:9px 4px;border-bottom:1px solid #dce6ed}
 .risk-editor .rf-scope input[type=checkbox]{width:20px;height:20px;min-height:20px;flex:none}
 .risk-editor .rf-scope+textarea{margin:12px 0;width:100%;min-height:65px}
+
+#app .risk-editor .org-workflow{border-width:1px;padding:12px}
+.risk-editor .org-chart-detail{scroll-margin-top:90px}

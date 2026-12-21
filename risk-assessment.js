@@ -14,7 +14,7 @@
   };
   function mount(host,user,api,sameUser){
     const admin=user.role==='safety';
-    let panel,rail,railBody,main,view,sites=[],candidates=[],selected=null,docOpen=false;
+    let panel,main,view,sites=[],candidates=[],selected=null,docOpen=false;
     let sequence=0,busy=false,enabled=false,listFlight,editor=null,selectedKind=null;
     let lastList=null,listedAt=0;
     function readList(force=false){
@@ -30,7 +30,7 @@
             const active=sites.filter(s=>s.active!==false),E=window.enlDocumentEvidence;
             host.setDocumentApprovalState?.('risk',active.filter(s=>E.aggregate(Object.values(s.documentStates||{}))!=='approved').length,'위험성평가 작성 상태',active.length,'평가 완료',active.filter(s=>E.aggregate(Object.values(s.documentStates||{}))!=='empty').length);
             if(main?.querySelector('.org-site-grid'))drawSites();
-            if(railBody)drawRail();
+            if(view)drawSummary();
           }
           return result;
         }).finally(()=>{if(listFlight===flight)listFlight=null;});
@@ -43,14 +43,14 @@
     const canLeave=()=>!busy&&(!editor||editor.canLeave());
     function closeEditor(){editor?.destroy();editor=null;}
     function closeManager(){view?.closeManager();}
-    function leave(){sequence++;closeEditor();closeManager();selected=null;docOpen=false;view=main=railBody=null;panel?.replaceChildren();}
+    function leave(){sequence++;closeEditor();closeManager();selected=null;docOpen=false;view=main=null;panel?.replaceChildren();}
     function catalog(item){
       enabled=roles.includes(user.role)&&!!item&&item.enabled!==false&&item.state!=='hidden'&&item.canEnter!==false&&(item.state==='live'||item.preview);
       if(enabled)readList().catch(()=>{});
       if(!enabled){lastList=null;host.setRiskPending?.([]);host.setTaskCount?.('risk',0);if(panel)panel.hidden=true;}
     }
     function selectedSite(){return sites.find(s=>s.site_id===selected);}
-    function drawRail(){view?.paintRail(sites,selected,docOpen?selectedKind:null)}
+    function drawSummary(){view?.paintSummary(sites,selected,docOpen?selectedKind:null)}
     function drawSites(){view?.paintSites(sites)}
     function drawDocuments(site){view?.paintDocuments(site)}
     const F=window.enlRiskFlow;
@@ -71,7 +71,7 @@
      });
     }
     function back(site){
-     return button('← 평가구분 선택',()=>{if(!canLeave())return;++sequence;closeEditor();docOpen=false;selectedKind=null;drawRail();drawDocuments(selectedSite()||site);},'org-back');
+     return button('← 평가구분 선택',()=>{if(!canLeave())return;++sequence;closeEditor();docOpen=false;selectedKind=null;drawSummary();drawDocuments(selectedSite()||site);},'org-back');
     }
     function management(site,kind,data,seq){
      const title=menu.find(m=>m[0]===kind)[1],wrap=$('div',null,'risk-editor rf-board');
@@ -153,18 +153,17 @@
      }
      if(!count)wrap.append(message('등록된 내역이 없습니다.'));
     }
-    function choose(siteId){
+    function choose(siteId,force=false){
       if(!canLeave())return;
       ++sequence;closeEditor();closeManager();docOpen=false;selectedKind=null;
-      selected=siteId===selected?null:siteId;
-      drawRail();
+      selected=!force&&siteId===selected?null:siteId;
+      drawSummary();
       const site=selectedSite();
       if(site)drawDocuments(site);else drawSites();
     }
-    async function chooseType(site,kind,period,incident){
+    async function chooseType(site,kind,period,incident,direct=false){
       if(!canLeave())return;
-      closeEditor();closeManager();selected=site.site_id;selectedKind=kind;docOpen=true;drawRail();
-      if(innerWidth<=750)rail.open=false;
+      closeEditor();closeManager();selected=site.site_id;selectedKind=kind;docOpen=true;drawSummary();
       const year=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'}).slice(0,4);
       const board=!F.kinds[kind]||kind==='event'&&!period;
       period=kind==='initial'?'initial':period||year;
@@ -172,14 +171,21 @@
       try{
         if(board){
           const data=await api({action:kind==='rules'?'platform_risk_rule_list':'platform_risk_overview',siteId:site.site_id});
-          if(sameUser()&&seq===sequence)management(site,kind,data,seq);
+          if(sameUser()&&seq===sequence){
+            management(site,kind,data,seq);
+            if(direct&&host.returnToOrigin)main.firstChild.replaceWith(button('← 이전 화면',()=>{if(canLeave())host.returnToOrigin()},'org-back'));
+          }
           return;
         }
         const result=await api({action:'platform_risk_documents',siteId:site.site_id,kind,period});
         if(!sameUser()||seq!==sequence)return;
         const head=$('div',null,'org-page-title');head.append($('h3',site.site_name+' / '+F.kinds[kind]+' 위험성평가'),message(menu.find(m=>m[0]===kind)[2]));
-        main.replaceChildren(button('← 평가구분 선택',()=>{if(canLeave()){closeEditor();docOpen=false;selectedKind=null;drawRail();drawDocuments(site);}},'org-back'),head);
-        if(kind==='event')main.append(button('수시평가 목록',()=>chooseType(site,'event'),'org-back'),message(incident?'연결 사고 · '+incident.day+' / '+(incident.event||incident.category):'평가할 업무를 선택하세요.'));
+        main.replaceChildren(button('← 평가구분 선택',()=>{if(canLeave()){closeEditor();docOpen=false;selectedKind=null;drawSummary();drawDocuments(site);}},'org-back'),head);
+        if(kind==='event'){
+          const previous=button('← 수시평가 목록',()=>chooseType(site,'event'),'org-back');
+          main.firstChild.replaceWith(previous);
+          main.append(message(incident?'연결 사고 · '+incident.day+' / '+(incident.event||incident.category):'평가할 업무를 선택하세요.'));
+        }
         if(kind==='regular'){
           const label=$('label','평가연도','risk-period'),select=$('select');select.dataset.riskYear='';
           const years=[...new Set([year,String(Number(year)+1),String(Number(year)-1),period,...result.years])].sort().reverse();
@@ -196,7 +202,11 @@
     }
     function openEditor(site,kind,period,templateId,incident,from){
       if(!canLeave())return;closeEditor();
-      editor=window.enlRiskEditor(main,{site,kind,period,templateId,user,incident,phases,isCurrent:sameUser,onSaved:()=>{listedAt=0;readList(true).catch(()=>{});},onBack:()=>{closeEditor();chooseType(site,from||kind,from||kind==='event'?undefined:period);}},api);
+      editor=window.enlRiskEditor(main,{site,kind,period,templateId,user,incident,phases,isCurrent:sameUser,onSaved:()=>{listedAt=0;readList(true).catch(()=>{});},onBack:()=>{
+        if(from==='pending'&&host.returnToOrigin){host.returnToOrigin();return}
+        closeEditor();
+        chooseType(site,from||kind,from?undefined:period,incident);
+      }},api);
     }
     function manage(action,mobile){
       view.manage(action,mobile,{site:selectedSite(),candidates,canLeave,
@@ -216,15 +226,15 @@
       const token=++sequence;
       view=window.enlDocumentWorkspace(panel,{title:'위험성평가',admin,onManage:manage,onFolder:choose,onDocument:chooseType,
         describe,state:site=>window.enlDocumentEvidence.aggregate(Object.values(site.documentStates||{})),
-        decorate:(b,s,item,compact)=>{if(!compact)b.dataset.riskKind=item.key},intro:'사업장을 선택하면 실시규정과 최초·정기·수시평가를 관리할 수 있습니다.'});
-      ({rail,main,railBody}=view);
+        decorate:(b,s,item)=>{b.dataset.riskKind=item.key},intro:'사업장을 선택하면 실시규정과 최초·정기·수시평가를 관리할 수 있습니다.'});
+      ({main}=view);
       try{
         const result=await readList();
         if(!sameUser()||token!==sequence)return;
         sites=result.sites;
         candidates=Array.isArray(result.candidates)?result.candidates:[];
         selected=sites.find(s=>s.site_id===preferred)?.site_id||null;
-        drawRail();if(selected)drawDocuments(selectedSite());else drawSites();
+        drawSummary();if(selected)drawDocuments(selectedSite());else drawSites();
       }catch(err){
         if(sameUser()&&token===sequence)main.replaceChildren(message('사업장 폴더를 불러오지 못했습니다. 연결을 확인해 주세요.'),button('다시 불러오기',()=>open(preferred)));
       }
@@ -238,8 +248,8 @@
     return {catalog,canLeave,refresh:()=>enabled?readList(true):null,openPending(r){
       const site=sites.find(s=>s.site_id===r.site);
       if(!site||!onScreen())return;
-      if(r.kind==='rules')return chooseType(site,'rules');
-      selected=site.site_id;docOpen=true;selectedKind=r.kind;drawRail();openEditor(site,r.kind,r.period,r.template,null,'status');
+      if(r.kind==='rules')return chooseType(site,'rules',undefined,undefined,true);
+      selected=site.site_id;docOpen=true;selectedKind=r.kind;drawSummary();openEditor(site,r.kind,r.period,r.template,null,'pending');
     },canSuspend:()=>!busy&&(!editor||editor.canSuspend()),leave,open};
   }
   window.enlRiskAssessment=mount;

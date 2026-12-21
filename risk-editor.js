@@ -36,6 +36,7 @@
   let dirty=false,busy=false,alive=true,token=0,documentData,content,revision=0,latest=0,photos=new Map(),history=[],template;
   const F=window.enlRiskFlow,E=window.enlDocumentEvidence;
   let editor,note,summary,sectionSelect,rowsHost,tab='',step=0,flow,details,seq,phase,signBox,issueList;
+  const visits=[],versions=[];
   const staff=['field','safety'].includes(user.role);
   const fixes=()=>content.rows.filter(r=>!r.excluded&&['상','중'].includes(r.level));
   const errors=()=>F.issues(content,kind,period);
@@ -85,6 +86,7 @@
     flow=content.flow??={};
     if(!revision&&config.incident){flow.incident=config.incident.id;flow.trigger=String(config.incident.day||'').slice(0,10)+' '+(config.incident.event||'사고');}
     if(!revision&&result.ack)flow.rule='공통규정 제'+result.ack.revision+'판 · '+result.ack.actor+' 확인 / '+result.ack.detail;
+    if(dest===undefined)visits.length=0;
     step=dest??(phase==='draft'?Math.min(6,errors().findIndex(Boolean)<0?6:errors().findIndex(Boolean)):6);
     draw();if(success)note.textContent=success;
    }catch(e){if(current()&&seq===token)host.replaceChildren(el('p','평가서를 불러오지 못했습니다.','org-status'),btn('다시 불러오기',()=>load(selectedRevision)),btn('평가서 목록',()=>{if(canLeave())onBack();}));}
@@ -165,12 +167,29 @@
    editor.querySelector('.org-chart-field-goal').textContent=phase==='draft'?(dirty?'저장 전 입력 기준':'저장본 기준')+' · '+done+' / 9단계':phaseName();
    E.guide(editor,seq.guidance,null,phase==='draft'?(issueList[first]||'제출 전 내용을 확인하세요.'):phaseName());
    editor.querySelectorAll('[data-rf-step]').forEach((b,n)=>{
-    b.setAttribute('aria-pressed',String(step===n));b.classList.toggle('ready',n<6&&!issueList[n]);
+    const selected=step===6?Math.min(8,Math.max(6,done)):step,ready=n<6?!issueList[n]:n<done;
+    b.setAttribute('aria-pressed',String(selected===n));b.classList.toggle('ready',ready);
+    b.lastElementChild.textContent=ready?(n<6?'입력 완료':'완료'):selected===n?'현재 단계':n<6?'입력 필요':'대기';
    });
   }
-  function go(n){
+  function go(n,remember=true){
    if(busy)return;
-   step=Math.max(0,Math.min(6,n));page();editor.scrollIntoView({block:'start'});
+   const next=Math.max(0,Math.min(6,n));
+   if(remember&&next!==step){
+    visits.push(step);if(visits.length>100)visits.shift();
+   }
+   step=next;page();details.scrollIntoView?.({block:'start'});
+  }
+  function backStep(){
+   if(busy)return true;
+   const output=details.querySelector('.rf-output');
+   if(output?.childElementCount){output.replaceChildren();details.scrollIntoView?.({block:'start'});return true}
+   if(!visits.length&&versions.length){
+    if(canLeave()){const previous=versions.pop();load(previous.revision,'',previous.step)}
+    return true;
+   }
+   if(!visits.length)return false;
+   go(visits.pop(),false);return true;
   }
   function draw(){
    editor=el('section',null,'org-chart-view risk-editor');note=el('p','','risk-message');note.setAttribute('role','status');
@@ -180,15 +199,13 @@
    if(history.length){
     const select=el('select');select.dataset.riskHistory='';select.setAttribute('aria-label','저장 이력');
     for(const h of history)select.add(new Option(h.revision+'차 · '+new Date(h.saved_at).toLocaleString('ko-KR')+' · '+h.actor_name+' · '+(config.phases?.[h.phase]||h.state),String(h.revision)));
-    select.value=String(revision);select.onchange=()=>{if(canLeave())load(Number(select.value));else select.value=String(revision)};header.append(select);
+    select.value=String(revision);select.onchange=()=>{if(canLeave()){versions.push({revision,step});load(Number(select.value))}else select.value=String(revision)};header.append(select);
    }
    if(revision!==latest)header.append(el('p','이전 저장본 · 조회 전용','org-status'));
    else if(!writable()&&phase==='draft')header.append(el('p','조회 전용','org-status'));
-   seq=E.sequence(tools,'위험성평가',F.names,'실제 수행 내용을 입력하세요.');
-   F.names.forEach((name,n)=>seq.card(n+1,n<6?'현장·안전관리자':n===6?'현장소장':n===7?'안전관리자':'사장','input',btn(n<6?'입력 확인':'검토하기',()=>go(n))));
-   const tabs=el('div',null,'rf-tabs');
-   F.names.slice(0,7).forEach((t,n)=>{const b=btn((n+1)+'. '+(n===6?'검토·결재':t),()=>go(n));b.dataset.rfStep=n;tabs.append(b)});
-   header.append(tabs,note);
+   seq=E.sequence(tools,'위험성평가',F.names,'실제 수행 내용을 입력하세요.',{navigate:go});
+   editor.backStep=backStep;
+   header.append(note);
    details=el('div',null,'org-chart-detail');editor.append(header,tools,details);host.replaceChildren(editor);page();
   }
   function page(){
@@ -263,7 +280,7 @@
    if(step===6)review();
    progress();
    const actions=el('div',null,'risk-save-actions rf-controls');
-   if(step)actions.append(btn('이전',()=>go(step-1)));
+   if(step||visits.length)actions.append(btn('이전',()=>{if(!backStep())go(step-1,false)}));
    if(writable())actions.append(btn('임시저장',()=>save('draft'),'org-primary'));
    if(step<6)actions.append(btn('다음',()=>go(step+1)));
    details.append(actions);

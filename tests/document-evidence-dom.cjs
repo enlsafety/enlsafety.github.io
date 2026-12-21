@@ -50,7 +50,7 @@ async function until(fn){for(let i=0;i<400;i++){if(fn())return;await pause();}as
    if(kind==='certificate'){await until(()=>d.querySelectorAll('.cert-photo img').length===2);button('수료증 제출').click();await until(()=>d.querySelector('.cert-record'));button('첨부파일 및 저장 이력').click();}
    await until(()=>d.querySelector('.enl-proof-thumb'));
    assert.equal(d.querySelector('.enl-submission-complete'),null,'submission alone does not turn approval green');
-   assert.ok(d.querySelector('.org-folder .org-state.progress,.policy-folder .policy-document-dot.is-progress'),kind+' pending site uses orange progress');
+   assert.ok(d.querySelector('.org-list-bar .org-state.progress'),kind+' pending site uses orange progress');
    assert.ok(calls.some(b=>b.photo===photo||b.photos?.length===2),kind+' submits photos');
   }
   for(const kind of ['chart','appointment','certificate','policy','objectives']){
@@ -64,9 +64,10 @@ async function until(fn){for(let i=0;i<400;i++){if(fn())return;await pause();}as
    assert.equal(check.disabled,false);assert.equal(check.checked,false);check.checked=true;check.dispatchEvent(new w.Event('change'));assert.equal(approve.disabled,false);
    approve.click();await until(()=>kind==='certificate'?d.querySelector('.cert-record')?.textContent.includes('안전관리자 승인 완료'):button('확인완료')?.textContent.startsWith('✓'));
    if(kind==='certificate'){
-    await until(()=>d.querySelector('.org-submenu [data-doc="certificate"] .is-approved'));
     assert.ok(d.querySelector('.cert-flow .enl-submission-complete'),'confirmation action becomes green immediately');
     assert.ok(d.querySelector('.cert-record .enl-submission-complete'),'submitted evidence becomes green');
+    d.querySelector('.org-back').click();
+    await until(()=>d.querySelector('.org-document-card[data-doc="certificate"] .is-approved'));
    }
   }
   const {w,d}=await mount('field','chart'),E=w.enlDocumentEvidence;
@@ -74,9 +75,9 @@ async function until(fn){for(let i=0;i<400;i++){if(fn())return;await pause();}as
   for(const states of [['draft','empty'],['approved','empty'],['approved','pending']])assert.equal(E.aggregate(states),'progress');
   assert.equal(E.aggregate(['approved','approved','approved','unimplemented']),'approved');
   assert.equal(E.complete('field','pending'),false);
-  assert.ok(d.querySelector('.org-folder .org-state.approved'),'all implemented organization documents approved turns folder green');
-  assert.match(d.querySelector('.org-folder .org-state').textContent,/반기 확인완료/);
-  assert.ok(d.querySelector('[data-doc=evaluation]').disabled);
+  assert.ok(d.querySelector('.org-list-bar .org-state.approved'),'all implemented organization documents approved turns folder green');
+  assert.match(d.querySelector('.org-list-bar .org-state').textContent,/반기 확인완료/);
+  d.querySelector('.org-back').click();assert.ok(d.querySelector('[data-doc=evaluation]').disabled);
   console.log('PASS real DOM/API photo drops across five forms, multi-photo review, PDF rejection, strict approval checks and excluded unimplemented items');
  }finally{dom?.window.close();await f.db.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

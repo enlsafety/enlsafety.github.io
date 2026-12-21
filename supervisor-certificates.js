@@ -160,7 +160,7 @@
       }
       paintPhotos();
       const save=el('button',doc?'수료증 수정 제출':'수료증 제출','org-primary');save.type='submit';save.disabled=!writable;
-      const close=button('닫기',()=>{if(canChange()){setDirty(false);render();}});
+      const close=button('닫기',()=>{if(canChange()){setDirty(false);render();}});close.dataset.stepBack='';
       let reviewLabel,review,approve;
       function guideEditor(){
         if(!form.isConnected)return;

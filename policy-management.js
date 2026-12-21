@@ -98,7 +98,7 @@ function mount(host,u,api,sameUser){
       return {key,label,schedule:settings.year+'년 · 시행일 '+date(settings.date),description:steps[state]||steps.empty,state};
     });
   }
-  function rail(){view.paintRail(sites,siteId,kind)}
+  function paintSummary(){view.paintSummary(sites,siteId,kind)}
   function documentsPage(){
     if(!main||busy)return;
     chooseSite(siteId,true);
@@ -106,7 +106,7 @@ function mount(host,u,api,sameUser){
   function chooseSite(id,force=false){
     if(busy||!view)return;
     request++;view.closeManager();
-    siteId=force||siteId!==id?id:null;kind=null;rail();
+    siteId=force||siteId!==id?id:null;kind=null;paintSummary();
     if(current())view.paintDocuments(current());else view.paintSites(sites);
   }
   function manage(action,mobile){
@@ -132,7 +132,7 @@ function mount(host,u,api,sameUser){
       sites=(result.sites||[]).map(s=>({...s,site_id:s.siteId,site_name:s.siteName,folder_name:s.folderName}));
       candidates=result.candidates||[];settings=result.settings;
       siteId=sites.some(s=>s.siteId===oldSite)?oldSite:null;kind=siteId?oldKind:null;
-      approvalTotal=sites.filter(s=>s.active!==false).length;needCount=sites.filter(hasWork).length;approvalPending=sites.filter(s=>s.active!==false&&!allComplete(s)).length;approvalProgress=sites.filter(s=>s.active!==false&&aggregate(s)!=='empty').length;badges();head();rail();
+      approvalTotal=sites.filter(s=>s.active!==false).length;needCount=sites.filter(hasWork).length;approvalPending=sites.filter(s=>s.active!==false&&!allComplete(s)).length;approvalProgress=sites.filter(s=>s.active!==false&&aggregate(s)!=='empty').length;badges();head();paintSummary();
       if(siteId&&kind)await chooseDocument(kind);
       else if(siteId)view.paintDocuments(current());else view.paintSites(sites);
     }catch(e){if(seq===request&&main){main.replaceChildren(status('최신화 현황을 불러오지 못했습니다.'),btn('다시 불러오기',()=>reload(preserve)));}}
@@ -171,7 +171,7 @@ function mount(host,u,api,sameUser){
   }
   async function chooseDocument(doc){
     const s=current();if(!s||!settings)return;
-    view.closeManager();kind=doc;rail();const seq=++request;
+    view.closeManager();kind=doc;paintSummary();const seq=++request;
     main.replaceChildren(status('경영방침 및 목표 원본 양식을 불러오는 중입니다.'));
     try{
       const data=await api({action:'platform_policy_open',siteId:s.siteId,kind:doc,includePoster:true});
@@ -285,8 +285,8 @@ function mount(host,u,api,sameUser){
     view=window.enlDocumentWorkspace(panel,{title:make('div',null,'policy-panel-head'),admin,onManage:manage,
       onFolder:chooseSite,onDocument:(_,key)=>{if(!busy)chooseDocument(key)},describe,state:aggregate,
       intro:'사업장을 선택하면 경영방침과 목표를 출력하고 게시 사진을 제출·확인할 수 있습니다.',
-      decorate:(b,s,item,compact)=>b.classList.add(compact?'policy-rail-child':'policy-document-card')});
-    main=view.main;view.rail.classList.add('policy-rail');
+      decorate:b=>b.classList.add('policy-document-card')});
+    main=view.main;
     siteId=preferred||null;kind=null;await reload(!!preferred);
   }
   return {open,catalog,leave,canLeave,canSuspend,badges};

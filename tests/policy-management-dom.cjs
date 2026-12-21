@@ -26,7 +26,8 @@ async function waitFor(fn){for(let i=0;i<200;i++){if(fn())return;await tick();}a
    const ui=w.enlPolicyManagement(w.document.getElementById('app'),{role},api,()=>true);
    ui.catalog({enabled:true,state:'live',canEnter:true});await ui.open();
    const d=w.document;
-   d.querySelector('.org-folder[data-site-id="qa-site"]').click();
+   d.querySelector('.org-site-card[data-site-id="qa-site"]').click();
+   assert.equal(d.querySelectorAll('.org-document-card .org-document-dot').length,2);
    d.querySelectorAll('.policy-document-card')[kind==='policy'?0:1].click();
    await waitFor(()=>d.querySelector('.policy-poster canvas'));
    return {w,d,ui};
@@ -38,9 +39,9 @@ async function waitFor(fn){for(let i=0;i<200;i++){if(fn())return;await tick();}a
    assert.equal(button(d,'출력물 사진 제출').disabled,role!=='field');
    assert.equal(button(d,'확인완료').disabled,true);
    assert.equal(d.querySelectorAll('.policy-flow-steps [data-action-state=required]').length,role==='field'?2:0);
-   assert.equal(d.querySelectorAll('.org-submenu .org-document-dot').length,2);
+   assert.equal(d.querySelector('.org-rail'),null);
    assert.equal(d.querySelector('.policy-document-layout').firstChild.classList.contains('org-workflow'),true);
-   assert.equal(d.querySelector('[data-folder-action=rename]').disabled,true);
+   assert.equal(d.querySelector('[data-folder-action=rename]'),null);
    w.print=()=>{assert.ok(d.querySelector('#enl-policy-print-page canvas'));w.dispatchEvent(new w.Event('afterprint'));};
    button(d,'출력하기').click();assert.equal(d.querySelector('#enl-policy-print-page'),null);
   }
@@ -81,8 +82,10 @@ async function waitFor(fn){for(let i=0;i<200;i++){if(fn())return;await tick();}a
   await waitFor(()=>state.d.querySelector('.policy-document-heading').textContent.includes('최신화 완료'));
   assert.equal(button(state.d,'확인완료').disabled,true);
   assert.equal(state.d.querySelectorAll('.policy-flow-steps [data-action-state=required]').length,0);
-  assert.equal(state.d.querySelectorAll('.policy-rail-child')[0].querySelector('.org-document-dot.is-approved')?.textContent,'✓','approved policy shows green check');
-  assert.ok(state.d.querySelectorAll('.policy-rail-child')[1].querySelector('.org-document-dot'),'objectives remain incomplete');
+  state.d.querySelector('.org-back').click();
+  assert.equal(state.d.querySelectorAll('.policy-document-card')[0].querySelector('.org-document-dot.is-approved')?.textContent,'✓','approved policy shows green check');
+  assert.ok(state.d.querySelectorAll('.policy-document-card')[1].querySelector('.org-document-dot'),'objectives remain incomplete');
+  state.d.querySelector('.policy-document-card').click();await waitFor(()=>state.d.querySelector('.policy-poster canvas'));
   button(state.d,'전체 수정').click();
   let form=state.d.querySelector('dialog form');form.elements.year.value='2027';form.elements.date.value='2027-01-01';
   form.dispatchEvent(new state.w.Event('submit',{cancelable:true}));

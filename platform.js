@@ -36,6 +36,10 @@
     currentView=view;window.renderShell(u);
   }
   window.enlReturnToPlatform=u=>{
+    const frame=document.querySelector('.app-shell')?.enlWorkspaceFrame;
+    if(frame?.querySelector('.org-panel:not([hidden])')&&frame.activateWorkTab){
+      frame.activateWorkTab('home');return;
+    }
     if(document.querySelector('#view form:not(.activity-filters):not(.activity-history form)')&&!confirm('현재 입력 화면을 벗어나 통합 메인으로 이동할까요?'))return;
     if(history.state?.enlModuleEntry===sessionKey(u)){history.back();return;}
     go('platform',u);
@@ -43,6 +47,10 @@
   window.addEventListener('popstate',ev=>{
     if(document.querySelector('.app-shell')?.enlWorkspaceFrame?.boardHistory?.(ev.state))return;
     const u=currentUser?.();if(!u||ev.state?.enlHub!==sessionKey(u))return;
+    if(window.enlBackWithinView?.(u)){
+      if(currentView!=='platform')history.pushState({enlModuleEntry:sessionKey(u)},'');
+      return;
+    }
     if(document.querySelector('dialog[open],#modalRoot .modal,#view form:not(.activity-filters):not(.activity-history form)')&&
       !confirm('현재 화면을 벗어나 통합 메인으로 이동할까요?')){history.pushState({enlModuleEntry:sessionKey(u)},'');return;}
     if(document.querySelector('#modalRoot .modal'))window.closeModal?.();

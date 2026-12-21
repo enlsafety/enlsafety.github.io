@@ -577,8 +577,8 @@
     if(!sameUser())return {};
     const panel=[...host.querySelectorAll('[data-list-workspace]')].find(n=>n.dataset.listWorkspace===active);
     const site=active==='personnel'?document.getElementById('registrationSite')?.value:
-      panel?.querySelector('.org-folder[aria-expanded=true]')?.dataset.siteId;
-    return {key:active,site,doc:panel?.querySelector('.org-submenu [aria-current=page]')?.dataset.doc,
+      panel?.dataset.siteId;
+    return {key:active,site,doc:panel?.dataset.docKey,
       schedule:panel?._schedule?.snapshot(),tab:document.querySelector('#view [data-sa415-tab].on')?.dataset.sa415Tab,
       card:active==='safetyCard'?history.state?.enlCard?.id:undefined,
       post:boards[active]&&history.state?.enlBoardPost?.key===active?history.state.enlBoardPost.id:undefined};
@@ -588,10 +588,43 @@
     if(resume?.riskEntry&&sameUser()&&active===key)return tool.openPending?.(resume.riskEntry);
     if(!resume?.doc||!sameUser()||active!==key)return;
     const panel=host.querySelector('[data-list-workspace="'+key+'"]');
-    const choice=[...panel.querySelectorAll('.org-submenu [data-doc]')].find(b=>
+    const choice=[...panel.querySelectorAll('.org-document-card[data-doc]')].find(b=>
       b.dataset.owner===resume.site&&b.dataset.doc===resume.doc);
     if(choice&&!choice.disabled)choice.click();
   }
+  // Retained work tabs all share the same shell URL. Keep visits scoped to this signed-in frame.
+  const previousTabs=[];
+  let goingBack=false;
+  host.returnToOrigin=async()=>{
+    if(goingBack||!sameUser())return;
+    goingBack=true;
+    try{
+      while(previousTabs.length){
+        const key=previousTabs.pop();
+        if(key===active||!opened.includes(key))continue;
+        if(await selectTab(key,false,'all',false,undefined,true))return;
+        previousTabs.push(key);return;
+      }
+      if(active!=='home')await selectTab('home',false,'all',false,undefined,true);
+    }finally{goingBack=false}
+  };
+  host.backOne=()=>{
+    if(!sameUser()||active==='home')return false;
+    if(goingBack)return true;
+    const panel=[...host.querySelectorAll('[data-list-workspace]')].find(n=>!n.hidden&&n.dataset.listWorkspace===active);
+    if(panel?.backOne){
+      if(window.ENLProcessing?.active()||window.enlIncidentSaveInProgress?.())return true;
+      const dialog=panel.querySelector('dialog[open]');
+      if(dialog){dialog.requestClose?dialog.requestClose():dialog.close();return true}
+      if(window.enlUiModalBusy?.()||document.querySelector('dialog[open],#modalRoot .modal'))return true;
+      if(panel.backOne())return true;
+      host.returnToOrigin();return true;
+    }
+    if(currentView==='platform-tool'&&!panel?.querySelector('.hub-board-post')&&active!=='safetyCard'&&!document.querySelector('dialog[open],#modalRoot .modal')){
+      host.returnToOrigin();return true;
+    }
+    return false;
+  };
   function showTab(key,historyScope='all',fromMenu=false,resume){
     if(active==='incident')incidentView=currentView;
     if(key==='inquiry'&&key!==active)inquiryOrigin=active;
@@ -625,7 +658,7 @@
     if(key==='home'){renderArtwork(host);loadContent();loadRecent();loadBanners();}
     window.scrollTo(0,0);
   }
-  async function selectTab(key,closing=false,historyScope='all',fromMenu=false,resume){
+  async function selectTab(key,closing=false,historyScope='all',fromMenu=false,resume,back=false){
     if(key==='safetyCard'&&fieldAccount||key==='personnel'&&!canRegister())return false;
     if(key==='boardAll')key='bulletins';
     if(key==='safetyCard'&&!safetyCards){status.textContent='안전관리카드를 불러오지 못했습니다. 새로고침해 주세요.';return false;}
@@ -646,6 +679,11 @@
     if(token!==request||!sameUser())return false;
     if(key!==active&&!canLeave(true))return false;
     if(fromMenu&&opened.includes(key)&&!canLeave(false,key))return false;
+    if(key==='home')previousTabs.length=0;
+    else if(!back&&!closing&&active!==key){
+      previousTabs.push(active);
+      if(previousTabs.length>60)previousTabs.shift();
+    }
     showTab(key,historyScope,fromMenu,resume);return true;
   }
   async function closeTab(key){
@@ -657,6 +695,7 @@
     }else ++request;
     const remove=opened.indexOf(key);if(remove<0||active===key)return;
     opened.splice(remove,1);discardTabState(key);
+    for(let i=previousTabs.length-1;i>=0;i--)if(previousTabs[i]===key)previousTabs.splice(i,1);
     paintTabs();strip.querySelector('[aria-current]')?.focus({preventScroll:true});
   }
   function discardTabState(key){
@@ -894,11 +933,11 @@
       onDocument:(_,id)=>openIncident(id),
       onFolder(id,force){
         selected=force||selected!==id?id:null;
-        panel.dataset.selected=selected||'';view.paintRail(rows,selected);
+        panel.dataset.selected=selected||'';view.paintSummary(rows,selected);
         if(selected)view.paintDocuments(sites.get(selected));else view.paintSites(rows);
       }
     });
-    panel.dataset.selected=selected||'';view.paintRail(rows,selected);
+    panel.dataset.selected=selected||'';view.paintSummary(rows,selected);
     if(selected)view.paintDocuments(sites.get(selected));else view.paintSites(rows);
   }
   function scopedIncidents(){return (data.incidents||[]).filter(i=>!i.bulkInvalidation?.active&&(!['field','worker'].includes(u.role)||String(i.siteId)===String(u.siteId)))}
@@ -1091,7 +1130,11 @@
       if(!safetyCards.canLeave()){history.pushState({enlModuleEntry:userKey},'');safetyCards.remember();return true;}
       selectTab('home');return true;
     }
-    if(active==='organization'&&state?.enlHub===userKey&&org&&!org.canLeave()){history.pushState({enlModuleEntry:userKey},'');return true;}
+    if(state?.enlHub===userKey&&host.backOne()){
+      // The shell stores one browser entry per module, so re-arm it while there are inner pages.
+      if(active!=='home')history.pushState({enlModuleEntry:userKey},'');
+      return true;
+    }
     if(!boards[active]||!sameUser())return false;
     const entry=state?.enlBoardPost;
     if(entry&&entry.owner===userKey&&entry.key===active){

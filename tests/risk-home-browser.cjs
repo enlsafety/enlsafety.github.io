@@ -20,7 +20,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{tab
    document.querySelector('.platform-hub')?.remove();currentView='platform';window.enlRenderApp(currentUser());
   });
   const row=p.locator('[data-list=approvals] .hub-approval-row').filter({hasText:'검수 사업장'});
-  try{await row.click();await p.getByRole('button',{name:'안전관리자 승인',exact:true}).waitFor();await noOverflow(p);assert.deepEqual(errors,[])}
+  try{await row.click();await p.getByRole('button',{name:'안전관리자 승인',exact:true}).waitFor();await noOverflow(p);await p.goBack();await row.waitFor();assert.deepEqual(errors,[])}
   catch(e){console.log(errors,await p.locator('body').innerText().then(s=>s.slice(-470)));throw e}
   await c.close();
  }

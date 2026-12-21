@@ -66,7 +66,7 @@ function guide(view,notice,target,message){
   notice.replaceChildren(jump);
 }
 // A single progress display for all three documents. The caller owns permissions and actions.
-function sequence(workflow,title,names,goal){
+function sequence(workflow,title,names,goal,{navigate}={}){
   const guidance=make('p',null,'org-flow-guidance'),fieldGoal=make('p',null,'org-chart-field-goal');
   const progress=make('ol',null,'org-chart-progress'),upcoming=make('ol',null,'org-chart-upcoming');
   const flow=make('div',null,'org-flow-steps');
@@ -82,8 +82,16 @@ function sequence(workflow,title,names,goal){
     if(index)upcoming.append(next);
     return {done,text,next,label};
   });
+  if(navigate){
+    progress.remove();upcoming.remove();flow.classList.add('rf-tabs');
+    rows.forEach(({label},i)=>{
+      const b=button(label,()=>navigate(i));b.dataset.rfStep=i;
+      b.append(make('span'));flow.append(b);
+    });
+  }
   function show(completed,{historic=false,requested=false}={}){
     const step=historic||completed===names.length?0:completed+1;
+    if(navigate)return step;
     rows.forEach(({done,next,text,label},i)=>{
       done.hidden=i>=completed;
       next.hidden=i+1<=step;
@@ -119,19 +127,16 @@ function createWorkspace(panel,{title,admin=false,onManage,onFolder,onDocument,d
   const el=make,ns='http://www.w3.org/2000/svg';
   const button=(text,fn,cls)=>{const b=el('button',text,cls);b.type='button';b.onclick=fn;return b};
   const status=text=>{const node=el('p',text,'org-status');node.setAttribute('role','status');return node;};
-  const layout=el('div',null,'org-workspace'),rail=el('details',null,'org-rail');
-  const railBody=el('nav',null,'org-rail-list'),main=el('div',null,'org-main');
+  const layout=el('div',null,'org-workspace'),main=el('div',null,'org-main');
+  const bar=el('div',null,'org-list-bar'),totals=el('span',null,'org-summary'),badge=el('span');
   panel.classList.add('org-panel');
-  rail.open=true;railBody.setAttribute('aria-label','사업장별 서류');
-  railBody.append(status('사업장 폴더를 불러오는 중입니다.'));
-  rail.append(el('summary','사업장 폴더'),el('p','','org-summary'),railBody);
-  main.append(status('사업장을 선택해 주세요.'));
-  layout.append(rail,main);panel.replaceChildren(typeof title==='string'?el('h2',title):title,layout);
-  if(onManage){
-    const tools=el('div',null,'org-manage-tools');
-    const mobile=el('details',null,'org-mobile-management'), mobileTools=el('div',null,'org-manage-tools');
-    mobile.append(el('summary','폴더 관리'),mobileTools);
-    layout.before(mobile);
+  panel.dataset.siteId='';panel.dataset.docKey='';
+  main.append(status('사업장 폴더를 불러오는 중입니다.'));
+  bar.append(totals,badge);layout.append(main);
+  panel.replaceChildren(typeof title==='string'?el('h2',title):title,bar,layout);
+  if(onManage&&admin){
+    const manageBox=el('details',null,'org-management'),tools=el('div',null,'org-manage-tools');
+    manageBox.append(el('summary','폴더 관리'),tools);bar.append(manageBox);
     tools.setAttribute('role','group');tools.setAttribute('aria-label','사업장 폴더 관리');
     for(const [key,title,path] of [
       ['create','생성','M3 8h10M8 3v10'],
@@ -143,14 +148,8 @@ function createWorkspace(panel,{title,admin=false,onManage,onFolder,onDocument,d
       icon.setAttribute('viewBox','0 0 16 16');icon.setAttribute('aria-hidden','true');stroke.setAttribute('d',path);
       icon.append(stroke);b.prepend(icon);tools.append(b);b.disabled=!admin;
       if(key!=='create')b.dataset.needsSite='';
-      const mobileButton=button(title,()=>onManage(key,true));
-      mobileButton.setAttribute('aria-label','폴더 '+title);mobileButton.dataset.mobileFolderAction=key;
-      if(key!=='create')mobileButton.dataset.needsSite='';
-      mobileTools.append(mobileButton);mobileButton.disabled=!admin;
     }
-    railBody.before(tools);
     tools.querySelectorAll('[data-needs-site]').forEach(b=>b.disabled=true);
-    mobileTools.querySelectorAll('[data-needs-site]').forEach(b=>b.disabled=true);
   }
   let managerForm;
   function closeManager(){managerForm?.remove();managerForm=null;}
@@ -174,7 +173,7 @@ function createWorkspace(panel,{title,admin=false,onManage,onFolder,onDocument,d
     }else form.append(status('「'+(site.folder_name||site.site_name)+'」 폴더를 목록에서 숨길까요? 이 메뉴에서만 숨겨지며 폴더를 다시 만들면 기존 이력을 볼 수 있습니다.'));
     if(action==='create'&&!candidates.length){submit.disabled=true;note.textContent='등록된 모든 사업장에 폴더가 있습니다.';}
     form.append(submit,button('취소',closeManager),note);
-    (mobile?panel.querySelector('.org-mobile-management .org-manage-tools'):rail.querySelector('.org-manage-tools')).after(form);
+    bar.querySelector('.org-manage-tools').after(form);
     form.onsubmit=async ev=>{
       ev.preventDefault();
       if(form.inert||!canLeave())return;
@@ -192,76 +191,101 @@ function createWorkspace(panel,{title,admin=false,onManage,onFolder,onDocument,d
   const collator=new Intl.Collator('ko-KR',{numeric:true,sensitivity:'base'});
   const name=s=>s.folder_name||s.site_name;
   const sorted=rows=>[...rows].sort((a,b)=>collator.compare(name(a),name(b)));
-  function folder(site,compact){
-    const b=button('',()=>onFolder(site.site_id,!compact),compact?'org-folder':'org-site-card');
+  let lastSite='',lastDoc='';
+  const intoView=()=>{if(panel.getBoundingClientRect().top<0)panel.scrollIntoView?.({block:'start'})};
+  main.addEventListener('click',e=>{
+    if(e.target.closest('.org-site-card,.org-document-card,.rf-line'))intoView();
+  },true);
+  function rememberFocus(el){
+    if(!el)return;
+    el.focus({preventScroll:true});el.scrollIntoView?.({block:'nearest'});
+  }
+  function siteLabel(site,work){
+    if(site.workLabel)return site.workLabel;
+    if(work==='closed')return '종료';
+    if(work==='none')return '해당 없음';
+    if(work==='approved'&&panel.dataset.listWorkspace==='risk')return '평가 완료';
+    return window.enlDocumentEvidence.status(work);
+  }
+  function folder(site){
+    const b=button('',()=>{lastSite=site.site_id;onFolder(site.site_id,true)},'org-site-card');
     b.dataset.siteId=site.site_id;
     const work=site.active===false?'closed':state(site);
     b.dataset.status=work;
-    const label=site.workLabel||(work==='closed'?'종료':work==='none'?'해당 없음':window.enlDocumentEvidence.status(work));
-    b.append(el(compact?'span':'strong',name(site)),el(compact?'small':'span',label,'org-state '+(work==='approved'?'approved':work==='empty'?'pending':['none','closed'].includes(work)?'':'progress')));
-    if(!compact)b.setAttribute('aria-label',name(site)+' 서류 메뉴 열기');
+    const label=siteLabel(site,work);
+    b.append(el('strong',name(site)),el('span',label,'org-state '+(work==='approved'?'approved':work==='empty'?'pending':['none','closed'].includes(work)?'':'progress')));
+    b.setAttribute('aria-label',name(site)+' 서류 메뉴 열기');b.setAttribute('aria-description',label);
     return b;
   }
-  function docButton(site,item,compact){
+  function docButton(site,item){
     const {key,label,disabled,schedule,description}=item;
-    const b=button('',disabled?null:()=>onDocument(site,key),compact?'':'org-document-card');
+    const b=button('',disabled?null:()=>{lastDoc=key;onDocument(site,key)},'org-document-card');
     b.disabled=!!disabled;b.dataset.doc=key;b.dataset.owner=site.site_id;
-    if(compact){b.textContent=label;b.title=schedule||label;}
-    else{
-      const heading=el('div',null,'org-document-heading');
-      heading.append(el('strong',label));
-      if(schedule)heading.append(el('span',schedule,'org-document-schedule'));
-      b.append(heading,el('span',description,'org-status'));
-    }
+    const heading=el('div',null,'org-document-heading');
+    heading.append(el('strong',label));
+    if(schedule)heading.append(el('span',schedule,'org-document-schedule'));
+    b.append(heading,el('span',description,'org-status'));
     if(item.state&&site.active!==false&&!disabled){
       const approved=item.state==='approved',text=item.statusLabel||window.enlDocumentEvidence.label('',item.state);
+      if(description!==text)b.append(el('span',text,'org-row-state'));
+      b.dataset.status=item.state;
       const dot=el('span',approved?'✓':null,'org-document-dot'+(approved?' is-approved':item.state==='empty'?'':' is-progress'));
       dot.setAttribute('role','img');dot.setAttribute('aria-label',text);dot.title=text;
       b.setAttribute('aria-description',text);b.append(dot);
     }
-    decorate?.(b,site,item,compact);
+    decorate?.(b,site,item);
     return b;
   }
-  function paintRail(rows,selected,doc){
-    rail.querySelector('summary').textContent='사업장 폴더 ('+rows.length+')';
-    const count=rows.filter(s=>s.active!==false&& !['approved','none'].includes(state(s))).length;
-    rail.querySelector('.org-summary').textContent=summary?.(rows)||'서류 승인 미완료 '+count+'곳';
-    const scroll=railBody.scrollTop,focus=railBody.contains(document.activeElement)?document.activeElement.dataset:null;
-    panel.querySelectorAll('[data-needs-site]').forEach(b=>b.disabled=!admin||!selected);
-    railBody.replaceChildren();
-    for(const s of sorted(rows)){
-      const expanded=s.site_id===selected,b=folder(s,true);
-      b.setAttribute('aria-expanded',String(expanded));railBody.append(b);
-      if(!expanded)continue;
-      const children=el('div',null,'org-submenu');
-      children.setAttribute('role','group');children.setAttribute('aria-label',name(s));
-      for(const item of describe(s)){
-        const sub=docButton(s,item,true);
-        if(doc===item.key)sub.setAttribute('aria-current','page');
-        children.append(sub);
-      }
-      railBody.append(children);
+  function paintSummary(rows,selected,doc){
+    panel.dataset.siteId=selected||'';panel.dataset.docKey=doc||'';
+    const count=rows.filter(s=>s.active!==false&&!['approved','none'].includes(state(s))).length;
+    const current=rows.find(s=>s.site_id===selected);
+    totals.textContent=current?name(current):'사업장 '+rows.length+'곳 · '+(summary?.(rows)||'서류 승인 미완료 '+count+'곳');
+    badge.hidden=!current;
+    if(current){
+      const work=current.active===false?'closed':state(current);
+      badge.className='org-state '+(work==='approved'?'approved':work==='empty'?'pending':work==='progress'?'progress':'');
+      badge.textContent=siteLabel(current,work);
     }
-    if(focus)Array.from(railBody.querySelectorAll('button')).find(b=>focus.doc?
-      b.dataset.doc===focus.doc&&b.dataset.owner===focus.owner:b.dataset.siteId===focus.siteId)?.focus({preventScroll:true});
-    railBody.scrollTop=scroll;
+    const management=bar.querySelector('.org-management');
+    if(management){
+      management.hidden=!!doc;
+      if(doc)management.open=false;
+      management.querySelectorAll('[data-needs-site]').forEach(b=>b.disabled=!selected);
+    }
   }
+  panel.backOne=()=>{
+    if(managerForm){if(!managerForm.inert)closeManager();return true}
+    const menu=bar.querySelector('.org-management[open]');
+    if(menu){menu.open=false;return true}
+    const zoom=main.querySelector('button.org-zoom[aria-pressed=true]');
+    if(zoom){zoom.click();return true}
+    const nested=main.querySelector('.org-chart-view');
+    if(nested?.backStep?.())return true;
+    const back=main.querySelector('[data-step-back]:not([hidden])')||main.querySelector('.org-back');
+    if(back){back.click();return true}
+    if(panel.dataset.docKey&&panel.dataset.siteId){onFolder(panel.dataset.siteId,true);return true}
+    if(panel.dataset.siteId){onFolder(null,true);return true}
+    return false;
+  };
   function paintSites(rows){
     const heading=el('div',null,'org-page-title'),grid=el('div',null,'org-site-grid');
     heading.append(el('h3','사업장 목록'),status(intro));
-    for(const s of sorted(rows))grid.append(folder(s,false));
+    for(const s of sorted(rows))grid.append(folder(s));
     main.replaceChildren(heading,grid);
+    if(lastSite){rememberFocus([...grid.children].find(n=>n.dataset.siteId===lastSite));lastSite=''}
     if(!rows.length)main.append(status('조회 가능한 사업장 폴더가 없습니다.'));
   }
   function paintDocuments(site){
     const back=button('← 사업장 목록',()=>onFolder(null,true),'org-back');
     const head=el('div',null,'org-page-title'),grid=el('div',null,'org-document-grid');
-    head.append(el('h3',name(site)),status('조회할 서류를 선택하세요.'));
-    for(const item of describe(site))grid.append(docButton(site,item,false));
+    head.append(status(panel.dataset.listWorkspace==='document:incident'?'최신 사고부터 표시됩니다.':'위에서부터 순서대로 필요한 서류를 선택하세요.'));
+    for(const item of describe(site))grid.append(docButton(site,item));
     main.replaceChildren(back,head,grid);
+    if(lastDoc){rememberFocus([...grid.children].find(n=>n.dataset.doc===lastDoc));lastDoc=''}
     if(!grid.childElementCount)main.append(status('조회 가능한 서류가 없습니다.'));
   }
-  return {main,rail,railBody,paintSites,paintRail,paintDocuments,manage,closeManager,get managing(){return !!managerForm}};
+  return {main,paintSites,paintSummary,paintDocuments,manage,closeManager,get managing(){return !!managerForm}};
 }
 window.enlDocumentWorkspace=createWorkspace;
 let pdfEngine;

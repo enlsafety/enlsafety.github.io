@@ -63,7 +63,7 @@ async function verify(f,role,saved){
     const reader=['manager','executive'].includes(role);
     assert.equal(await main.locator('form').count(),reader||saved?0:1);
     assert.ok(await page.locator('.org-rail').isHidden());
-    assert.equal(await page.locator('[data-folder-action=create]').isEnabled(),role==='safety');
+    assert.equal(await page.locator('[data-folder-action=create]').count(),role==='safety'?1:0);
     if(reader)assert.equal(await main.getByRole('button',{name:/조직도 저장|최신화 (수정|확인|승인)|저장본 삭제/}).count(),0);
     if(saved){
       assert.equal(await main.locator('.org-versions option').count(),3);

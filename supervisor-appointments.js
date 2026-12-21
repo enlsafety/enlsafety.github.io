@@ -56,6 +56,7 @@
       const editable=writer&&!historic&&!locked&&(safety||site.active!==false);
       const id=doc?.document_id||crypto.randomUUID();
       const layout=el('div',null,'org-chart-view'),header=el('div',null,'org-chart-header'),detail=el('div',null,'org-chart-detail');
+      if(fresh&&model.document)layout.backStep=()=>{if(canChange()){setDirty(false);render()}return true};
       root.replaceChildren(layout);
       const selectors=el('div',null,'appt-selectors');
       const choose=el('select');choose.setAttribute('aria-label','저장된 관리감독자 임명장 선택');
