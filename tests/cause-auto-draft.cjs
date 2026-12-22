@@ -1,61 +1,78 @@
 'use strict';
+// The single cause editor must never turn a narrative or corrective plan into a finding.
 const fs=require('node:fs'),assert=require('node:assert/strict');
-const src=fs.readFileSync('incident-flow-v440.js','utf8');
-const begin=src.indexOf('  // Rule-based suggestions only:');
-const end=src.indexOf('  function causePanel(i){',begin);
-assert.ok(begin>=0&&end>begin,'generator block exists');
-const {buildCauseDraft,hasSavedCause}=new Function(
-  'const text=v=>String(v??"").trim();'+src.slice(begin,end)+'return {buildCauseDraft,hasSavedCause};'
-)();
+const {JSDOM}=require('jsdom');
+const dom=new JSDOM('<div id="modalRoot"></div>',{runScripts:'outside-only',pretendToBeVisual:true});
+const w=dom.window,doc=w.document,root=doc.querySelector('#modalRoot');
+let role='safety',frame,confirmations=0;
+const writes=[];
+Object.assign(w,{structuredClone,data:{incidents:[]},currentUser:()=>({id:'qa',role,name:'QA'}),
+ requestAnimationFrame:fn=>{frame=fn},confirm:()=>{confirmations++;return true},
+ enlCommitOrNotify:async i=>{writes.push(i);return false}});
 const cases=[
-  ['카트 충돌','접촉','카트가 시설물과 접촉','통행 공간','차량 이동'],
-  ['넘어짐','넘어짐','젖은 통행로에서 미끄러짐','젖은 바닥','노면'],
-  ['예초기 베임','베임/찔림','예초기 날에 손가락 접촉','예초기','날의 진행 방향'],
-  ['안전망 전도','붕괴/전도','강풍에 안전망 지지대가 쓰러짐','고정 상태','고정상태'],
-  ['추락','추락','사다리 위 작업 중 추락','발판','발 디딤 위치'],
-  ['타구','타구','경기 진행 중 골프공에 맞음','경기구역','경기 진행'],
-  ['끼임','끼임','기계 회전체에 손이 끼임','설비 가동부','설비 정지']
+ ['접촉','카트가 시설물과 접촉'],['넘어짐','젖은 통행로에서 미끄러짐'],
+ ['베임/찔림','예초기 날에 손가락 접촉'],['붕괴/전도','강풍에 안전망 지지대가 쓰러짐'],
+ ['추락','사다리 위 작업 중 추락'],['타구','경기 진행 중 골프공에 맞음'],
+ ['끼임','기계 회전체에 손이 끼임'],['기타',''],
+ ['설비/시설 파손','좁은 구간에서 회전하다 뒷바퀴 파손'],['접촉','카트 후진 중 홀맵지주에 충돌'],
+ ['부딪힘','운반 중 넘어져 휴대폰에 옆구리 부딪힘'],['넘어짐','노면에 물기는 없었고 이동 중 넘어짐'],
+ ['넘어짐','호스에 발이 걸려 넘어짐'],['기타','</textarea><b>기타</b>']
 ];
-for(const [name,eventType,incidentHow,env,behavior] of cases){
-  const draft=buildCauseDraft({eventType,reportDetails:{incidentHow,workAction:'현장 관리작업 중'}});
-  assert.ok(draft.environmentCause.includes(env),name+' env '+draft.environmentCause);
-  assert.ok(draft.behaviorCause.includes(behavior),name+' behavior '+draft.behaviorCause);
-  assert.match(draft.causeAnalysisNote,/확인 필요/,name);
-  assert.ok(Object.values(draft).every(s=>s.length<100),name+' maxlength');
+const legacy='[사고 경위] 계단에서 발을 헛디뎌 넘어짐 [재발 방지 대책] 지게차 진입 금지';
+const get=(el,sel)=>el.querySelector(sel);
+const note=el=>get(el,'textarea'),pending=el=>get(el,'input[type=checkbox]');
+const collect=el=>w.enlCollectCause({root:el});
+async function run(){
+ for(const file of ['incident-cause-model.js','incident-flow-v440.js'])w.eval(fs.readFileSync(file,'utf8'));
+ for(const [eventType,incidentHow] of cases){
+  const i={eventType,summary:legacy,reportDetails:{incidentHow},corrective:{rootCause:'과거 의견'}};
+  const panel=w.enlCreateCauseEditor(i);
+  root.replaceChildren(panel);
+  assert.equal(panel.querySelectorAll('textarea').length,1);
+  assert.equal(get(panel,'.wf440-context p').textContent,incidentHow||legacy);
+  assert.equal(note(panel).value,'');
+  assert.equal(pending(panel).checked,true);
+  const draft=collect(panel);
+  assert.equal(draft.causeAnalysisStatus,'investigating');
+  for(const key of ['environmentCause','behaviorCause','causeAnalysisNote'])assert.ok(!draft[key]);
+  pending(panel).click();
+  assert.equal(collect(panel),null,'no empty confirmed cause');
+  assert.ok(get(panel,'[role=alert]').textContent);
+  assert.equal(panel.dataset.wf440Dirty,'1');
+ }
+ const old={environmentCause:'현장 기록',behaviorCause:'확인한 작업방법',causeAnalysisNote:'종합 의견',causeAnalysisStatus:'analyzed'};
+ const panel=w.enlCreateCauseEditor({reportDetails:{...old}});
+ root.replaceChildren(panel);
+ assert.equal(note(panel).value,'현장 기록\n확인한 작업방법\n종합 의견');
+ assert.equal(pending(panel).checked,false);
+ pending(panel).click();
+ assert.deepEqual({...collect(panel)},{...old,causeAnalysisStatus:'investigating'});
+ note(panel).value='가'.repeat(4001);assert.equal(collect(panel),null);
+ note(panel).value='가'.repeat(4000);assert.equal(collect(panel).causeAnalysisNote.length,4000);
+ assert.equal(get(panel,'[role=alert]').textContent,'');
+ const incident={id:'qa',status:'reported',reportDetails:{incidentHow:'작업 중 넘어짐'}};
+ w.data.incidents=[incident];
+ function open(){
+  root.innerHTML='<div class="modal" data-incident-view="qa"><div class="modal-actions"></div></div>';
+  frame();
+ }
+ for(role of ['field','manager','executive']){open();assert.ok(!get(root,'[data-wf440-cause]'))}
+ role='safety';
+ incident.recordMode='historical_transfer';open();assert.ok(!get(root,'[data-wf440-cause]'));
+ delete incident.recordMode;open();
+ const approve=get(root,'[data-wf440-final]'),save=get(root,'[data-wf440-cause-save]');
+ pending(root).click();note(root).value='   ';save.click();approve.click();
+ assert.equal(writes.length,0);assert.equal(confirmations,0);
+ note(root).value='  현장 자료로 확인한 원인  ';
+ note(root).dispatchEvent(new w.Event('input',{bubbles:true}));
+ save.click();await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(writes.length,1);assert.equal(writes[0].status,'reported');
+ assert.match(get(root,'[data-wf440-cause-message]').textContent,/다시 시도/);
+ assert.equal(note(root).value.trim(),'현장 자료로 확인한 원인');
+ approve.click();await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(confirmations,1);assert.equal(writes.length,2);assert.equal(writes[1].status,'approved');
+ for(const item of writes)assert.deepEqual({...item.reportDetails},{...incident.reportDetails,environmentCause:'',behaviorCause:'',causeAnalysisNote:'현장 자료로 확인한 원인',causeAnalysisStatus:'analyzed'});
+ assert.deepEqual(incident.reportDetails,{incidentHow:'작업 중 넘어짐'});
+ console.log('PASS single cause editor, factual context only, investigation, legacy retention, roles, save and approval guards');
 }
-assert.match(buildCauseDraft({eventType:'기타',reportDetails:{}}).causeAnalysisNote,/특정하기 어려움/);
-const turning=buildCauseDraft({eventType:'설비/시설 파손',reportDetails:{workAction:'차량 회전',incidentHow:'좁은 구간에서 회전하다 뒷바퀴 파손',damagedItem:'뒷바퀴'}});
-assert.match(turning.environmentCause,/회전 공간이 좁아/);assert.match(turning.behaviorCause,/뒷바퀴 이동 경로/);assert.match(turning.causeAnalysisNote,/회전 중 뒷바퀴 파손/);
-assert.doesNotMatch(Object.values(turning).join(' '),/과실|확인 미흡|확인하지 않/);
-const post=buildCauseDraft({eventType:'설비/시설 파손',reportDetails:{incidentHow:'카트 후진 중 홀맵지주에 충돌'}});
-assert.match(post.causeAnalysisNote,/후진 중 홀맵지주 접촉/);assert.doesNotMatch(post.environmentCause,/좁아/);
-const sparse=buildCauseDraft({eventType:'기타',summary:'[사고 개요] 미상 [재발 방지 대책] 사다리 추락 방지'});
-assert.match(sparse.causeAnalysisNote,/특정하기 어려움/);
-assert.equal(hasSavedCause({causeAnalysisStatus:'analyzed'}),true);
-assert.equal(hasSavedCause({causeAnalysisStatus:'investigating'}),true);
-assert.equal(hasSavedCause({behaviorCause:'현장 재조사 결과'}),true);
-assert.equal(hasSavedCause({causeAnalysisStatus:'not_reviewed'}),false);
-assert.ok(src.includes("panel.dataset.wf440Draft=auto?'unreviewed':'stored'"));
-assert.ok(src.includes("box.dataset.wf440Draft==='unreviewed'&&!allowAutoDraft"));
-assert.ok(src.includes("collectCause({allowAutoDraft:true})"));
-assert.ok(src.includes("bindCausePanel(cause,i)"));
-console.log('PASS: 7 accident draft cases, unknown case, manual retention and explicit review guard');
-
-const carrying={category:'person',eventType:'부딪힘',reportDetails:{
-  place:'1번 그린 우측 카트도로',workAction:'그린 카바를 정리 후 운반 하던 중',
-  incidentHow:'넘어질때 주머니에 있던 휴대폰이 옆구리에 부딪힘',injuryDetail:'갈비뼈 부위 통증이 있음'
-}};
-const carryDraft=buildCauseDraft(carrying);
-assert.match(carryDraft.environmentCause,/1번 그린 우측 카트도로/);
-assert.match(carryDraft.behaviorCause,/그린 카바.*운반.*시야/);
-assert.match(carryDraft.causeAnalysisNote,/휴대폰에 의한 옆구리 충격이 보고됨/);
-assert.match(carryDraft.causeAnalysisNote,/최초로 넘어진 직접 원인은 확인 필요/);
-assert.doesNotMatch(Object.values(carryDraft).join(' '),/차량 이동|젖은 바닥|골절/);
-const dry=buildCauseDraft({eventType:'넘어짐',reportDetails:{incidentHow:'노면에 물기는 없었고 이동 중 넘어짐'}});
-assert.doesNotMatch(dry.environmentCause,/젖은 바닥/);
-const archived=buildCauseDraft({summary:'[사고 개요] 예제 [사고 경위] 계단에서 발을 헛디뎌 넘어짐 [재발 방지 대책] 지게차 진입 금지'});
-assert.match(archived.causeAnalysisNote,/발을 헛디뎌/);
-assert.doesNotMatch(Object.values(archived).join(' '),/지게차/);
-console.log('PASS: fall with secondary impact, dry surface, legacy incident narrative');
-const hose=buildCauseDraft({eventType:'넘어짐',reportDetails:{incidentHow:'호스에 발이 걸려 넘어짐'}});
-assert.match(hose.environmentCause,/호스 관련 걸림/);
+run().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>w.close());
