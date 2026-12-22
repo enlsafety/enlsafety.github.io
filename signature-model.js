@@ -402,30 +402,96 @@
    return result;
   });
  }
- function compose(chars,style){
-  const g=grids[style],strokes=[];
+ // Compact consonants have their own counters and turns. In particular,
+ // the three rails of ㄹ must remain separate at phone thumbnail size.
+ const compact={
+  ㅂ:[[2,3,5,18,5,60,5,90,10,97,50,93,88,88,95,83,96,42,97,0],[5,51,36,47,72,43,95,41]],
+  ㅁ:[[2,5,6,20,7,65,8,98],[6,13,41,7,86,3,95,9,94,38,91,86,77,90,41,95,7,97]],
+  ㅌ:[[0,13,30,9,68,4,97,1],[11,12,9,41,8,79,11,94,27,96,69,89,100,82],[8,54,48,48,91,44]],
+  ㅎ:[[28,-4,45,-2,62,0],[0,30,38,26,71,23,100,22],[53,47,31,48,16,57,11,73,19,90,38,98,62,97,82,88,88,70,82,54,65,47,48,47]],
+  ㅊ:[[31,1,49,2,66,5],[1,33,34,29,78,25,99,24],[54,27,51,45,39,65,20,84,0,98],[46,57,58,68,78,82,99,92]],
+  ㅅ:[[53,1,53,16,47,39,34,62,14,86,0,97],[46,44,56,58,75,76,100,91]],
+  ㄹ:[[1,12,33,7,74,2,91,2,96,10,95,31,90,42,76,45,37,50,12,54,6,65,7,88,13,97,36,96,70,91,100,86]],
+  ㄴ:[[4,1,7,14,6,54,7,85,12,96,34,96,70,89,101,82]],
+  ㅜ:[[0,13,38,8,75,4,100,4],[51,8,52,28,51,67,48,100]],
+  ㅗ:[[48,0,51,17,51,58,50,90],[0,97,38,93,73,88,100,87]],
+  ㅠ:[[0,13,37,8,75,4,100,4],[29,13,29,55,27,99],[73,7,74,52,71,95]],
+  ㅛ:[[28,5,29,46,29,92],[71,0,72,44,72,88],[0,97,38,93,73,88,100,87]],
+  ㅡ:[[0,62,34,55,74,47,100,45]],
+  ㅕ:[[0,39,37,33,87,26],[1,69,47,62,87,56],[86,1,90,12,90,48,89,83,89,100]],
+  ㅓ:[[0,55,41,49,89,42],[86,1,90,12,90,48,89,83,89,100]],
+  ㅣ:[[44,0,51,10,52,40,50,82,48,100]],
+  ㅇ:[[55,1,32,5,12,21,2,44,3,70,16,90,39,99,67,94,89,77,99,51,96,26,80,8,59,1,47,2]]
+ };
+ function smallForms(key,style){
+  const paths=compact[key];
+  if(!paths)return null;
+  const brush=style===3,pen=grids[style].pen,flow=style===2||style===4;
+  return paths.map((a,k)=>{
+   const line=[],loop=key==='ㅇ'||(key==='ㅎ'&&k===2);
+   for(let j=0;j<a.length;j+=2){
+    const t=j/(a.length-2),x=a[j],y=a[j+1];
+    const rise=flow?(key==='ㄹ'?7:('ㅅㅊ'.includes(key)?3:10)):0;
+    const d=loop?(brush?(j===0?.55:j===a.length-2?.4:1):1):style===1?1:
+     brush?(t===0?.29:t===1?.13:1.08):t===0?.91:t===1?.56:1.07;
+    const curve=flow&&key==='ㅣ'?(t-.5)*(t-.5)*-17+4:0;
+    const weight=flow?(style===4?1.21:1.11):1;
+    line.push([(x+curve)/100,(y+rise*(.5-x/100))/100,pen*d*weight]);
+   }
+   return line;
+  });
+ }
+ function compactWeight(key,w,h,style){
+  const pen=grids[style].pen;
+  const divisions=key==='ㅎ'?5.9:key==='ㅊ'?5.1:key==='ㄹ'?4.2:
+   'ㅁㅂㅌㅍ'.includes(key)?3.6:key==='ㅇ'?3.5:1.5;
+  const columns='ㅐㅒㅔㅖ'.includes(key)?3.4:'ㅁㅂㅌㅍㅇㅎ'.includes(key)?3.5:1.35;
+  const bound=Math.min(h/divisions,w/columns);
+  const target=style===3?Math.max(.6,Math.min(1,(w+h)/188)):1;
+  return Math.min(target,bound/pen);
+ }
+ function compose(chars,style,previous){
+  const g=grids[style],strokes=[],dense=style===3;
+  const mixedName=!previous&&chars.some(ch=>/[가-힣]/.test(ch));
   let cursor=0;
   for(const [index,ch] of chars.entries()){
    const leading=index===0,last=index===chars.length-1,origin=cursor;
    if(ch===' '){cursor+=g.width*.46;continue}
    const n=ch.charCodeAt(0)-44032;
-   if(n<0||n>=11172)return null;
+   if(n<0||n>=11172){
+    // Retain account disambiguators and parenthesized names. A suffix
+    // must neither disappear nor send the entire name to the old renderer.
+    const mark=ch.toUpperCase();
+    if(!mixedName||!/[A-Za-z0-9().-]/.test(ch)||mark.length!==1||!paths[mark])return null;
+    const bracket=mark==='('||mark===')';
+    const w=g.width*(bracket?.32:.49),h=bracket?223:140,top=bracket?23:76;
+    for(const digits of paths[mark].split(' ')){
+     const line=[];
+     for(let j=0;j<digits.length;j+=2){
+      const y=top+h*Number(digits[j+1])/8;
+      line.push([cursor+w*Number(digits[j])/8-g.s*y,y,g.pen*(style===3?.64:.9)]);
+     }
+     strokes.push(line);
+    }
+    if(last&&style===4)put('flourish',[-68,235,w+158,318]);
+    cursor+=w+g.width*.14;
+    continue;
+   }
    const first=initial[Math.floor(n/588)],v=vowels[Math.floor(n%588/28)],end=final[n%28],closed=end!==' ';
    const under=mixed[v]?.[0]||('ㅗㅛㅜㅠㅡ'.includes(v)?v:null),right=mixed[v]?.[1]||(!under&&v);
    const big=style!==1&&leading;
    const advance=leading?g.x[1]-g.x[0]:g.width;
-   const dense=style===3;
    const footprint=advance+(dense&&leading&&first==='ㅂ'&&v==='ㅏ'&&closed?12:0);
-   function put(key,box,pressure=1){
+   function put(key,box,pressure=1,modern=false){
     const [x,y,X,Y]=box,w=X-x,h=Y-y;
     if(pairs[key]){
-     put(pairs[key][0],[x,y,x+w*.43,Y],pressure*.71);
-     put(pairs[key][1],[x+w*.56,y,X,Y],pressure*.71);return;
+     put(pairs[key][0],[x,y,x+w*.43,Y],pressure*.71,modern);
+     put(pairs[key][1],[x+w*.56,y,X,Y],pressure*.71,modern);return;
     }
     const crowded=key==='ㅎ'||key==='ㅊ';
     const thin=crowded?Math.min(1,h/(g.pen*(dense?5.4:5.6))):1;
-    const factor=pressure*thin*(dense?Math.min(1.05,Math.max(.51,(w+h)/165)):1);
-    const forms=authored(style,key,last);
+    const factor=modern?pressure*compactWeight(key,w,h,style):pressure*thin*(dense?Math.min(1.05,Math.max(.51,(w+h)/165)):1);
+    const forms=(modern&&smallForms(key,style))||authored(style,key,last);
     for(const path of forms){
      strokes.push(path.map(([u,v,r])=>{
       const a=x+u*w,b=y+v*h;
@@ -434,79 +500,151 @@
     }
    }
 
-   const rhythm=index>0&&!last?[-2,5,-4,6][index%4]:0;
-   const two='ㅐㅒㅔㅖ'.includes(v),round=first==='ㅇ';
-   let top=leading?g.lead[1][1]:g.tail[1][1],bottom=leading?g.lead[2][3]:g.tail[2][3];
-   if(style===1){top=8;bottom=224}
-   const w=advance*(style===1?.8:style===3?.83:.85);
-   if(under){
-    const mix=!!right;
-    const bodyW=w*(mix?.64:1),height=bottom-top,base=closed?.57:.9;
-    const y=top+(closed?.025:.06)*height+rhythm;
-    const headH=base*height*(first==='ㅎ'?.57:.50);
-    const midW=round?.46:first==='ㅎ'?.65:.71;
-    const gap=first==='ㅎ'?height*.058:height*.065;
-    const midY=y+headH+gap;
-    put(first,[bodyW*(1-midW)/2,y,bodyW*(1+midW)/2,y+headH],(mix||first==='ㅎ')?.78:.95);
-    put(under,[0,midY,bodyW,midY+height*base*.32],dense&&closed?.73:.86);
-    if(mix)put(right,[bodyW+w*.095,top,w*1.06,top+height*(closed?.56:.94)],.83);
-   }else if(!closed){
-    const [a,b]=g.open;
-    const topY=big?top+9:b[1],botY=big?bottom-18:b[3],h=botY-topY;
-    const openScale=big?(advance/g.width):1;
-    const leftArms=v==='ㅔ'||v==='ㅖ';
-    const ax=two?a[2]*openScale*(leftArms?(style===1?1:.8):first==='ㅌ'?1:.82):w*(v==='ㅣ'?.66:.54);
-    const vx=two?b[0]*openScale*(leftArms?(style===1?.91:.96):first==='ㅌ'?1:1.04):w*(v==='ㅣ'?.77:.69);
-    const ay=topY+(a[1]-b[1])/(b[3]-b[1])*h;
-    const by=topY+(a[3]-b[1])/(b[3]-b[1])*h;
-    const tail=two?b[2]*openScale*(leftArms?1.09:1):w;
-    if(round)put('ㅇ',[3,ay+h*.08,ax,by-h*.05],.97);
-    else put(first,[0,ay,ax,by],two&&first!=='ㅌ'?.9:1);
-    put(v,[vx,topY,tail,botY],1);
-   }else{
-    const unit=leading?g.lead:g.tail,hh=bottom-top;
-    const isBack='ㅓㅕㅔㅖ'.includes(v),front='ㅏㅑ'.includes(v);
-    const rw=two?.48:v==='ㅣ'?.18:isBack?.43:.32;
-    const baseW=w*(1-rw-.105);
-    let cbox=[0,top+hh*.09,baseW,top+hh*.50];
-    let vbox=[w*(1-rw),top,w,top+hh*.55];
-    if(first==='ㅂ'&&front){
-     cbox=unit[0];vbox=unit[1];
-     if(!leading){cbox=[0,top+hh*.09,w*.56,top+hh*.51];vbox=[w*.68,top,w,top+hh*.55]}
-    }else if(round&&isBack&&!two&&!leading){
-     cbox=unit[0];vbox=unit[1];
-    }else if(round){
-     cbox=[baseW*.08,top+hh*.115,baseW*.95,top+hh*.46];
+   // Keep the r274 geometry solely for validating signatures already in flight.
+   if(previous){
+    const rhythm=index>0&&!last?[-2,5,-4,6][index%4]:0;
+    const two='ㅐㅒㅔㅖ'.includes(v),round=first==='ㅇ';
+    let top=leading?g.lead[1][1]:g.tail[1][1],bottom=leading?g.lead[2][3]:g.tail[2][3];
+    if(style===1){top=8;bottom=224}
+    const w=advance*(style===1?.8:style===3?.83:.85);
+    if(under){
+     const mix=!!right;
+     const bodyW=w*(mix?.64:1),height=bottom-top,base=closed?.57:.9;
+     const y=top+(closed?.025:.06)*height+rhythm;
+     const headH=base*height*(first==='ㅎ'?.57:.50);
+     const midW=round?.46:first==='ㅎ'?.65:.71;
+     const gap=first==='ㅎ'?height*.058:height*.065;
+     const midY=y+headH+gap;
+     put(first,[bodyW*(1-midW)/2,y,bodyW*(1+midW)/2,y+headH],(mix||first==='ㅎ')?.78:.95);
+     put(under,[0,midY,bodyW,midY+height*base*.32],dense&&closed?.73:.86);
+     if(mix)put(right,[bodyW+w*.095,top,w*1.06,top+height*(closed?.56:.94)],.83);
+    }else if(!closed){
+     const [a,b]=g.open;
+     const topY=big?top+9:b[1],botY=big?bottom-18:b[3],h=botY-topY;
+     const openScale=big?(advance/g.width):1;
+     const leftArms=v==='ㅔ'||v==='ㅖ';
+     const ax=two?a[2]*openScale*(leftArms?(style===1?1:.8):first==='ㅌ'?1:.82):w*(v==='ㅣ'?.66:.54);
+     const vx=two?b[0]*openScale*(leftArms?(style===1?.91:.96):first==='ㅌ'?1:1.04):w*(v==='ㅣ'?.77:.69);
+     const ay=topY+(a[1]-b[1])/(b[3]-b[1])*h;
+     const by=topY+(a[3]-b[1])/(b[3]-b[1])*h;
+     const tail=two?b[2]*openScale*(leftArms?1.09:1):w;
+     if(round)put('ㅇ',[3,ay+h*.08,ax,by-h*.05],.97);
+     else put(first,[0,ay,ax,by],two&&first!=='ㅌ'?.9:1);
+     put(v,[vx,topY,tail,botY],1);
+    }else{
+     const unit=leading?g.lead:g.tail,hh=bottom-top;
+     const isBack='ㅓㅕㅔㅖ'.includes(v),front='ㅏㅑ'.includes(v);
+     const rw=two?.48:v==='ㅣ'?.18:isBack?.43:.32;
+     const baseW=w*(1-rw-.105);
+     let cbox=[0,top+hh*.09,baseW,top+hh*.50];
+     let vbox=[w*(1-rw),top,w,top+hh*.55];
+     if(first==='ㅂ'&&front){
+      cbox=unit[0];vbox=unit[1];
+      if(!leading){cbox=[0,top+hh*.09,w*.56,top+hh*.51];vbox=[w*.68,top,w,top+hh*.55]}
+     }else if(round&&isBack&&!two&&!leading){
+      cbox=unit[0];vbox=unit[1];
+     }else if(round){
+      cbox=[baseW*.08,top+hh*.115,baseW*.95,top+hh*.46];
+     }
+     if(first==='ㅎ')cbox[1]-=7;
+     put(first,cbox,two?.85:1);put(v,vbox,two?.87:1);
     }
-    if(first==='ㅎ')cbox[1]-=7;
-    put(first,cbox,two?.85:1);put(v,vbox,two?.87:1);
+    if(closed){
+     const height=bottom-top;
+     if(end==='ㅇ'){
+      let box=leading?[w*.29,top+height*.64,w*.82,bottom]:g.tail[2];
+      if(style===2&&last)box=under?[46,top+height*.63,247,bottom]:g.tail[2];
+      else if(style===2&&!last&&!leading)box=[w*.28,top+height*.65,w*.78,bottom];
+      if(style===4&&!leading&&under)box=[w*.40,top+height*.66,w*.81,bottom];
+      put('circle',box);
+     }else if(end==='ㄱ'&&leading&&!under)put('ㄱ',g.lead[2]);
+     else{
+      const folded=end==='ㄹ'||end==='ㅎ';
+      const left=style===1?.16:style===4?.33:.26;
+      put(end,[w*left,top+height*(folded?.63:.68),w*(style===1?.88:.98),bottom],folded?.76:.94);
+     }
+    }
+    // Carry the last stroke out along the writing direction in the running hand.
+    if(last&&style===2&&end!=='ㅇ'){
+     const stroke=strokes.at(-1),[x,y,d]=stroke.at(-1);
+     if('ㄴㄹㅁㄷ'.includes(end)||(!closed&&'ㅏㅑㅗㅛㅡ'.includes(v))){
+      stroke.at(-1)[2]=Math.max(5,d);
+      stroke.push([x+33,y-14,5],[x+76,y-25,4.4],[x+103,y-26,3.6],[x+111,y-21,1.3]);
+     }else if(!closed||end==='ㄱ'){
+      stroke.push([x-10,y+17,4.4],[x-6,y+22,4.6],[x+20,y+12,4.2],[x+63,y-10,3.9],[x+111,y-24,3.2],[x+135,y-23,1]);
+     }
+    }
+    if(last&&style===4)put('flourish',[14,171,330,284]);
+    cursor+=footprint;
+    continue;
+   }
+   // Start with a natural height for the whole syllable. Allocate the lower
+   // band to the final, then split the remaining space between the initial
+   // and vowel. Keep room for a full downward stroke in ㅜ and ㅠ.
+   const round=first==='ㅇ',stacked=first==='ㅎ'||first==='ㅊ';
+   const twin='ㅐㅒㅔㅖ'.includes(v),back='ㅓㅕㅔㅖ'.includes(v);
+   const folded=end==='ㄹ'||end==='ㅎ'||!!pairs[end];
+   const flowing=style===2||style===4;
+   const w=advance*(style===1?.79:dense?.82:.84);
+   let top=big?5:[0,9,33,13,57][style],bottom=big?288:[0,223,247,245,250][style];
+   if(!closed&&!leading){top+=style===1?16:19;bottom-=style===1?15:16}
+   if(!closed&&big)bottom-=19;
+   const H=bottom-top,base=closed?(folded?.602:.665):1;
+   const low=top+H*base;
+   const penGap=Math.max(H*.093,g.pen*(dense?1.03:1.33));
+   const cap=closed?low-penGap:bottom;
+   const h=cap-top;
+   const wideTop=leading&&first==='ㅂ'&&v==='ㅏ'&&end==='ㄱ';
+   const tallOpen=!leading&&!closed&&first==='ㅌ'&&v==='ㅐ';
+   const roundEnd=!leading&&round&&v==='ㅕ'&&end==='ㅇ';
+   if(wideTop){
+    put(first,g.lead[0]);put(v,g.lead[1]);
+   }else if(tallOpen){
+    put(first,g.open[0]);put(v,g.open[1]);
+   }else if(roundEnd){
+    put(first,g.tail[0]);put(v,g.tail[1]);
+   }else if(under){
+    const mix=!!right,bodyW=w*(mix?.637:1);
+    const up='ㅗㅛ'.includes(under),bar=under==='ㅡ';
+    const head=bar?.68:stacked?.54:.465;
+    const headWidth=Math.min(bodyW*(round?.55:stacked?.66:.73),h*head*(round?1.35:2));
+    const x=(bodyW-headWidth)/2;
+    put(first,[x,top,x+headWidth,top+h*head],.97,true);
+    const mid=top+h*(bar?.75:head+(dense&&closed?.135:.111));
+    const stem=closed&&end==='ㄴ'&&!up&&!bar?penGap*.58:0;
+    put(under,[0,mid,bodyW,cap+stem],dense&&closed?.82:.96,true);
+    if(mix)put(right,[bodyW+w*.105,top,w*1.06,cap],.86,true);
+   }else{
+    const split=twin?.55:v==='ㅣ'?.83:back?.605:.68;
+    const gap=dense?.146:flowing?.112:.123;
+    const headW=w*(split-gap),offset=round?headW*.025:0;
+    const headH=Math.min(h*(stacked?.95:round?.76:.8),round?headW*1.06:stacked?headW*1.75:h);
+    const y=top+(h-headH)*.43;
+    put(first,[offset,y,headW,y+headH],twin?.91:1,true);
+    put(v,[w*split,top,w,cap],twin?.9:1,true);
    }
    if(closed){
-    const height=bottom-top;
     if(end==='ㅇ'){
-     let box=leading?[w*.29,top+height*.64,w*.82,bottom]:g.tail[2];
-     if(style===2&&last)box=under?[46,top+height*.63,247,bottom]:g.tail[2];
-     else if(style===2&&!last&&!leading)box=[w*.28,top+height*.65,w*.78,bottom];
-     if(style===4&&!leading&&under)box=[w*.40,top+height*.66,w*.81,bottom];
-     put('circle',box);
-    }else if(end==='ㄱ'&&leading&&!under)put('ㄱ',g.lead[2]);
+     if(roundEnd)put('circle',g.tail[2]);
+     else if(style===2&&last)put('circle',[w*.28,low,w*1.66,bottom]);
+     else put('ㅇ',[w*.263,low,w*.795,bottom],.98,true);
+    }else if(wideTop)put('ㄱ',g.lead[2]);
     else{
-     const folded=end==='ㄹ'||end==='ㅎ';
-     const left=style===1?.16:style===4?.33:.26;
-     put(end,[w*left,top+height*(folded?.63:.68),w*(style===1?.88:.98),bottom],folded?.76:.94);
+     const start=style===1?.145:under?.159:.218;
+     const width=style===1?.885:flowing?.956:.934;
+     put(end,[w*start,low,w*width,bottom],folded?.86:.97,true);
     }
    }
-   // Carry the last stroke out along the writing direction in the running hand.
    if(last&&style===2&&end!=='ㅇ'){
     const stroke=strokes.at(-1),[x,y,d]=stroke.at(-1);
     if('ㄴㄹㅁㄷ'.includes(end)||(!closed&&'ㅏㅑㅗㅛㅡ'.includes(v))){
      stroke.at(-1)[2]=Math.max(5,d);
-     stroke.push([x+33,y-14,5],[x+76,y-25,4.4],[x+103,y-26,3.6],[x+111,y-21,1.3]);
+     stroke.push([x+32,y-9,5],[x+65,y-17,4.4],[x+91,y-19,3.6],[x+102,y-15,1.3]);
     }else if(!closed||end==='ㄱ'){
-     stroke.push([x-10,y+17,4.4],[x-6,y+22,4.6],[x+20,y+12,4.2],[x+63,y-10,3.9],[x+111,y-24,3.2],[x+135,y-23,1]);
+     stroke.push([x-9,y+19,4.4],[x-3,y+25,4.6],[x+24,y+15,4.2],[x+67,y-5,3.9],[x+104,y-16,3.2],[x+124,y-15,1]);
     }
    }
-   if(last&&style===4)put('flourish',[14,171,330,284]);
+   if(last&&style===4)put('flourish',roundEnd?[14,171,330,284]:[15,205,292,308]);
    cursor+=footprint;
   }
   return strokes;
@@ -555,10 +693,11 @@
   }
   return [...left,...end,...right.reverse(),...start];
  }
- function generate(name,style){
+ function generate(name,style){return inkFor(name,style,false)}
+ function inkFor(name,style,previous){
   const chars=Array.from(String(name||'').normalize('NFC').trim().replace(/\s+/g,' '));
   if(!chars.length||chars.length>16||!Number.isInteger(style)||style<1||style>4)return [];
-  const lines=compose(chars,style);
+  const lines=compose(chars,style,previous);
   if(!lines||lines.length>64)return r273Generate(name,style);
   const segments=lines.reduce((sum,p)=>sum+p.length-1,0);
   const steps=Math.min(7,Math.floor((3500-15*lines.length)/(2*segments)));
@@ -594,7 +733,7 @@ function validInk(ink){
   if(!validInk(ink))return false;
   if(style===0)return true;
   const recorded=JSON.stringify(ink);
-  return recorded===JSON.stringify(generate(name,style))||recorded===JSON.stringify(r273Generate(name,style))||recorded===JSON.stringify(legacyGenerate(name,style));
+  return recorded===JSON.stringify(generate(name,style))||recorded===JSON.stringify(inkFor(name,style,true))||recorded===JSON.stringify(r273Generate(name,style))||recorded===JSON.stringify(legacyGenerate(name,style));
  }
  const consent='문서 내용을 확인했으며 직접 그리거나 본인 이름으로 선택한 서명과 서명 시각을 이 문서에 전자서명 기록으로 보관하는 데 동의합니다.';
  root.ENLSignature=Object.freeze({generate,validInk,matches,consent,isOutline,paintOutlines});
