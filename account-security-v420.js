@@ -41,6 +41,7 @@
 
   const accountKey=u=>window.enlDeviceAuth.keyOf(u);
   let checkedSession='',checkAfter=0;
+  const jointNote='겸임자는 연결된 모든 사업장의 비밀번호가 함께 변경됩니다.';
   function passwordIssue(value,repeat){
     if(value!==repeat)return '새 비밀번호가 서로 다릅니다.';
     if(Array.from(value.replace(/\s/g,'')).length<6||!/[\p{L}\p{N}]/u.test(value))return '숫자 또는 문자를 포함해 6자 이상 입력해 주세요.';
@@ -55,7 +56,7 @@
     d.innerHTML=`<div class="modal-head"><div><h2 id="enl420PwTitle">비밀번호 변경 필요</h2>
       <p>${escx([site,user.name].filter(Boolean).join(' · '))}</p></div></div>
       <form id="enl420SelfForm" class="enl420-pwform">
-      <div class="enl420-note">계속하려면 새 비밀번호를 설정해 주세요.<br>숫자만, 문자만 또는 둘을 섞어서 6자 이상 입력할 수 있어요.</div>
+      <div class="enl420-note">계속하려면 새 비밀번호를 설정해 주세요.<br>숫자만, 문자만 또는 둘을 섞어서 6자 이상 입력할 수 있어요.${user.role==='field'?'<br>'+jointNote:''}</div>
       ${proof?'':'<label><span>현재 비밀번호</span><input type="password" name="currentPw" id="enl420Current" autocomplete="current-password" required></label>'}
       <label><span>새 비밀번호</span><input name="newPw" id="enl420New" type="password" autocomplete="new-password" minlength="6" maxlength="32" required placeholder="6~32자"></label>
       <label><span>새 비밀번호 확인</span><input name="repeatPw" id="enl420New2" type="password" autocomplete="new-password" minlength="6" maxlength="32" required></label>
@@ -95,7 +96,7 @@
       <label><span>${initial?'초기 비밀번호 (변경한 경우 현재 비밀번호)':'현재 비밀번호'}</span><input name="currentPw" id="enl420Current" type="password" autocomplete="current-password" required></label>
       <label><span>새로 설정할 비밀번호</span><input name="newPw" id="enl420New" type="password" autocomplete="new-password" minlength="6" maxlength="32" required placeholder="숫자 또는 문자 6자 이상"></label>
       <label><span>새 비밀번호 확인</span><input name="repeatPw" id="enl420New2" type="password" autocomplete="new-password" minlength="6" maxlength="32" required></label>
-      <div class="enl420-note">변경한 비밀번호는 모든 기기에서 사용합니다.</div><p role="status" aria-live="polite"></p>
+      <div class="enl420-note">변경한 비밀번호는 모든 기기에서 사용합니다.${u.role==='field'?'<br>'+jointNote:''}</div><p role="status" aria-live="polite"></p>
       <div class="enl420-actions"><button type="button" data-close>${annual?'다음에':initial?'닫기':'취소'}</button><button type="submit" class="primary">비밀번호 변경</button></div></form>`;
     let dialog=null;
     if(automatic||u.role==='worker'){
@@ -147,9 +148,10 @@
   function safetyResetTarget(target){
     const u=currentUser?.();if(roleNorm(u?.role)!=='safety'||!target?.id)return;
     const label=target.kind==='site'?`${target.name||'현장관리자'} · ${target.position||'현장관리'}`:`${target.name||'본사 사용자'} · ${roleName?.(roleNorm(target.role))||'관리자'}`;
-    openModal(`<div class="modal-head"><div><div class="ey">SAFETY RESET</div><h2>이용자 비밀번호 변경</h2><p>${escx(label)}</p></div><button class="x" data-close>×</button></div><form id="enl420SafetyReset" class="enl420-pwform"><label><span>안전관리자 본인 비밀번호 *</span><input id="enl420SafetyProof" type="password" autocomplete="current-password" required></label><label><span>새 비밀번호 *</span><input id="enl420TargetNew" type="password" autocomplete="new-password" minlength="6" maxlength="32" required placeholder="숫자 또는 문자 6자 이상"></label><label><span>새 비밀번호 확인 *</span><input id="enl420TargetNew2" type="password" autocomplete="new-password" minlength="4" maxlength="32" required></label><div class="enl420-note">비밀번호 내용은 화면이나 기록에 표시하지 않습니다. 안전관리자 본인 확인 후 새 비밀번호로 즉시 교체됩니다.</div><div class="enl420-actions"><button type="button" data-close>취소</button><button type="submit" class="primary">새 비밀번호 저장</button></div></form>`);
+    openModal(`<div class="modal-head"><div><div class="ey">SAFETY RESET</div><h2>이용자 비밀번호 변경</h2><p>${escx(label)}</p></div><button class="x" data-close>×</button></div><form id="enl420SafetyReset" class="enl420-pwform"><label><span>안전관리자 본인 비밀번호 *</span><input id="enl420SafetyProof" type="password" autocomplete="current-password" required></label><label><span>새 비밀번호 *</span><input id="enl420TargetNew" type="password" autocomplete="new-password" minlength="4" maxlength="32" required placeholder="임시 숫자 4자리 또는 6~32자"></label><label><span>새 비밀번호 확인 *</span><input id="enl420TargetNew2" type="password" autocomplete="new-password" minlength="4" maxlength="32" required></label><div class="enl420-note">숫자 4자리로 초기화하면 다음 로그인 시 본인이 6자 이상으로 변경해야 합니다.${target.kind==='site'?'<br>'+jointNote:''}</div><div class="enl420-actions"><button type="button" data-close>취소</button><button type="submit" class="primary">새 비밀번호 저장</button></div></form>`);
     document.getElementById('enl420SafetyReset').onsubmit=async ev=>{
-      ev.preventDefault();const proof=document.getElementById('enl420SafetyProof').value,newPw=document.getElementById('enl420TargetNew').value,newPw2=document.getElementById('enl420TargetNew2').value;if(newPw.length<4)return alert('새 비밀번호는 4자 이상 입력해 주세요.');if(newPw!==newPw2)return alert('새 비밀번호가 서로 다릅니다.');
+      ev.preventDefault();const proof=document.getElementById('enl420SafetyProof').value,newPw=document.getElementById('enl420TargetNew').value,newPw2=document.getElementById('enl420TargetNew2').value;if(newPw!==newPw2)return alert('새 비밀번호가 서로 다릅니다.');
+      if(!/^[0-9]{4}$/.test(newPw)&&passwordIssue(newPw,newPw2))return alert('임시 비밀번호는 숫자 4자리로, 그 외에는 숫자 또는 문자를 포함해 6자 이상 입력해 주세요.');
       const submit=ev.currentTarget.querySelector('button[type="submit"]');submit.disabled=true;submit.textContent='저장 중…';
       try{await api({action:'password_reset_safety',actor:actor(u),actorPasswordHash:await hash(proof),newPasswordHash:await hash(newPw),target:{kind:target.kind,id:String(target.id)}});if(target.kind==='hq'){const local=typeof userById==='function'?userById(target.id):null;if(local)local.passwordHash=await hash(newPw);if(typeof saveData==='function')saveData()}closeModal();alert(`${target.name||'이용자'}의 비밀번호가 변경되었습니다.`)}
       catch(e){submit.disabled=false;submit.textContent='새 비밀번호 저장';if(e?.message==='safety_password_incorrect')alert('안전관리자 본인 비밀번호가 맞지 않습니다.');else if(e?.message==='invalid_target')alert('비밀번호를 변경할 수 없는 이용자입니다.');else alert('비밀번호를 변경하지 못했습니다. 다시 시도해 주세요.')}

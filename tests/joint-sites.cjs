@@ -59,4 +59,6 @@ try{
  await db.query('delete from private.enl_joint_site_email_members where account_key=$1',[targetKey]);assert.equal((await call(read)).body.sites.length,1,'removed assignment excluded');
  await db.query("update enl_site_personnel set active=false where personnel_id=$1",[source.id]);assert.equal((await call(read)).status,403,'retired source denied');
  console.log('PASS joint-site one-time email verification, no-mail switching, revocable same-person trust, destination proof, site isolation and primary clerk preservation');
-}finally{await db.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
+}finally{await db.close();}
+await require('./joint-site-password.cjs')();
+})().catch(e=>{console.error(e);process.exitCode=1;});
