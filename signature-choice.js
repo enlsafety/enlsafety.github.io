@@ -1,13 +1,16 @@
 (function(){
  'use strict';
  const model=window.ENLSignature;
+ const labels=['직접 서명','정자체','흘림체','붓펜체','사인체'];
  function button(title,action){
   const b=document.createElement('button');b.type='button';b.textContent=title;b.onclick=action;
   b.setAttribute('aria-pressed','false');return b;
  }
  function preview(ink){
   const pad=document.createElement('canvas');pad.width=1000;pad.height=460;pad.setAttribute('aria-hidden','true');
-  paint(pad,ink);return pad;
+  if(window.ENLApprovalSheet?.paintInk)window.ENLApprovalSheet.paintInk(pad,ink);
+  else paint(pad,ink);
+  return pad;
  }
  function paint(pad,ink){
   const ctx=pad.getContext('2d');ctx.clearRect(0,0,1000,460);
@@ -39,7 +42,8 @@
     for(let id=1;id<=4;id++){
      const ink=model.generate(name,id);
      if(!ink.length){options.replaceChildren(hint);hint.textContent='이 이름은 자동 서명을 만들 수 없어 직접 서명해 주세요.';break}
-     const b=button(id+'번',()=>choose(id));b.dataset.style=id;b.prepend(preview(ink));options.append(b);
+     const b=button('0'+id+'  '+labels[id],()=>choose(id));
+     b.dataset.style=id;b.prepend(preview(ink));options.append(b);
     }
    }
    choose(0);
