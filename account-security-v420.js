@@ -25,7 +25,7 @@
     .enl420-device-dialog{box-sizing:border-box;width:min(430px,calc(100% - 24px));max-height:88dvh;overflow:auto;border:1px solid #c1d5e4;border-radius:18px;padding:20px;color:#24445c;background:#fff}
     .enl420-device-dialog::backdrop{background:#17354c66}
     .enl420-device-dialog h2{margin:0;font-size:21px}.enl420-device-dialog .modal-head p{font-size:14px;line-height:1.5}
-    .enl420-pwform [role=status]:empty{display:none}.enl420-pwform [role=status]{margin:0;color:#a32a37}
+    .enl420-device-dialog .enl420-actions{flex-wrap:wrap}.enl420-device-dialog .enl420-actions button{padding:0 10px;font-size:14px}.enl420-device-dialog .enl420-pwform input{font-size:16px;min-width:0}.enl420-pwform [role=status]:empty{display:none}.enl420-pwform [role=status]{margin:0;color:#a32a37}
   `;document.head.appendChild(s)}
 
   function syncLocalPassword(newHash){
@@ -41,6 +41,50 @@
 
   const accountKey=u=>window.enlDeviceAuth.keyOf(u);
   let checkedSession='',checkAfter=0;
+  function passwordIssue(value,repeat){
+    if(value!==repeat)return '새 비밀번호가 서로 다릅니다.';
+    if(Array.from(value.replace(/\s/g,'')).length<6||!/[\p{L}\p{N}]/u.test(value))return '숫자 또는 문자를 포함해 6자 이상 입력해 주세요.';
+    return '';
+  }
+  // Called after password / OTP verification, before the app stores a session.
+  // Use only the proof from this login. A passkey-only worker supplies it here.
+  window.enlRequirePasswordChange=({user,proof,token,live,site})=>new Promise((resolve,reject)=>{
+    css();
+    const d=document.createElement('dialog');
+    d.className='enl420-device-dialog';d.setAttribute('aria-labelledby','enl420PwTitle');
+    d.innerHTML=`<div class="modal-head"><div><h2 id="enl420PwTitle">비밀번호 변경 필요</h2>
+      <p>${escx([site,user.name].filter(Boolean).join(' · '))}</p></div></div>
+      <form id="enl420SelfForm" class="enl420-pwform">
+      <div class="enl420-note">계속하려면 새 비밀번호를 설정해 주세요.<br>숫자만, 문자만 또는 둘을 섞어서 6자 이상 입력할 수 있어요.</div>
+      ${proof?'':'<label><span>현재 비밀번호</span><input type="password" name="currentPw" id="enl420Current" autocomplete="current-password" required></label>'}
+      <label><span>새 비밀번호</span><input name="newPw" id="enl420New" type="password" autocomplete="new-password" minlength="6" maxlength="32" required placeholder="6~32자"></label>
+      <label><span>새 비밀번호 확인</span><input name="repeatPw" id="enl420New2" type="password" autocomplete="new-password" minlength="6" maxlength="32" required></label>
+      <p role="status" aria-live="polite"></p>
+      <div class="enl420-actions"><button type="button" data-cancel>로그인 취소</button><button type="submit" class="primary">변경하고 로그인</button></div></form>`;
+    const form=d.querySelector('form'),note=form.querySelector('[role=status]'),cancel=form.querySelector('[data-cancel]');
+    let busy=false,completed=false;
+    d.oncancel=e=>{if(busy)e.preventDefault()};
+    cancel.onclick=()=>{if(!busy)d.close()};
+    d.onclose=()=>{form.reset();d.remove();if(!completed)reject(Error('password_change_cancelled'))};
+    form.onsubmit=async e=>{
+      e.preventDefault();if(busy)return;
+      if(!live()){d.close();return}
+      const value=form.elements.newPw.value;
+      note.textContent=passwordIssue(value,form.elements.repeatPw.value);
+      if(note.textContent)return;
+      busy=true;form.inert=true;note.textContent='변경 중…';
+      try{
+        const currentPasswordHash=proof||await hash(form.elements.currentPw.value),newPasswordHash=await hash(value);
+        if(!live()||!d.open){d.close();return}
+        const changed=await api({action:'password_change_self',actor:actor(user),deviceSession:token,currentPasswordHash,newPasswordHash});
+        if(!changed.deviceSession||changed.passwordPolicy?.initial!==false)throw Error('session_expired');
+        completed=true;form.reset();d.close();d.remove();resolve({changed,newPasswordHash});
+      }catch(err){
+        note.textContent=err.message==='current_password_incorrect'?'현재 비밀번호가 맞지 않습니다.':err.message==='device_session_required'?'로그인을 취소하고 처음부터 다시 시도해 주세요.':'비밀번호를 변경하지 못했습니다. 다시 시도해 주세요.';
+      }finally{busy=false;form.inert=false}
+    };
+    document.body.append(d);d.showModal();form.querySelector('input').focus();
+  });
   function openSelfChange(reason='manual'){
     const u=currentUser?.();if(!eligibleSelf(u))return;
     const initial=reason==='initial',annual=reason==='annual',automatic=initial||annual,key=accountKey(u);
@@ -49,8 +93,8 @@
     const html=`<div class="modal-head"><div><h2 id="enl420PwTitle" tabindex="-1">${title}</h2><p>${description}</p></div><button type="button" aria-label="닫기" data-close>×</button></div>
     <form id="enl420SelfForm" class="enl420-pwform">
       <label><span>${initial?'초기 비밀번호 (변경한 경우 현재 비밀번호)':'현재 비밀번호'}</span><input name="currentPw" id="enl420Current" type="password" autocomplete="current-password" required></label>
-      <label><span>새로 설정할 비밀번호</span><input name="newPw" id="enl420New" type="password" autocomplete="new-password" minlength="4" maxlength="32" required placeholder="4자 이상"></label>
-      <label><span>새 비밀번호 확인</span><input name="repeatPw" id="enl420New2" type="password" autocomplete="new-password" minlength="4" maxlength="32" required></label>
+      <label><span>새로 설정할 비밀번호</span><input name="newPw" id="enl420New" type="password" autocomplete="new-password" minlength="6" maxlength="32" required placeholder="숫자 또는 문자 6자 이상"></label>
+      <label><span>새 비밀번호 확인</span><input name="repeatPw" id="enl420New2" type="password" autocomplete="new-password" minlength="6" maxlength="32" required></label>
       <div class="enl420-note">변경한 비밀번호는 모든 기기에서 사용합니다.</div><p role="status" aria-live="polite"></p>
       <div class="enl420-actions"><button type="button" data-close>${annual?'다음에':initial?'닫기':'취소'}</button><button type="submit" class="primary">비밀번호 변경</button></div></form>`;
     let dialog=null;
@@ -65,7 +109,7 @@
     form.onsubmit=async ev=>{
       ev.preventDefault();if(submit.disabled)return;
       const current=form.elements.currentPw.value,newPw=form.elements.newPw.value;
-      if(newPw!==form.elements.repeatPw.value){note.textContent='새 비밀번호가 서로 다릅니다.';return;}
+      note.textContent=passwordIssue(newPw,form.elements.repeatPw.value);if(note.textContent)return;
       if(current===newPw){note.textContent='현재 비밀번호와 다른 비밀번호를 입력해 주세요.';return;}
       submit.disabled=true;submit.textContent='변경 중…';note.textContent='';
       try{
@@ -103,7 +147,7 @@
   function safetyResetTarget(target){
     const u=currentUser?.();if(roleNorm(u?.role)!=='safety'||!target?.id)return;
     const label=target.kind==='site'?`${target.name||'현장관리자'} · ${target.position||'현장관리'}`:`${target.name||'본사 사용자'} · ${roleName?.(roleNorm(target.role))||'관리자'}`;
-    openModal(`<div class="modal-head"><div><div class="ey">SAFETY RESET</div><h2>이용자 비밀번호 변경</h2><p>${escx(label)}</p></div><button class="x" data-close>×</button></div><form id="enl420SafetyReset" class="enl420-pwform"><label><span>안전관리자 본인 비밀번호 *</span><input id="enl420SafetyProof" type="password" autocomplete="current-password" required></label><label><span>새 비밀번호 *</span><input id="enl420TargetNew" type="password" autocomplete="new-password" minlength="4" maxlength="32" required placeholder="4자 이상"></label><label><span>새 비밀번호 확인 *</span><input id="enl420TargetNew2" type="password" autocomplete="new-password" minlength="4" maxlength="32" required></label><div class="enl420-note">비밀번호 내용은 화면이나 기록에 표시하지 않습니다. 안전관리자 본인 확인 후 새 비밀번호로 즉시 교체됩니다.</div><div class="enl420-actions"><button type="button" data-close>취소</button><button type="submit" class="primary">새 비밀번호 저장</button></div></form>`);
+    openModal(`<div class="modal-head"><div><div class="ey">SAFETY RESET</div><h2>이용자 비밀번호 변경</h2><p>${escx(label)}</p></div><button class="x" data-close>×</button></div><form id="enl420SafetyReset" class="enl420-pwform"><label><span>안전관리자 본인 비밀번호 *</span><input id="enl420SafetyProof" type="password" autocomplete="current-password" required></label><label><span>새 비밀번호 *</span><input id="enl420TargetNew" type="password" autocomplete="new-password" minlength="6" maxlength="32" required placeholder="숫자 또는 문자 6자 이상"></label><label><span>새 비밀번호 확인 *</span><input id="enl420TargetNew2" type="password" autocomplete="new-password" minlength="4" maxlength="32" required></label><div class="enl420-note">비밀번호 내용은 화면이나 기록에 표시하지 않습니다. 안전관리자 본인 확인 후 새 비밀번호로 즉시 교체됩니다.</div><div class="enl420-actions"><button type="button" data-close>취소</button><button type="submit" class="primary">새 비밀번호 저장</button></div></form>`);
     document.getElementById('enl420SafetyReset').onsubmit=async ev=>{
       ev.preventDefault();const proof=document.getElementById('enl420SafetyProof').value,newPw=document.getElementById('enl420TargetNew').value,newPw2=document.getElementById('enl420TargetNew2').value;if(newPw.length<4)return alert('새 비밀번호는 4자 이상 입력해 주세요.');if(newPw!==newPw2)return alert('새 비밀번호가 서로 다릅니다.');
       const submit=ev.currentTarget.querySelector('button[type="submit"]');submit.disabled=true;submit.textContent='저장 중…';

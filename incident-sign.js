@@ -225,14 +225,14 @@
   }
   function changePassword(grant){
    view('초기 비밀번호 변경','<p>처음 한 번만 변경하면 서명으로 이어집니다. 새 비밀번호는 통합앱 로그인에도 사용됩니다. 다른 기기는 다시 로그인해야 할 수 있습니다.</p>'+
-    '<form><label>새 비밀번호 (4~32자)<input name="next" type="password" required minlength="4" maxlength="32" autocomplete="new-password"></label>'+
-    '<label>새 비밀번호 확인<input name="again" type="password" required minlength="4" maxlength="32" autocomplete="new-password"></label>'+
+    '<form><label>새 비밀번호 (숫자 또는 문자 6~32자)<input name="next" type="password" required minlength="6" maxlength="32" autocomplete="new-password"></label>'+
+    '<label>새 비밀번호 확인<input name="again" type="password" required minlength="6" maxlength="32" autocomplete="new-password"></label>'+
     '<button type="submit" class="sig-go">변경하고 문서 보기</button></form>');
    const form=q('form');
    form.onsubmit=e=>{
     e.preventDefault();const f=form.elements;
     if(f.next.value!==f.again.value)return warn('두 비밀번호가 서로 다릅니다.');
-    if(f.next.value.trim().length<4)return warn('새 비밀번호는 4자 이상 입력하세요.');
+    if(Array.from(f.next.value.replace(/\s/g,'')).length<6||!/[\p{L}\p{N}]/u.test(f.next.value))return warn('숫자 또는 문자를 포함해 6자 이상 입력하세요.');
     run(q('.sig-go'),async()=>{
      const nextProof=await hash(f.next.value);
      f.next.value=f.again.value='';

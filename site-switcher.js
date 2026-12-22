@@ -36,12 +36,13 @@
         const latest=await list(user,true);if(!same())return;
         const target=latest.find(s=>s.accountKey===select.value&&s.accountKey!==keyOf(user));
         if(!target)throw Error('assignment_changed');
-        const hash=password.value?await sha256(password.value):user.pinHash;
-        await window.enlLoginToJointSite(target,hash,same,cardTarget?'safetyCard':undefined);
+        const entered=password.value,hash=entered?await sha256(entered):user.pinHash;
+        await window.enlLoginToJointSite(target,hash,same,cardTarget?'safetyCard':undefined,entered?/^[0-9]{4}$/.test(entered):undefined);
       }catch(error){
         if(!same())return;
         if(error.message==='invalid_login'){passwordLabel.hidden=false;password.value='';note.textContent='선택한 사업장의 비밀번호를 입력해 주세요.';}
         else if(error.message==='assignment_changed')note.textContent='담당 사업장 설정이 변경되었습니다. 창을 닫고 다시 확인해 주세요.';
+        else if(error.message==='password_change_cancelled')note.textContent='비밀번호 변경을 취소해 현재 사업장을 유지합니다.';
         else if(error.message==='device_cancelled')note.textContent='이메일 인증을 취소했습니다. 현재 사업장을 유지합니다.';
         else note.textContent='사업장을 변경하지 못했습니다. 현재 사업장을 유지합니다. 연결 상태를 확인하고 다시 시도해 주세요.';
       }finally{busy=false;form.inert=false;}

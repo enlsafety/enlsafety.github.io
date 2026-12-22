@@ -29,6 +29,9 @@
    const a=active();if(!a)return fetchOriginal(input,init);
    let body;try{body=JSON.parse(init.body)}catch{return fetchOriginal(input,init)}
    if(!body?.actor||a.key!==keyOf(body.actor))return fetchOriginal(input,init);
+   // Never substitute a previously open session for a pending login's own token.
+   if((body.action==='password_change_self'||body.action==='device_logout')&&valid(body.deviceSession))
+     return fetchOriginal(input,{...init,redirect:'error'});
    if(body.actor.role==='worker'&&!['worker_list','worker_sign','device_logout','password_change_self','password_schedule'].includes(body.action))
      return new Response(JSON.stringify({ok:false,message:'forbidden'}),{status:403,headers:{'Content-Type':'application/json'}});
    const response=await fetchOriginal(input,{...init,redirect:'error',body:JSON.stringify({...body,deviceSession:a.token})});
@@ -44,9 +47,15 @@
  }
  document.addEventListener('click',e=>{if(e.target.closest?.('#logoutBtn'))logout()},true);
  const messages={incorrect_code:'인증번호가 일치하지 않습니다.',code_expired:'인증번호가 만료됐습니다. 다시 받아 주세요.',code_locked:'입력 횟수를 초과했습니다. 인증번호를 다시 받아 주세요.',wait_resend:'1분 뒤 다시 받을 수 있습니다.',send_limit:'시간당 발송 횟수를 초과했습니다.',mail_unavailable:'인증메일 발송에 실패했습니다. 잠시 후 다시 시도해 주세요.'};
- async function login(account,body,api,isCurrent){
+ async function login(account,body,api,isCurrent,beforeCapture){
    const key=account.accountKey, request={...body,deviceKey:deviceKey(key)};
-   const save=r=>{if(!isCurrent())throw Error('account_changed');capture(key,r);return r;};
+   // A reset may rotate the token. Keep the original session out of browser storage.
+   const save=async r=>{
+     if(!isCurrent())throw Error('account_changed');
+     if(beforeCapture)r=await beforeCapture(r);
+     if(!isCurrent())throw Error('account_changed');
+     capture(key,r);return r;
+   };
    let firstMessage;
    try{return save(await api(request))}catch(e){firstMessage=messages[e.message];if(!['device_code_required','wait_resend','send_limit'].includes(e.message))throw e}
    if(!isCurrent())throw Error('account_changed');

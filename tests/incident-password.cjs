@@ -11,7 +11,7 @@ const origin='https://safety.enlife.co.kr';
   p.on('pageerror',e=>errors.push(e.message));
   await p.route('**/*',r=>{
    const u=new URL(r.request().url()),file=u.pathname.slice(1)||'index.html';
-   if(u.origin===origin&&['index.html','incident-sign.html','incident-sign.css','incident-sign.js','approval-sheet-v486.js'].includes(file))return r.fulfill({path:file});
+   if(u.origin===origin&&['index.html','incident-sign.html','incident-sign.css','incident-sign.js','signature-model.js','signature-choice.js','signature-choice.css','approval-sheet-v486.js'].includes(file))return r.fulfill({path:file});
    if(u.pathname!=='/functions/v1/enl-incident-sync-v411')return r.abort();
    const req=r.request().postDataJSON();
    calls.push(req);
@@ -29,7 +29,9 @@ const origin='https://safety.enlife.co.kr';
    await p.fill('[name=pw]','mock-credential');
    await p.click('.sig-go');
    if(width===320){
-    await p.fill('[name=next]','mock-new');await p.fill('[name=again]','mock-new');
+    await p.fill('[name=next]','12345');await p.fill('[name=again]','12345');await p.click('.sig-go');
+    assert.equal(calls.length,1);
+    await p.fill('[name=next]','abcdef');await p.fill('[name=again]','abcdef');
     await p.click('.sig-go');
    }
    await p.waitForSelector('canvas');

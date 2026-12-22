@@ -175,7 +175,7 @@
     const d=document.createElement('dialog');d.className='email-gate-dialog';d.setAttribute('aria-labelledby','emailGateTitle411');
     d.innerHTML='<form><h2 id="emailGateTitle411" tabindex="-1" autofocus>회사 이메일 인증</h2><p></p><label data-proof><span></span><input name="proof" type="password" maxlength="128" required></label><label data-otp hidden>인증번호 6자리<input name="code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code"></label><div role="status" aria-live="polite"></div><button type="button" data-resend hidden>인증번호 다시 받기</button><footer><button type="button" data-cancel>취소</button><button type="submit">인증번호 받기</button></footer></form>';
     const form=d.querySelector('form'), otp=form.querySelector('[data-otp]'), proof=form.querySelector('[data-proof]'), submit=form.querySelector('[type=submit]'), resend=form.querySelector('[data-resend]'), note=form.querySelector('[role=status]');
-    if(!needsPassword)otp.insertAdjacentHTML('afterend','<label data-new-password hidden>앞으로 사용할 로그인 비밀번호<input name="newPassword" type="password" minlength="4" maxlength="128" autocomplete="new-password"></label>');
+    if(!needsPassword)otp.insertAdjacentHTML('afterend','<label data-new-password hidden>앞으로 사용할 로그인 비밀번호<input name="newPassword" type="password" minlength="6" maxlength="32" placeholder="숫자 또는 문자 6자 이상" autocomplete="new-password"></label>');
     d.querySelector('p').textContent=value+'@enlife.co.kr';
     proof.firstChild.textContent=needsPassword?'본인 로그인 비밀번호':'일반근로자 최초 등록 비밀번호';
     if(needsPassword)form.elements.proof.placeholder='초기 비밀번호: 본인 휴대폰 뒷번호 4자리';
@@ -189,7 +189,11 @@
       try{
         const secret=form.elements.proof.value;
         const credentials=needsPassword?{passwordHash:await sha256(secret)}:{registrationPassword:secret};
-        if(verify&&!needsPassword)credentials.newPasswordHash=await sha256(form.elements.newPassword.value);
+        if(verify&&!needsPassword){
+          const value=form.elements.newPassword.value;
+          if(Array.from(value.replace(/\s/g,'')).length<6||!/[\p{L}\p{N}]/u.test(value)){note.textContent='숫자 또는 문자를 포함해 6자 이상 입력해 주세요.';return}
+          credentials.newPasswordHash=await sha256(value);
+        }
         await api({action:verify?'email_code_verify':'email_code_send',accountKey:o.accountKey,deviceKey:window.enlDeviceAuth.deviceKey(o.accountKey),name:o.name||document.getElementById('loginName411').value.trim(),affiliationId:o.affiliationId,companyLocal:value,code:verify?form.elements.code.value:undefined,...credentials});
         if(selected!==o||!d.open)return;
         if(verify){
@@ -262,7 +266,7 @@
     };
     if(name){field.value=name;lookup(true,pref(rememberName+'.key'));}
   }
-  async function saveDeviceProof(accountKey,proof){
+  async function saveDeviceProof(accountKey,proof,checked=true){
     const oldTicket=pref(ticketKey);
     let ticket='';
     try{
@@ -273,7 +277,7 @@
       const sealed=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:new TextEncoder().encode(accountKey)},key,new TextEncoder().encode(proof));
       await deviceStore('readwrite',store=>{
         if(pref(ticketKey)!==ticket||pref(rememberAccount)!==accountKey)return;
-        store.clear();return store.put({accountKey,key,iv,sealed},ticket);
+        store.clear();return store.put({accountKey,key,iv,sealed,checked},ticket);
       });
     }catch{
       if(pref(ticketKey)===ticket)forgetPassword();
@@ -296,7 +300,7 @@
     const field=user.role==='field'||user.role==='worker';
     const account=(field?'site:':'hq:')+(user.id||user.personnelId);
     const proof=field?user.pinHash:user.passwordHash;
-    if(pref(rememberAccount)===account&&/^[0-9a-f]{64}$/i.test(proof||''))migration=saveDeviceProof(account,proof);
+    if(pref(rememberAccount)===account&&/^[0-9a-f]{64}$/i.test(proof||''))migration=saveDeviceProof(account,proof,false);
   });
   async function restorePassword(o){
     const input=document.querySelector('#loginPassword411'),box=document.querySelector('#rememberPw411');
@@ -338,13 +342,35 @@
     const record=await deviceStore('readonly',store=>store.get(ticket));
     if(record?.accountKey!==accountKey||pref(ticketKey)!==ticket||pref(rememberAccount)!==accountKey)throw new Error('credential_unavailable');
     const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:record.iv,additionalData:new TextEncoder().encode(accountKey)},record.key,record.sealed);
-    return new TextDecoder().decode(bytes);
+    return {proof:new TextDecoder().decode(bytes),checked:record.checked===true};
   }
   function discardRejectedProof(error,ticket){
+    if(error.message==='password_change_cancelled'&&!ticket){
+      const field=document.getElementById('loginPassword411');
+      if(field){field.value='';field.focus()}
+    }
     if(error.message!=='invalid_login'||!ticket||pref(ticketKey)!==ticket)return;
     forgetPassword();
     const input=document.getElementById('loginPassword411');
     if(input){resetPasswordField(input);input.focus()}
+  }
+  // Only classify the actual password at entry. Never try to recover digits from a saved proof.
+  async function prepareLogin(r,key,proof,fourDigits,live){
+    if(fourDigits!==true&&!(fourDigits==null&&r.passwordPolicy?.initial))return r;
+    const p=r.person,user=p?{id:p.personnel_id,name:p.name,role:p.access_role,siteId:p.site_id,position:p.job_title}:r.user;
+    if(!user||window.enlDeviceAuth.keyOf(user)!==key||!live())throw Error('account_changed');
+    try{
+      const {changed,newPasswordHash}=await window.enlRequirePasswordChange({user,proof,token:r.deviceSession,live,site:p?.site_name});
+      if(!live())throw Error('account_changed');
+      await window.enlUpdateRememberedProof?.(key,newPasswordHash);
+      return {...r,...changed,changedProof:newPasswordHash};
+    }catch(e){
+      api({action:'device_logout',actor:actor(user),deviceSession:r.deviceSession}).catch(()=>{});
+      throw e;
+    }
+  }
+  function passwordLogin(o,request,live,fourDigits){
+    return window.enlDeviceAuth.login(o,request,api,live,r=>prepareLogin(r,o.accountKey,request.passwordHash,fourDigits,live));
   }
   function bindLogin(){
     const field=document.getElementById('loginName411');
@@ -362,17 +388,17 @@
         if(!result||!live())return;
         const {data:d,proof}=result;
         if(d.person){
-          window.enlDeviceAuth.capture(d.accountKey,d);
+          window.enlDeviceAuth.capture(d.accountKey,await prepareLogin(d,d.accountKey,'',undefined,live));
           saveSiteSession(d.person);
         }else{
           const request={action:d.siteId?'login_site':'login_hq',accountKey:d.accountKey,name:d.name,siteId:d.siteId,affiliationId:d.affiliationId,passwordHash:proof};
-          const verified=await window.enlDeviceAuth.login(d,request,api,live);
+          const verified=await passwordLogin(d,request,live);
           if(!live())return;
-          if(verified.person)saveSiteSession(verified.person,proof);
-          else{const user=mergeHq(verified.user,proof);session={loggedAt:nowISO(),manager:{...user}};saveSession()}
+          if(verified.person)saveSiteSession(verified.person,verified.changedProof||proof);
+          else{const user=mergeHq(verified.user,verified.changedProof||proof);session={loggedAt:nowISO(),manager:{...user}};saveSession()}
         }
         enterApp();
-      }catch(e){if(live())status(window.enlPasskeys?.message(e)||'새로고침 후 다시 시도해 주세요.','err')}
+      }catch(e){if(live())status(e.message==='password_change_cancelled'?loginError(e):window.enlPasskeys?.message(e)||'새로고침 후 다시 시도해 주세요.','err')}
       finally{card.inert=false}
     };
     bindRemember(field);
@@ -412,15 +438,15 @@
     const p={id:String(person.personnel_id||person.id||''),personnelId:String(person.personnel_id||person.id||''),name:person.name,position:person.job_title||person.position||(kind==='field'?'현장관리':'일반근로자'),role:kind,siteId:person.site_id||person.siteId,active:person.active!==false};if(kind==='field'&&passwordHash)p.pinHash=passwordHash;
     session=kind==='worker'?{loggedAt:nowISO(),worker:p}:{loggedAt:nowISO(),manager:p};saveSession();return p;
   }
-  window.enlLoginToJointSite=async(option,passwordHash,isCurrent,nextWorkspace)=>{
-    const r=await window.enlDeviceAuth.login(option,{action:'login_site',name:option.name,siteId:option.siteId,passwordHash,accountKey:option.accountKey},api,isCurrent);
+  window.enlLoginToJointSite=async(option,passwordHash,isCurrent,nextWorkspace,fourDigits)=>{
+    const r=await passwordLogin(option,{action:'login_site',name:option.name,siteId:option.siteId,passwordHash,accountKey:option.accountKey},isCurrent,fourDigits);
     if(!isCurrent())return;
     const person=r.person;
     if(!person||'site:'+person.personnel_id!==option.accountKey||person.site_id!==option.siteId||norm(person.name)!==norm(option.name)||person.access_role!=='field'){
       window.enlDeviceAuth.clear();throw Error('account_changed');
     }
     document.querySelector('.app-shell')?.enlWorkspaceFrame?.disposeWorkTabs?.();
-    const next=saveSiteSession(person,passwordHash);
+    const next=saveSiteSession(person,r.changedProof||passwordHash);
     if(nextWorkspace==='safetyCard'){
       const owner=JSON.stringify([next.id,next.role,next.siteId]);
       history.replaceState({enlHub:owner},'');
@@ -436,6 +462,7 @@
     switch(e.message){
       case 'attempts_exceeded':return '비밀번호를 5회 잘못 입력했습니다. 15분 후 다시 시도해 주세요.';
       case 'invalid_login':return '비밀번호가 일치하지 않거나 계정 정보가 변경됐습니다. 이름을 다시 조회한 후 입력해 주세요.';
+      case 'password_change_cancelled':return '비밀번호 변경을 취소했습니다. 변경 후 로그인할 수 있습니다.';
       case 'device_cancelled':return '이메일 인증을 취소했습니다.';
       case 'mail_unavailable':return '인증메일을 보내지 못했습니다. 잠시 후 다시 시도해 주세요.';
       case 'device_client_update_required':return '로그인 화면을 새로고침한 후 다시 시도해 주세요.';
@@ -444,10 +471,10 @@
       default:return !e.status?'서버에 연결하지 못했습니다. 연결 상태를 확인한 후 다시 시도해 주세요.':'서버에서 로그인 요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.';
     }
   }
-  async function loginSite(option,passwordHash='',ticket=''){
+  async function loginSite(option,passwordHash='',ticket='',fourDigits){
     const name=document.getElementById('loginName411')?.value.trim()||'';document.querySelectorAll('.login411-aff-btn').forEach(b=>b.disabled=true);status(`${option.affiliationLabel} 로그인 확인 중…`);
     let person;
-    try{const r=await window.enlDeviceAuth.login(option,{action:'login_site',name,siteId:option.siteId,passwordHash,accountKey:option.accountKey},api,()=>selected===option);person=r.person;if(!person||norm(person.name)!==norm(name)||String(person.site_id)!==String(option.siteId))throw new Error('mismatch')}
+    try{const r=await passwordLogin(option,{action:'login_site',name,siteId:option.siteId,passwordHash,accountKey:option.accountKey},()=>selected===option,fourDigits);passwordHash=r.changedProof||passwordHash;person=r.person;if(!person||norm(person.name)!==norm(name)||String(person.site_id)!==String(option.siteId))throw new Error('mismatch')}
     catch(e){if(selected!==option)return false;discardRejectedProof(e,ticket);document.querySelectorAll('.login411-aff-btn').forEach(b=>b.disabled=false);const btn=document.getElementById('loginSubmit411');if(btn){btn.disabled=false;btn.textContent=btn.dataset.idleLabel||'로그인'}status(loginError(e),'err');return false}
     if(selected!==option)return false;await rememberLogin(option,passwordHash,!!ticket);if(selected!==option)return false;saveSiteSession(person,passwordHash);enterApp();return true;
   }
@@ -479,8 +506,11 @@
     const ticket=!pw&&document.querySelector('#rememberPw411')?.checked&&input?.dataset.restored;
     if((o.kind==='hq'||o.requiresPassword)&&!pw&&!ticket)return;
     btn.disabled=true;btn.textContent='확인 중…';status('로그인 정보를 확인하고 있습니다…');
-    let hash;
-    try{hash=ticket?await readDeviceProof(o.accountKey,ticket):pw?await sha256(pw):''}
+    let hash,checkedTicket=false;
+    try{
+      if(ticket){const saved=await readDeviceProof(o.accountKey,ticket);hash=saved.proof;checkedTicket=saved.checked}
+      else hash=pw?await sha256(pw):'';
+    }
     catch{
       if(selected!==o)return;
       if(ticket&&pref(ticketKey)===ticket)pref(ticketKey,'');
@@ -489,9 +519,10 @@
     }
     if(selected!==o)return;
     if(ticket&&(input.dataset.restored!==ticket||pref(ticketKey)!==ticket)){btn.disabled=false;btn.textContent=btn.dataset.idleLabel||'로그인';return}
-    if(o.kind==='site'){await loginSite(o,hash,ticket);return}
+    const fourDigits=ticket?(checkedTicket?false:undefined):/^[0-9]{4}$/.test(pw);
+    if(o.kind==='site'){await loginSite(o,hash,ticket,fourDigits);return}
     let serverUser;
-    try{const r=await window.enlDeviceAuth.login(o,{action:'login_hq',name,affiliationId:o.affiliationId,passwordHash:hash,accountKey:o.accountKey},api,()=>selected===o);serverUser=r.user;if(!serverUser)throw new Error('invalid_user')}
+    try{const r=await passwordLogin(o,{action:'login_hq',name,affiliationId:o.affiliationId,passwordHash:hash,accountKey:o.accountKey},()=>selected===o,fourDigits);hash=r.changedProof||hash;serverUser=r.user;if(!serverUser)throw new Error('invalid_user')}
     catch(e){if(selected!==o)return;discardRejectedProof(e,ticket);btn.disabled=false;btn.textContent=btn.dataset.idleLabel||'로그인';status(loginError(e),'err');return}
     if(selected!==o)return;await rememberLogin(o,hash,!!ticket);if(selected!==o)return;const user=mergeHq(serverUser,hash);session={loggedAt:nowISO(),manager:{...user}};saveSession();enterApp();setTimeout(()=>{if(user.role==='safety')syncHqUsers(user)},350);
   }
