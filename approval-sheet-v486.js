@@ -33,6 +33,7 @@
   const ctx=canvas.getContext('2d');
   ctx.clearRect(0,0,canvas.width,canvas.height);ctx.save();
   if(crop)ctx.translate(16-left,16-top);
+  if(root.ENLSignature?.paintOutlines?.(ctx,ink)){ctx.restore();return valid}
   ctx.strokeStyle='#122d50';ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=9;
   for(const a of ink){
    ctx.beginPath();ctx.moveTo(a[0],a[1]);

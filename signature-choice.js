@@ -14,6 +14,7 @@
  }
  function paint(pad,ink){
   const ctx=pad.getContext('2d');ctx.clearRect(0,0,1000,460);
+  if(model.paintOutlines?.(ctx,ink))return;
   ctx.strokeStyle='#10365b';ctx.lineWidth=10;ctx.lineCap=ctx.lineJoin='round';
   for(const line of ink){
    ctx.beginPath();ctx.moveTo(line[0],line[1]);

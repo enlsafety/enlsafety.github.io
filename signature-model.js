@@ -178,7 +178,7 @@
   }
   a.push(...line.slice(-2));return a;
  }
- function generate(name,style){
+ function r273Generate(name,style){
   const chars=Array.from(String(name||'').normalize('NFC').trim().replace(/\s+/g,' ').toUpperCase());
   if(!chars.length||chars.length>16||!Number.isInteger(style)||style<1||style>4)return [];
   const set=[null,upright,running,brush,script][style],lines=[];
@@ -280,6 +280,301 @@
   }
   return validInk(ink)?ink:[];
  }
+ // Optical masters from the four approved specimens. Triples are x, y and pen
+ // diameter along a stroke. Reuse components independently of name or position.
+ const masters=[null,{
+  ㅂ:[[109,189,11,107,202,11,108,238,12,110,267,12,114,280,13,129,278,13,164,269,13,178,266,13,178,241,12,178,197,12,175,182,13],[108,240,12,136,234,12,163,227,12,177,224,12]],
+  ㅏ:[[225,164,13,228,172,13,229,201,12,228,253,12,227,280,12],[229,234,12,248,227,12,265,224,12,274,225,12]],
+  ㄱ:[[139,328,13,173,316,13,205,308,13,223,306,13,233,310,13,236,320,13,232,351,13,227,386,12]],
+  ㅌ:[[314,230,12,347,220,12,370,214,13,373,214,12],[325,230,12,321,257,12,316,292,12,318,319,12,327,325,13,352,319,13,390,301,12],[317,274,12,345,267,12,375,261,12]],
+  ㅐ:[[420,207,13,421,220,13,419,273,12,418,319,12],[419,272,13,440,264,12,463,257,12],[461,194,13,464,202,13,463,244,12,464,329,12,463,360,12]],
+  ㅇ:[[560,206,12,546,207,12,530,219,12,521,238,12,522,257,12,534,269,12,555,269,12,574,259,12,586,241,12,587,224,12,578,213,12,555,206,12]],
+  ㅕ:[[597,217,12,620,211,12,652,204,12],[600,252,12,625,244,12,651,236,12],[652,179,13,654,187,13,653,220,12,652,261,12,653,286,12]],
+  circle:[[620,306,12,603,308,12,585,321,12,576,341,12,578,361,12,591,372,12,613,375,12,637,368,12,653,353,12,659,332,12,654,317,12,640,308,12,616,305,12]]
+ },{
+  ㅂ:[[923,165,6,917,178,7,897,213,9,881,245,10,872,271,10,871,282,11,880,273,9,899,254,8,930,231,8,963,210,8,995,195,7],[1011,144,10,1011,154,10,1000,185,10,978,228,9,955,262,9,934,286,8,917,296,8,911,295,6,919,284,5,935,271,4,957,257,3]],
+  ㅏ:[[1070,142,11,1069,149,11,1050,196,10,1030,240,10,1013,277,10,1007,291,5,991,303,2],[1012,279,9,1030,249,8,1052,232,7,1080,220,7,1101,214,6,1106,214,3]],
+  ㄱ:[[931,337,9,956,321,9,987,307,8,1010,300,8,1022,303,9,1020,319,9,1000,360,9,972,404,8,946,440,2]],
+  ㅌ:[[1087,258,8,1117,247,8,1146,234,7,1162,228,6],[1126,245,7,1100,280,8,1083,307,9,1081,317,9,1088,319,9,1113,306,8,1143,289,6,1170,270,4,1196,247,3],[1092,286,8,1120,272,8,1149,258,7]],
+  ㅐ:[[1199,238,9,1194,252,9,1182,282,8,1178,296,8,1188,275,8,1205,260,7,1229,243,6,1244,226,6],[1253,211,11,1243,228,10,1227,263,9,1209,314,6,1199,349,2]],
+  ㅇ:[[1303,220,7,1291,225,7,1274,241,8,1260,262,8,1258,274,8,1266,278,7,1282,270,7,1300,253,7,1309,236,7,1307,228,7,1294,227,5]],
+  ㅕ:[[1312,231,7,1338,219,6,1367,208,5,1394,198,4,1405,189,3],[1325,254,8,1355,240,7,1382,225,6,1395,211,5],[1411,178,10,1395,206,10,1371,252,8,1353,288,7,1341,304,9]],
+  circle:[[1342,301,7,1359,292,6,1375,290,6,1380,298,7,1374,318,9,1355,343,9,1329,365,8,1299,382,7,1279,386,6,1270,380,7,1276,366,7,1296,347,6,1325,330,6,1356,316,6,1386,305,6,1425,294,5,1466,286,5,1487,286,5,1498,291,4,1497,301,2]]
+ },{
+  ㅂ:[[94,688,1,109,696,22,119,708,37,113,749,34,105,783,27,111,807,29,122,812,27,145,796,23,171,777,14,188,764,2],[127,757,8,144,746,18,169,731,17,193,716,5],[182,669,1,195,679,24,196,695,31,187,732,29,170,774,12,161,782,1]],
+  ㅏ:[[241,644,1,257,650,23,261,665,32,244,722,32,229,773,24,217,805,2],[233,758,25,251,742,29,277,724,22,307,711,12,335,700,1]],
+  ㄱ:[[151,830,6,171,837,29,209,813,24,238,804,23,252,810,35,244,833,37,224,876,32,204,919,16,191,945,1]],
+  ㅌ:[[304,766,1,321,770,25,353,753,27,383,736,15,405,727,1],[344,764,27,330,795,22,318,833,18,325,850,23,346,840,24,382,815,15,416,791,1],[326,808,19,348,794,23,381,778,14,398,772,3]],
+  ㅐ:[[426,736,1,439,736,18,434,758,23,424,798,23,425,822,6],[425,804,18,448,781,17,472,756,13,486,737,2],[480,694,1,492,703,21,489,726,28,476,772,24,465,830,17,460,877,9,460,904,1]],
+  ㅇ:[[571,725,2,554,726,21,536,742,23,523,767,21,523,783,18,534,788,18,551,778,17,567,760,19,567,746,20,548,739,15]],
+  ㅕ:[[574,734,1,592,741,16,613,727,15,645,713,9],[565,765,9,581,777,19,609,761,16,642,740,9],[650,665,1,666,679,28,657,708,29,642,744,27,626,787,19,611,818,1]],
+  circle:[[619,803,2,602,819,18,583,842,23,569,872,24,572,889,23,592,885,24,619,865,25,641,842,27,649,826,23,626,817,12,602,828,4]]
+ },{
+  ㅂ:[[872,708,4,856,727,5,837,759,6,821,794,6,816,819,6,820,837,5,832,842,5,853,837,5,881,817,5,915,782,6,942,743,7,959,705,7,964,675,7,958,662,5,945,660,1],[828,820,4,844,800,5,870,779,5,907,756,5,946,737,5,985,726,4,1007,725,2]],
+  ㅏ:[[1054,636,1,1059,637,6,1054,650,6,1030,699,5,1008,747,5,981,794,7],[981,794,7,992,774,6,1014,750,5,1053,723,5,1092,706,5,1113,701,6,1117,702,5]],
+  ㄱ:[[923,841,7,945,825,6,976,809,5,1000,803,5,1017,808,6,1015,829,7,996,868,6,974,906,5,965,928,3]],
+  ㅌ:[[1055,789,6,1081,775,5,1108,764,5],[1049,812,5,1072,800,5,1090,791,5,1070,813,5,1055,835,6,1060,839,6,1083,827,5,1115,805,4,1138,781,3]],
+  ㅐ:[[1143,775,7,1131,796,7,1119,828,6,1129,811,6,1153,792,5,1171,776,4,1188,754,5],[1189,755,7,1174,780,7,1158,818,5,1151,848,2]],
+  ㅇ:[[1223,764,6,1211,772,6,1195,792,6,1190,806,5,1196,811,5,1210,803,5,1226,785,5,1230,771,5,1224,767,5,1218,769,4]],
+  ㅕ:[[1231,772,5,1258,758,5,1296,744,4,1318,732,2],[1247,787,6,1275,773,5,1299,759,4,1314,745,4],[1334,710,7,1315,737,7,1295,776,6,1274,824,4]],
+  circle:[[1273,824,5,1286,820,5,1292,826,5,1285,846,6,1267,867,5,1245,882,5,1233,881,5,1232,869,5,1245,848,5,1262,831,5,1275,821,4]],
+  flourish:[[1154,916,2,1146,919,5,1176,901,5,1234,873,5,1300,847,4,1365,825,4,1436,808,4,1480,806,4,1504,812,4,1511,820,4,1501,832,2]]
+ }];
+ // Unslanted design space. The three grids describe a leading syllable with
+ // batchim, an open syllable, and a compact syllable with a round final.
+ const grids=[null,
+  {s:0,y:160,x:[107,314,521], lead:[[0,22,71,120],[118,4,167,120],[32,146,129,226]],open:[[0,54,76,165],[104,34,150,200]],tail:[[0,46,66,109],[76,19,133,126],[55,145,138,215]],width:207,pen:12},
+  {s:.43,y:140,x:[926,1138,1312],lead:[[0,4,93,156],[135,2,212,163],[90,160,171,300]],open:[[0,88,104,179],[103,71,151,209]],tail:[[0,80,38,138],[39,38,115,164],[61,146,254,246]],width:174,pen:8},
+  {s:.27,y:650,x:[104,335,555],lead:[[0,19,115,162],[135,-6,245,155],[96,154,191,295]],open:[[0,77,119,200],[114,44,194,254]],tail:[[0,75,42,138],[41,15,119,168],[74,153,142,239]],width:220,pen:25},
+  {s:.5,y:635,x:[899,1132,1274],lead:[[0,25,153,207],[156,1,252,159],[127,168,214,293]],open:[[0,129,79,204],[80,119,126,213]],tail:[[0,129,27,176],[26,75,98,189],[75,185,117,247]],width:142,pen:5.6}
+ ];
+ // Each path is fitted only once. Retain the characteristic entry, exit
+ // and pressure of the reference independently of surrounding syllables.
+ function normalizeMaster(paths,g){
+  const points=paths.map(p=>{
+   const line=[];
+   for(let j=0;j<p.length;j+=3){
+    const y=p[j+1]-g.y;
+    line.push([p[j]+g.s*y,y,p[j+2]]);
+   }
+   return line;
+  });
+  const all=points.flat(),xs=all.map(p=>p[0]),ys=all.map(p=>p[1]);
+  const x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x,h=Math.max(...ys)-y;
+  return points.map(l=>l.map(([a,b,r])=>[(a-x)/w,(b-y)/h,r]));
+ }
+ const letters=grids.map((g,i)=>g&&Object.fromEntries(Object.entries(masters[i]).map(([key,a])=>[key,normalizeMaster(a,g)])));
+ const scripts=[null,upright,running,brush,script];
+ // Alternate strokes for open counters, vertical vowels and folded finals.
+ const handforms=[null,{
+  ㄱ:[[2,15,35,6,72,1,94,5,98,18,94,48,88,101]],
+  ㄴ:[[3,2,5,15,7,63,9,90,22,96,69,91,101,86]],
+  ㄹ:[[1,12,45,5,85,2,94,7,94,25,90,43,72,48,12,54,7,64,9,88,20,97,53,95,100,85]],
+  ㅁ:[[1,7,5,27,7,72,8,96],[6,14,51,6,88,3,96,9,95,47,91,87,81,90,45,93,9,98]],
+  ㅣ:[[42,1,50,9,51,32,49,79,47,100]]
+ },{
+  ㄱ:[[1,21,28,11,68,2,91,3,98,11,98,29,88,66,68,101]],
+  ㄴ:[[8,1,9,16,4,53,3,87,11,95,41,90,87,72,105,69]],
+  ㄹ:[[3,19,37,8,77,2,94,5,93,19,75,37,17,57,9,63,6,88,13,96,40,91,86,71,104,67]],
+  ㅁ:[[5,7,7,22,4,73,7,98],[7,25,39,13,78,4,95,6,97,21,87,59,78,79,29,94,7,96,26,89,57,85,93,85]],
+  ㅅ:[[51,0,56,13,49,35,31,64,12,87,0,96],[44,44,54,56,78,73,103,84]],
+  ㅣ:[[52,0,57,7,55,24,48,55,30,104]]
+ },{
+  ㄴ:[[2,0,10,12,9,36,2,77,7,94,27,92,63,79,102,61]],
+  ㄹ:[[2,20,33,13,82,3,95,9,84,28,47,50,11,63,12,89,28,96,74,78,103,63]],
+  ㅁ:[[2,4,10,16,5,51,4,81,11,98],[6,25,43,14,88,3,97,12,90,39,76,85],[9,95,43,87,93,76]],
+  ㅈ:[[0,21,26,17,79,7,101,3],[52,11,48,33,28,66,-4,99],[42,49,60,66,104,82]]
+ },{
+  ㄱ:[[1,31,31,15,69,3,93,4,99,16,96,40,75,79,67,103]],
+  ㄴ:[[10,1,12,11,4,57,2,85,9,96,37,93,88,71,106,69]],
+  ㄹ:[[1,24,38,9,79,0,94,5,86,25,54,43,9,56,2,54,18,46,49,42,44,48,13,77,11,93,31,97,76,82,103,67]],
+  ㅁ:[[6,7,3,43,5,91,12,99,59,88,87,64,99,21,91,5,65,6,22,22,0,43],[8,100,37,91,75,86,104,86]],
+  ㅣ:[[49,0,57,5,55,19,38,63,31,89,33,103]],
+  ㅗ:[[45,0,54,6,53,27,40,79],[-4,98,31,84,72,73,102,75]],
+  ㅜ:[[-3,31,36,14,84,4,100,7],[56,12,58,29,47,63,30,103]]
+ }];
+ function authored(style,key,terminal){
+  if(key==='circle'&&!terminal&&style===2)key='ㅇ';
+  if(key==='ㅒ'){
+   const arms=scripts[style].ㅑ.slice(1).map(a=>a.reduce((out,x,j)=>{
+    if(j%2)out.push([a[j-1]/100,x/100,grids[style].pen*.85]);
+    return out;
+   },[]));
+   return [[[.1,.07,grids[style].pen],[.08,.4,grids[style].pen],[.04,.95,grids[style].pen*.81]],...arms,letters[style].ㅐ.at(-1)];
+  }
+  const m=letters[style][key];
+  if(m)return m;
+  const src=key==='ㅎ'||key==='ㅊ'?[ [27,-2,45,0,64,4],[1,30,50,25,100,20],
+   ...(key==='ㅎ'?[[60,48,34,50,14,68,16,88,34,98,61,94,83,79,86,60,76,49,56,48]]:scripts[style][key].slice(2)) ]:
+   handforms[style][key]||scripts[style][key];
+  const pen=grids[style].pen;
+  return src.map(p=>{
+   const result=[];
+   for(let j=0;j<p.length;j+=2){
+    const t=j/(p.length-2);
+    const width=style===1?1:style===3?(t===0?.43:t===1?.11:1.09):t===0?1.03:t===1?.42:1;
+    result.push([p[j]/100,p[j+1]/100,width*pen]);
+   }
+   if(result.length===2){
+    const [a,b]=result;
+    result.splice(1,0,[(a[0]+b[0])/2,(a[1]+b[1])/2,pen]);
+   }
+   return result;
+  });
+ }
+ function compose(chars,style){
+  const g=grids[style],strokes=[];
+  let cursor=0;
+  for(const [index,ch] of chars.entries()){
+   const leading=index===0,last=index===chars.length-1,origin=cursor;
+   if(ch===' '){cursor+=g.width*.46;continue}
+   const n=ch.charCodeAt(0)-44032;
+   if(n<0||n>=11172)return null;
+   const first=initial[Math.floor(n/588)],v=vowels[Math.floor(n%588/28)],end=final[n%28],closed=end!==' ';
+   const under=mixed[v]?.[0]||('ㅗㅛㅜㅠㅡ'.includes(v)?v:null),right=mixed[v]?.[1]||(!under&&v);
+   const big=style!==1&&leading;
+   const advance=leading?g.x[1]-g.x[0]:g.width;
+   const dense=style===3;
+   const footprint=advance+(dense&&leading&&first==='ㅂ'&&v==='ㅏ'&&closed?12:0);
+   function put(key,box,pressure=1){
+    const [x,y,X,Y]=box,w=X-x,h=Y-y;
+    if(pairs[key]){
+     put(pairs[key][0],[x,y,x+w*.43,Y],pressure*.71);
+     put(pairs[key][1],[x+w*.56,y,X,Y],pressure*.71);return;
+    }
+    const crowded=key==='ㅎ'||key==='ㅊ';
+    const thin=crowded?Math.min(1,h/(g.pen*(dense?5.4:5.6))):1;
+    const factor=pressure*thin*(dense?Math.min(1.05,Math.max(.51,(w+h)/165)):1);
+    const forms=authored(style,key,last);
+    for(const path of forms){
+     strokes.push(path.map(([u,v,r])=>{
+      const a=x+u*w,b=y+v*h;
+      return [origin+a-g.s*b,b,r*factor];
+     }));
+    }
+   }
+
+   const rhythm=index>0&&!last?[-2,5,-4,6][index%4]:0;
+   const two='ㅐㅒㅔㅖ'.includes(v),round=first==='ㅇ';
+   let top=leading?g.lead[1][1]:g.tail[1][1],bottom=leading?g.lead[2][3]:g.tail[2][3];
+   if(style===1){top=8;bottom=224}
+   const w=advance*(style===1?.8:style===3?.83:.85);
+   if(under){
+    const mix=!!right;
+    const bodyW=w*(mix?.64:1),height=bottom-top,base=closed?.57:.9;
+    const y=top+(closed?.025:.06)*height+rhythm;
+    const headH=base*height*(first==='ㅎ'?.57:.50);
+    const midW=round?.46:first==='ㅎ'?.65:.71;
+    const gap=first==='ㅎ'?height*.058:height*.065;
+    const midY=y+headH+gap;
+    put(first,[bodyW*(1-midW)/2,y,bodyW*(1+midW)/2,y+headH],(mix||first==='ㅎ')?.78:.95);
+    put(under,[0,midY,bodyW,midY+height*base*.32],dense&&closed?.73:.86);
+    if(mix)put(right,[bodyW+w*.095,top,w*1.06,top+height*(closed?.56:.94)],.83);
+   }else if(!closed){
+    const [a,b]=g.open;
+    const topY=big?top+9:b[1],botY=big?bottom-18:b[3],h=botY-topY;
+    const openScale=big?(advance/g.width):1;
+    const leftArms=v==='ㅔ'||v==='ㅖ';
+    const ax=two?a[2]*openScale*(leftArms?(style===1?1:.8):first==='ㅌ'?1:.82):w*(v==='ㅣ'?.66:.54);
+    const vx=two?b[0]*openScale*(leftArms?(style===1?.91:.96):first==='ㅌ'?1:1.04):w*(v==='ㅣ'?.77:.69);
+    const ay=topY+(a[1]-b[1])/(b[3]-b[1])*h;
+    const by=topY+(a[3]-b[1])/(b[3]-b[1])*h;
+    const tail=two?b[2]*openScale*(leftArms?1.09:1):w;
+    if(round)put('ㅇ',[3,ay+h*.08,ax,by-h*.05],.97);
+    else put(first,[0,ay,ax,by],two&&first!=='ㅌ'?.9:1);
+    put(v,[vx,topY,tail,botY],1);
+   }else{
+    const unit=leading?g.lead:g.tail,hh=bottom-top;
+    const isBack='ㅓㅕㅔㅖ'.includes(v),front='ㅏㅑ'.includes(v);
+    const rw=two?.48:v==='ㅣ'?.18:isBack?.43:.32;
+    const baseW=w*(1-rw-.105);
+    let cbox=[0,top+hh*.09,baseW,top+hh*.50];
+    let vbox=[w*(1-rw),top,w,top+hh*.55];
+    if(first==='ㅂ'&&front){
+     cbox=unit[0];vbox=unit[1];
+     if(!leading){cbox=[0,top+hh*.09,w*.56,top+hh*.51];vbox=[w*.68,top,w,top+hh*.55]}
+    }else if(round&&isBack&&!two&&!leading){
+     cbox=unit[0];vbox=unit[1];
+    }else if(round){
+     cbox=[baseW*.08,top+hh*.115,baseW*.95,top+hh*.46];
+    }
+    if(first==='ㅎ')cbox[1]-=7;
+    put(first,cbox,two?.85:1);put(v,vbox,two?.87:1);
+   }
+   if(closed){
+    const height=bottom-top;
+    if(end==='ㅇ'){
+     let box=leading?[w*.29,top+height*.64,w*.82,bottom]:g.tail[2];
+     if(style===2&&last)box=under?[46,top+height*.63,247,bottom]:g.tail[2];
+     else if(style===2&&!last&&!leading)box=[w*.28,top+height*.65,w*.78,bottom];
+     if(style===4&&!leading&&under)box=[w*.40,top+height*.66,w*.81,bottom];
+     put('circle',box);
+    }else if(end==='ㄱ'&&leading&&!under)put('ㄱ',g.lead[2]);
+    else{
+     const folded=end==='ㄹ'||end==='ㅎ';
+     const left=style===1?.16:style===4?.33:.26;
+     put(end,[w*left,top+height*(folded?.63:.68),w*(style===1?.88:.98),bottom],folded?.76:.94);
+    }
+   }
+   // Carry the last stroke out along the writing direction in the running hand.
+   if(last&&style===2&&end!=='ㅇ'){
+    const stroke=strokes.at(-1),[x,y,d]=stroke.at(-1);
+    if('ㄴㄹㅁㄷ'.includes(end)||(!closed&&'ㅏㅑㅗㅛㅡ'.includes(v))){
+     stroke.at(-1)[2]=Math.max(5,d);
+     stroke.push([x+33,y-14,5],[x+76,y-25,4.4],[x+103,y-26,3.6],[x+111,y-21,1.3]);
+    }else if(!closed||end==='ㄱ'){
+     stroke.push([x-10,y+17,4.4],[x-6,y+22,4.6],[x+20,y+12,4.2],[x+63,y-10,3.9],[x+111,y-24,3.2],[x+135,y-23,1]);
+    }
+   }
+   if(last&&style===4)put('flourish',[14,171,330,284]);
+   cursor+=footprint;
+  }
+  return strokes;
+ }
+ // Preserve pen pressure in the signed coordinates themselves. Three copies
+ // of the first point and a closed contour distinguish these from polylines.
+ function isOutline(ink){
+  return !!ink.length&&ink.every(p=>p.length>=16&&p[0]===p[2]&&p[1]===p[3]&&p[0]===p[4]&&p[1]===p[5]&&p[0]===p.at(-2)&&p[1]===p.at(-1));
+ }
+ function paintOutlines(ctx,ink){
+  if(!isOutline(ink))return false;
+  ctx.save();ctx.fillStyle='#0c1136';
+  for(const p of ink){
+   ctx.beginPath();ctx.moveTo(p[0],p[1]);
+   for(let i=6;i<p.length;i+=2)ctx.lineTo(p[i],p[i+1]);
+   ctx.closePath();ctx.fill();
+  }
+  ctx.restore();return true;
+ }
+ function contour(line,steps,dry){
+  const samples=[];
+  for(let i=0;i<line.length-1;i++){
+   const prev=line[i-1]||line[i],next=line[i+2]||line[i+1];
+   for(let k=0;k<steps;k++){
+    const t=k/steps;
+    samples.push(line[i].map((q,j)=>{
+     const p=prev[j],r=line[i+1][j],s=next[j];
+     return q+.5*t*((r-p)+t*((2*p-5*q+4*r-s)+t*(3*(q-r)+s-p)));
+    }));
+   }
+  }
+  samples.push(line.at(-1));
+  const left=[],right=[],start=[],end=[];
+  for(let i=0;i<samples.length;i++){
+   const [x,y,d]=samples[i],a=samples[i-1]||samples[i],b=samples[i+1]||samples[i];
+   const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.sqrt(dx*dx+dy*dy)||1;
+   const r=Math.max(.32,d/2),ux=dx/len,uy=dy/len;
+   const point=(v,t=0)=>[x-uy*v+ux*t,y+ux*v+uy*t];
+   const grain=dry?Math.min(.88,r*.18):0;
+   left.push(point(r+grain*((i*13)%17-8)/8));
+   right.push(point(-r+grain*((i*7)%13-6)/6));
+   if(i===0||i===samples.length-1){
+    const arc=i?end:start,sign=i?1:-1;
+    for(const [v,t] of [[.866,.5],[.5,.866],[0,1],[-.5,.866],[-.866,.5]])arc.push(point(sign*v*r,sign*t*r));
+   }
+  }
+  return [...left,...end,...right.reverse(),...start];
+ }
+ function generate(name,style){
+  const chars=Array.from(String(name||'').normalize('NFC').trim().replace(/\s+/g,' '));
+  if(!chars.length||chars.length>16||!Number.isInteger(style)||style<1||style>4)return [];
+  const lines=compose(chars,style);
+  if(!lines||lines.length>64)return r273Generate(name,style);
+  const segments=lines.reduce((sum,p)=>sum+p.length-1,0);
+  const steps=Math.min(7,Math.floor((3500-15*lines.length)/(2*segments)));
+  if(steps<1)return r273Generate(name,style);
+  const paths=lines.map(l=>contour(l,steps,style===3));
+  let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
+  for(const path of paths)for(const [x,y] of path){
+   left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
+  }
+  const scale=Math.min(936/(right-left),408/(bottom-top));
+  return paths.map(path=>{
+   const p=[];
+   for(const [x,y] of path)p.push(Math.round(500+(x-(left+right)/2)*scale),Math.round(230+(y-(top+bottom)/2)*scale));
+   return [p[0],p[1],p[0],p[1],...p,p[0],p[1]];
+  });
+ }
 function validInk(ink){
  if(!Array.isArray(ink)||!ink.length||ink.length>64)return false;
  let points=0,length=0,left=1000,right=0,top=460,bottom=0;
@@ -299,8 +594,8 @@ function validInk(ink){
   if(!validInk(ink))return false;
   if(style===0)return true;
   const recorded=JSON.stringify(ink);
-  return recorded===JSON.stringify(generate(name,style))||recorded===JSON.stringify(legacyGenerate(name,style));
+  return recorded===JSON.stringify(generate(name,style))||recorded===JSON.stringify(r273Generate(name,style))||recorded===JSON.stringify(legacyGenerate(name,style));
  }
  const consent='문서 내용을 확인했으며 직접 그리거나 본인 이름으로 선택한 서명과 서명 시각을 이 문서에 전자서명 기록으로 보관하는 데 동의합니다.';
- root.ENLSignature=Object.freeze({generate,validInk,matches,consent});
+ root.ENLSignature=Object.freeze({generate,validInk,matches,consent,isOutline,paintOutlines});
 })(globalThis);

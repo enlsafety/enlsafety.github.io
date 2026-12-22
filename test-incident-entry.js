@@ -46,7 +46,6 @@
     dialog.onclose=()=>{opened=null;dialog.remove();if(route)history.replaceState(null,'',location.pathname+location.search);};
     dialog.showModal();
   }
-  document.addEventListener('click',e=>{if(e.target.closest?.('[data-test-incident]'))open(null);});
   let watcher;
   function resume(){
     watcher?.disconnect();watcher=null;
