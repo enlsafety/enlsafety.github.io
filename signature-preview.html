@@ -53,7 +53,7 @@ function show(){
  practice.practice=true;
  const choice=enlPen.pad(host,input.value,ink,()=>{
   const active=host.querySelector('.enl-pen-options button[aria-pressed=true]');
-  title.textContent=active?'선택한 서명 · '+active.textContent:choice.choosing?'원하는 필체를 선택하세요':'직접 쓴 서명';
+  title.textContent=active?'선택한 서명 · '+active.lastChild.textContent:choice.choosing?'원하는 필체를 선택하세요':'직접 쓴 서명';
   result.replaceChildren(enlPen.preview(ink));
  },'연습용',practice);
  host.querySelector('.enl-pen-tabs button:nth-child(2)').click();
