@@ -598,7 +598,9 @@
        try{
         const result=await api({siteId:site.site_id,common:!!site.common,action:'platform_risk_rule_'+op[0],revision:last?.revision||0,...more});
         if(op[0]==='save'){dirty=false;return result}
-        dirty=false;listedAt=0;busy=false;if(seq===sequence&&sameUser()){chooseType(site,kind);readList(true).catch(()=>{})}
+        dirty=false;listedAt=0;busy=false;
+        if(seq===sequence&&sameUser()&&['approve','ack','reject'].includes(op[0])&&host.finishInbox?.('risk')){readList(true).catch(()=>{});return}
+        if(seq===sequence&&sameUser()){chooseType(site,kind);readList(true).catch(()=>{})}
        }catch{status.textContent='처리하지 못했습니다. 최신 규정과 권한을 확인해 주세요. 서명은 너무 짧으면 등록되지 않습니다.';status.scrollIntoView({block:'center'})}
        finally{busy=false;wrap.inert=false}
       };
@@ -768,7 +770,7 @@
     }
     function openEditor(site,kind,period,templateId,incident,from){
       if(!canLeave())return;closeEditor();
-      editor=window.enlRiskEditor(main,{site,kind,period,templateId,user,incident,phases,isCurrent:sameUser,onSaved:()=>{listedAt=0;readList(true).catch(()=>{});},onBack:()=>{
+      editor=window.enlRiskEditor(main,{site,kind,period,templateId,user,incident,phases,isCurrent:sameUser,onSaved:action=>{listedAt=0;readList(true).catch(()=>{});return from==='pending'&&['return','chief','approve'].includes(action)&&host.finishInbox?.('risk')},onBack:()=>{
         if(from==='pending'&&host.returnToOrigin){host.returnToOrigin();return}
         closeEditor();
         chooseType(site,from||kind,from?undefined:period,incident);

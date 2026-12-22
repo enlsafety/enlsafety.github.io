@@ -81,7 +81,8 @@ function mount(host,u,api,sameUser){
   function setEdition(e){
     edition=e;
     const task=e&&(admin?e.own&&e.status==='signed':e.status==='requested');
-    host.setPolicyPending?.(task?[{at:e.signed||e.requested,year:e.year,label:admin?'전 사업장 배포 대기':'대표이사 전자서명'}]:[]);
+    host.setPolicyPending?.(!task?[]:admin?[{at:e.signed,year:e.year,label:'전 사업장 배포 대기'}]:
+      e.rows.filter(d=>!d.signed_at).map(d=>({at:e.requested,year:e.year,kind:d.kind,label:'대표이사 전자서명'})));
   }
   async function syncEdition(){
     if(!admin&&u.role!=='executive')return;
@@ -174,6 +175,7 @@ function mount(host,u,api,sameUser){
         if(sign.disabled||!confirm(docs[k].slice(4)+'에 본인 명의로 전자서명하시겠습니까?'))return false;
         notice.textContent='서명을 저장하고 있습니다.';
         await editionApi('sign',{...base,kind:k,hash:doc.hash,style:choice.style,ink,consent:e.consent});
+        if(active()&&host.finishInbox?.('policy')){void syncEdition();return}
         await show(e.rows.find(d=>d.kind!==k&&!d.signed_at)?.kind||k);
       }),'org-primary policy-main-action');
       function refresh(){
@@ -450,7 +452,7 @@ function mount(host,u,api,sameUser){
     main=view.main;
     siteId=preferred||null;kind=null;await reload(!!preferred);
   }
-  return {open,openEdition,catalog,leave,canLeave,canSuspend,badges};
+  return {open,openEdition,syncEdition,catalog,leave,canLeave,canSuspend,badges};
 }
 window.enlPolicyManagement=mount;
 })();

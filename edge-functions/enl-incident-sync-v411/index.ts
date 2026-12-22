@@ -1,3 +1,4 @@
+import {inboxAction} from './approval-inbox.ts';
 import {passwordFlow} from "./incident-password.ts";
 import {talkAction,advanceTalk} from './incident-talk.ts';
 import './incident-cause-model.js';
@@ -546,6 +547,7 @@ Deno.serve(async(req:Request)=>{
       return json({ok:true,incidents:raw,deletedIds});
     }
 
+    if(action.startsWith('inbox_'))return await inboxAction(sql,actor,body,json);
     if(action.startsWith('talk_'))return await talkAction(sql,actor,body,now,json,writeAudit);
     if(action==='closing_inbox'){
       if(!['field','safety'].includes(actor.role))return json({ok:false,message:'forbidden'},403);

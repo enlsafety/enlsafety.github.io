@@ -313,7 +313,7 @@
    const reason=['return','reopen'].includes(action)?prompt(label+' 사유를 입력하세요.')?.trim():'';
    if(reason==null||(['return','reopen'].includes(action)&&!reason)||!confirm('현재 저장본을 본인 계정으로 '+label+'할까요?'))return;
    busy=true;editor.inert=true;
-   try{await request(action,{reason});config.onSaved?.();if(current())await load(undefined,label+' 처리했습니다.')}
+   try{await request(action,{reason});if(config.onSaved?.(action)===true)return;if(current())await load(undefined,label+' 처리했습니다.')}
    catch(e){note.textContent=errorText[e.message]||'처리하지 못했습니다. 최신 저장본과 권한을 확인하세요.'}
    finally{busy=false;editor.inert=false}
   }

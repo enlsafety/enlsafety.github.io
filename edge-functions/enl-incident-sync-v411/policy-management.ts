@@ -180,7 +180,7 @@ const policyConsent='문서 내용을 확인했으며 대표이사로서 이 문
 const policyTemplateName='이앤엘_안전보건경영방침및목표전자서명';
 const policyLink='https://safety.enlife.co.kr/?sign=#{서명토큰}';
 const policyEnv=(k:string)=>Deno.env.get('SOLAPI_'+k)||'';
-async function policyProvider(path:string,body?:any){
+export async function policyProvider(path:string,body?:any){
  const date=new Date().toISOString(),salt=crypto.randomUUID(),enc=new TextEncoder();
  const key=await crypto.subtle.importKey('raw',enc.encode(policyEnv('API_SECRET')),{name:'HMAC',hash:'SHA-256'},false,['sign']);
  const signature=Array.from(new Uint8Array(await crypto.subtle.sign('HMAC',key,enc.encode(date+salt))),b=>b.toString(16).padStart(2,'0')).join('');

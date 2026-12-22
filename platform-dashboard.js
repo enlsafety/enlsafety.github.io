@@ -596,7 +596,7 @@
   };
   async function openDocuments(tool,key,resume){
     await tool.open(resume?.site);
-    if(resume?.policyEntry&&sameUser()&&active===key)return tool.openEdition?.(resume.link);
+    if(resume?.policyEntry&&sameUser()&&active===key)return tool.openEdition?.(resume.link,resume.kind);
     if(resume?.riskEntry&&sameUser()&&active===key)return tool.openPending?.(resume.riskEntry);
     if(!resume?.doc||!sameUser()||active!==key)return;
     const panel=host.querySelector('[data-list-workspace="'+key+'"]');
@@ -638,6 +638,8 @@
     return false;
   };
   function showTab(key,historyScope='all',fromMenu=false,resume){
+    if(active===returnModule&&key!==active)returnModule='';
+    if(active==='approvals'&&!['approvals',returnModule].includes(key))inboxVerification={};
     if(active==='incident')incidentView=currentView;
     if(key==='inquiry'&&key!==active)inquiryOrigin=active;
     if(active==='safetyCard'&&history.state?.enlCard?.owner===userKey)history.replaceState({enlModuleEntry:userKey},'');
@@ -717,7 +719,7 @@
     if(key==='policy')policy?.leave();
     if(key==='risk')risk?.leave();
     if(key==='safetyCard')safetyCards?.leave();
-    if(key==='approvals')host.querySelector('[data-list-workspace=approvals]')?.remove();
+    if(key==='approvals'){inboxVerification={};returnModule='';host.querySelector('[data-list-workspace=approvals]')?.remove()}
     if(boards[key]||key==='schedule'){host.querySelector('[data-list-workspace="'+key+'"]')?.remove();boardPages.delete(key);}
     if(key==='incident')incidentView='';
   }
@@ -996,7 +998,7 @@
     if((riskPending.length||policyPending.length)&&selected==='all')combined.sort((a,b)=>(Date.parse(b.at)||0)-(Date.parse(a.at)||0));
     for(const {i,r,p} of (compact?combined.slice(0,homeFeedLimit):combined)){
       if(p){
-        const row=rowButton(rows,p.year+'년 경영방침 및 목표',p.label,()=>selectTab('policy',false,'all',true,{policyEntry:true}));
+        const row=rowButton(rows,p.year+'년 '+(p.kind==='policy'?'경영방침':p.kind==='objectives'?'경영목표':'경영방침 및 목표'),p.label,()=>selectTab('policy',false,'all',true,{policyEntry:true,kind:p.kind}));
         row.classList.add('hub-approval-row');row.querySelector('svg').outerHTML='<span class="hub-approval-badge">경영방침</span>';continue;
       }
       if(r){
@@ -1037,7 +1039,145 @@
     const box=host.querySelector('[data-list-workspace=approvals] [data-approval-list]');
     if(box)approvalBody(box,false,pending);
   }
-  function approvalWorkspace(){let panel=host.querySelector('[data-list-workspace=approvals]');if(!panel){panel=document.createElement('section');panel.className='hub-tool-panel';panel.dataset.listWorkspace='approvals';panel.innerHTML='<div class="section-head"><h2>통합결재 대기</h2><button type="button">새로고침</button></div><p>본인에게 배정된 결재를 업무별로 확인합니다.</p><div data-approval-list></div>';host.append(panel);panel.querySelector('button').onclick=async()=>{const b=panel.querySelector('button');b.disabled=true;try{await Promise.allSettled([window.enlIncidentPullNow?.(false),risk?.refresh?.()]);if(sameUser())paintApprovals()}finally{b.disabled=false}}}panel.hidden=false;approvalBody(panel.querySelector('[data-approval-list]'))}
+  let inboxSequence=0,returnModule='',inboxVerification={};
+  const inboxModule={incident:'사고보고',policy:'경영방침 및 목표',risk:'위험성평가'};
+  const inboxTime=at=>at?new Date(at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}):'';
+  function noticeDialog(){
+   if(!admin||!sameUser())return;
+   const d=dialog(host,'결재 대기 안내'),box=d.querySelector('.hub-dialog-body');
+   d.classList.add('inbox-dialog');
+   const note=document.createElement('p'),list=document.createElement('div'),reload=document.createElement('button');
+   note.setAttribute('role','status');reload.type='button';reload.textContent='새로고침';
+   box.append(note,list,reload);
+   const live=()=>d.open&&sameUser();
+   const states={inspecting:'템플릿 검수 중',missing:'템플릿 등록 대기',ambiguous:'동일한 이름의 템플릿이 여러 개입니다.',rejected:'템플릿 반려',config:'발송 설정 확인 필요',mismatch:'템플릿 문구 또는 버튼 주소 확인 필요',unavailable:'템플릿 조회 실패'};
+   const results={accepted:'솔라피 접수',sending:'접수 결과 확인 필요',failed:'발송 실패',unknown:'접수 여부 확인 필요',blocked:'템플릿 확인 필요 · 발송 안 됨'};
+   async function preview(message=''){
+    if(!live()||reload.disabled)return;
+    reload.disabled=true;list.replaceChildren();note.textContent='결재 대기 내역을 확인하고 있습니다.';
+    try{
+     const {spec,people}=await api({action:'inbox_preview'},17000);
+     if(!live())return;
+     const ready=spec.state==='approved'&&!!spec.id;
+     note.textContent=[message,ready?'':'발송 보류 · '+(states[spec.state]||'템플릿 확인 필요'),
+      people.length?'결재 대기 '+people.length+'명 · 한 사람의 대기 문서를 알림톡 한 건으로 안내합니다. 계정별 24시간에 한 번만 요청할 수 있습니다.':'현재 안내할 결재 대기자가 없습니다.'].filter(Boolean).join('\n');
+     for(const p of people){
+      const row=document.createElement('article'),info=document.createElement('details'),send=document.createElement('button');
+      const identity=p.site+' · '+p.name+' '+(p.position||'');
+      info.innerHTML='<summary>'+safe(identity)+' <b>'+p.items.length+'건</b></summary><ol>'+p.items.map(t=>'<li>'+safe(t.title)+'<small>'+safe(inboxTime(t.at))+'</small></li>').join('')+'</ol>';
+      if(p.last){const last=document.createElement('small');last.textContent='최근 안내 '+inboxTime(p.last)+' · '+(results[p.state]||'');row.append(last)}
+      row.prepend(info);send.type='button';
+      send.disabled=!ready||!p.valid||p.recent;
+      send.textContent=!p.valid?'연락처 확인':p.recent?'24시간 이내 요청':ready?'안내 발송':'발송 대기';
+      send.onclick=async()=>{
+       if(!live()||send.disabled||reload.disabled||!send.isConnected)return;
+       if(!confirm(identity+' 님의 결재 대기 문서 '+p.items.length+'건을 유료 알림톡 1건으로 안내할까요?'))return;
+       reload.disabled=send.disabled=true;list.inert=true;note.textContent='안내 요청 중입니다.';
+       let message;
+       try{
+        const r=await api({action:'inbox_send',key:p.key,name:p.name,stamp:p.stamp,documents:p.items.length,templateId:spec.id,count:1,confirmPaid:true},30000);
+        message=identity+' · '+(results[r.state]||'접수 여부 확인 필요');
+       }catch(err){message=err.message==='inbox_changed'?'결재 내역이나 최근 발송 상태가 바뀌어 발송하지 않았습니다.':'접수 여부를 확인할 수 없습니다. 재요청 전 발송 내역을 확인하세요.'}
+       finally{reload.disabled=false;list.inert=false}
+       if(live()){box.scrollTop=0;await preview(message)}
+      };
+      row.append(send);list.append(row);
+     }
+    }catch{if(live())note.textContent=message+' 발송 대상과 템플릿을 불러오지 못했습니다. 새로고침해 주세요.'}
+    finally{reload.disabled=false}
+   }
+   reload.onclick=()=>preview();preview();
+  }
+  function addNoticeButton(container){
+   if(!admin||!container||container.querySelector('[data-inbox-notice]'))return;
+   const b=document.createElement('button');b.type='button';b.dataset.inboxNotice='';b.textContent='결재 대기 안내';
+   b.onclick=noticeDialog;container.append(b);
+  }
+  function approvalWorkspace(){
+   let panel=host.querySelector('[data-list-workspace=approvals]');
+   if(!panel){
+    panel=document.createElement('section');panel.className='hub-tool-panel';panel.dataset.listWorkspace='approvals';
+    panel.innerHTML='<div class="section-head"><h2>통합결재 대기</h2><div class="inbox-tools"><button type="button" data-inbox-refresh>새로고침</button></div></div><div data-approval-standard><p>본인에게 배정된 결재를 업무별로 확인합니다.</p><div data-approval-list></div></div><section class="inbox-personal" hidden></section>';
+    host.append(panel);const tools=panel.querySelector('.inbox-tools');
+    if(['executive','field','safety'].includes(u.role)){
+     const mode=document.createElement('button');mode.type='button';mode.dataset.inboxMode='';mode.textContent='내 결재 목록';
+     mode.onclick=()=>{
+      if(panel.querySelector('.inbox-personal').hidden)showInbox();
+      else{++inboxSequence;inboxVerification={};panel.querySelector('.inbox-personal').hidden=true;panel.querySelector('[data-approval-standard]').hidden=false;mode.textContent='내 결재 목록';paintApprovals()}
+     };
+     tools.prepend(mode);
+    }
+    addNoticeButton(tools);
+    const b=panel.querySelector('[data-inbox-refresh]');
+    b.onclick=async()=>{
+     b.disabled=true;
+     try{
+      if(!panel.querySelector('.inbox-personal').hidden)return await showInbox();
+      await Promise.allSettled([window.enlIncidentPullNow?.(false),risk?.refresh?.(),policy?.syncEdition?.()]);if(sameUser())paintApprovals();
+     }finally{b.disabled=false}
+    };
+   }
+   panel.hidden=false;approvalBody(panel.querySelector('[data-approval-list]'));
+  }
+  async function showInbox(link,message=''){
+   if(!sameUser())return;
+   if(active!=='approvals'&&!await selectTab('approvals',false,'all',false,undefined,true))return;
+   if(!sameUser()||active!=='approvals')return;
+   const panel=host.querySelector('[data-list-workspace=approvals]'),box=panel?.querySelector('.inbox-personal');
+   if(!box)return;
+   const seq=++inboxSequence;
+   const live=()=>seq===inboxSequence&&sameUser()&&active==='approvals'&&box.isConnected&&!box.hidden;
+   returnModule='';box.hidden=false;panel.querySelector('[data-approval-standard]').hidden=true;
+   const toggle=panel.querySelector('[data-inbox-mode]');if(toggle)toggle.textContent='전체 업무 보기';
+   const heading=document.createElement('h3'),result=document.createElement('p');
+   heading.textContent=u.name+'님의 결재 대기 목록';heading.tabIndex=-1;
+   result.setAttribute('role','status');result.textContent='현재 결재할 문서를 확인하고 있습니다.';
+   box.replaceChildren(heading,result);
+   try{
+    const {items}=await api({action:'inbox_list',...(link?{link}:{})});
+    if(!live())return;
+    heading.textContent+=' · '+items.length+'건';
+    result.textContent=[message,items.length?'요청이 오래된 순서입니다. 문서별로 내용을 확인하고 결재해 주세요.':'현재 결재할 문서가 없습니다.'].filter(Boolean).join(' ');
+    if(!items.length)inboxVerification={};
+    for(const item of items){
+     const t=item.target,b=document.createElement('button');
+     b.type='button';b.className='inbox-doc';
+     b.innerHTML='<span>'+safe(inboxModule[item.module])+'</span><strong>'+safe(item.title)+'</strong><small>'+safe([t.day&&'발생 '+t.day,'요청 '+inboxTime(item.at)].filter(Boolean).join(' · '))+'</small><b>결재하기 ›</b>';
+     b.onclick=async()=>{
+      if(!live()||b.disabled)return;
+      b.disabled=true;
+      try{
+       if(!await allowed(item.module)||!live())return;
+       if(item.module==='incident'){
+        const r=await window.enlPasswordSign(t.incident,{inbox:inboxVerification,multiple:items.filter(x=>x.module==='incident').length>1});
+        if(!live())return;
+        if(r.changed){window.enlDeviceAuth?.clear();location.reload();return}
+        if(r.signed){
+         void window.enlIncidentPullNow?.(false)?.catch(()=>{});
+         await showInbox(null,'서명을 저장했습니다.');
+        }else await showInbox();
+       }else{
+        returnModule=item.module;
+        const resume=item.module==='risk'?{site:t.site,riskEntry:t}:{policyEntry:true,link:t.edition,kind:t.kind};
+        if(!await selectTab(item.module,false,'all',true,resume))returnModule='';
+       }
+      }catch{if(live())result.textContent='문서를 열지 못했습니다. 목록을 새로고침해 주세요.'}
+      finally{b.disabled=false}
+     };
+     box.append(b);
+    }
+    if(message){heading.focus();heading.scrollIntoView({block:'start'})}
+   }catch(e){
+    if(live())result.textContent=(message?message+' ':'')+(e.message==='inbox_forbidden'?'링크가 만료되었거나 수신 계정과 다릅니다. 로그인한 계정과 사업장을 확인하세요.':'최신 목록을 불러오지 못했습니다. 새로고침해 주세요.');
+   }
+  }
+  host.finishInbox=key=>{
+   if(!sameUser()||returnModule!==key||active!==key)return false;
+   returnModule='';
+   setTimeout(()=>{if(sameUser()&&active===key)void showInbox(null,'결재 처리를 완료했습니다.')},0);
+   return true;
+  };
+  addNoticeButton(host.querySelector('.hub-approvals>header'));
   function openApprovalList(){return selectTab('approvals')}
   function paintRecent(){const box=host.querySelector('[data-list=recent]');box.replaceChildren();for(const r of recent.slice(0,homeFeedLimit))rowButton(box,r.sentence||r.incident_title,relative(r.happened_at),()=>openActivity(r));if(!recent.length)box.innerHTML='<p class="hub-empty">'+safe(recentError||'최근 업무 기록이 없습니다.')+'</p>'}
   function openActivity(r){const d=dialog(host,'작업 기록'),box=d.querySelector('.hub-dialog-body');box.innerHTML='<p>'+safe(r.sentence)+'</p><p>'+safe(r.actor_name||'')+' / '+safe(date(r.happened_at))+' '+safe(time(r.happened_at))+'</p>';if(r.module_key==='incident'&&scopedIncidents().some(i=>i.id===r.incident_id)){const b=document.createElement('button');b.textContent='사고 내용 보기';b.onclick=()=>openIncident(r.incident_id);box.append(b)}}
@@ -1355,6 +1495,16 @@
   host.querySelectorAll('[data-hub]').forEach(b=>{if(!b.closest('.hub-sidebar nav'))b.onclick=()=>dispatch(b.dataset.hub)});
    let inspectionLinkHandled=false;
   function afterCards(c){catalog=c;historyShortcuts();navigation();paintTabs();paintApprovals();renderArtwork(host);org?.catalog(entry('organization'));policy?.catalog(entry('policy'));risk?.catalog(entry('risk'));
+     if(sameUser()){
+       let token=location.hash.match(/^#inbox=([a-f0-9-]{36})$/)?.[1];
+       if(token)history.replaceState(history.state,'',location.pathname+location.search);
+       try{token=token||sessionStorage.getItem('enl.inbox.request');sessionStorage.removeItem('enl.inbox.request')}catch{}
+       if(/^[a-f0-9-]{36}$/.test(token||'')){
+        if(['field','executive','safety'].includes(u.role))void showInbox(token);
+        else status.textContent='알림톡을 받으신 결재 계정으로 로그인해 주세요.';
+        return;
+       }
+     }
      if(u.role==='executive'&&sameUser()&&policy){
        let link='';
        try{link=sessionStorage.getItem('enl.policy.request');sessionStorage.removeItem('enl.policy.request')}catch{}

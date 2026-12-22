@@ -129,7 +129,7 @@ export async function passwordFlow(sql:any,b:any,env:any,closing:any,executive:a
   if(b.action==='signature_template')return sessionInk(t,b);
   let grant:any,jobId:string,viaLink=false;
   if(accessing){
-   if(!hexPW(b.proof))badPW();
+   if(!hexPW(b.proof)&&!(b.token===undefined&&hexPW(b.inboxCheck)))badPW();
    if(typeof b.token==='string'&&/^[a-f0-9-]{36}$/.test(b.token)){
     viaLink=true;
     const [job]=await t`select id from private.enl_talk_jobs where token::text=${b.token}`;
@@ -170,17 +170,37 @@ export async function passwordFlow(sql:any,b:any,env:any,closing:any,executive:a
   const initial=!!policy?.initial||user.proof===await hashPW(current.phone.slice(-4));
   const tag=()=>hashPW(JSON.stringify([k,jobId,user.proof,policy?.changed_at]));
   if(grant&&(grant.credential_tag!==await tag()||grant.stage!==stage||initial!==change))badPW();
+  let inboxCheck:string|undefined, verifiedAt=null, checkUntil=null;
   if(accessing){
    await t`insert into private.enl_signature_limits(account_key) values(${k}) on conflict do nothing`;
    const [limit]=await t`select blocked_until>clock_timestamp() as locked from private.enl_signature_limits where account_key=${k} for update`;
    if(limit.locked)return {error:'signature_locked'};
-   if(!samePW(b.proof,user.proof)){
+   if(!hexPW(b.proof)){
+    if(viaLink||initial)badPW();
+    const [check]=await t`select verified_at,expires from private.enl_inbox_verifications
+     where digest=${await hashPW(b.inboxCheck)} and actor_key=${k} and session_hash=${await hashPW(b.deviceSession)}
+      and expires>clock_timestamp() and credential_tag=${await hashPW(JSON.stringify([k,user.proof,policy?.changed_at]))}
+      and ${jobId}::uuid=any(jobs)`;
+    if(!check)badPW();
+    verifiedAt=check.verified_at;checkUntil=check.expires;
+   }else if(!samePW(b.proof,user.proof)){
     const [state]=await t`update private.enl_signature_limits set failures=(failures+1)%5,
       blocked_until=case when failures>=4 then clock_timestamp()+interval '15 minutes' else null end
       where account_key=${k} returning blocked_until`;
     return {error:state.blocked_until?'signature_locked':'signature_password'};
    }
-   await t`update private.enl_signature_limits set failures=0,blocked_until=null where account_key=${k}`;
+   if(!verifiedAt)await t`update private.enl_signature_limits set failures=0,blocked_until=null where account_key=${k}`;
+   if(!viaLink&&!initial&&!verifiedAt&&b.verifyInbox===true){
+    inboxCheck=crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','');
+    const sessionHash=await hashPW(b.deviceSession);
+    await t`delete from private.enl_inbox_verifications where expires<=now() or session_hash=${sessionHash}`;
+    const [check]=await t`insert into private.enl_inbox_verifications(digest,session_hash,actor_key,credential_tag,jobs)
+      select ${await hashPW(inboxCheck)},${sessionHash},${k},${await hashPW(JSON.stringify([k,user.proof,policy?.changed_at]))},
+       array(select j.id from private.enl_talk_jobs j join public.enl_incident_active i on i.incident_id=j.incident
+        where j.actor_key=${k} and j.state<>'cancelled' and private.enl_talk_current(i.payload,j))
+      returning verified_at,expires`;
+    verifiedAt=check.verified_at;checkUntil=check.expires;
+   }
   }
   const version=grant?.source_version??d._syncVersion;
   const [source]=await t`select private.enl_talk_document(payload,${String(version)})::text as original,
@@ -211,6 +231,7 @@ export async function passwordFlow(sql:any,b:any,env:any,closing:any,executive:a
    await t`delete from private.enl_signature_grants where expires<now()-interval '1 hour'`;
    await t`insert into private.enl_signature_grants(digest,job,scope,stage,source_version,source_hash,credential_tag,via_link)
     values(${await hashPW(ticket)},${jobId}::uuid,${scope},${stage},${version},${digest},${await tag()},${viaLink})`;
+   if(verifiedAt)await t`update private.enl_signature_grants set verified_at=${verifiedAt},expires=${checkUntil} where digest=${await hashPW(ticket)}`;
    if(scope==='change')return {change:true,grant:ticket};
    const report=JSON.parse(source.original);
    let hqUpload=false;
@@ -219,7 +240,7 @@ export async function passwordFlow(sql:any,b:any,env:any,closing:any,executive:a
       and site_id=${report.siteId} and action='create' and editor_role='safety' and editor_id=${report.reporterId} limit 1`;
     hqUpload=!!audit;
    }
-   return {grant:ticket,stage,substitute:!!current.route?.substitute,site:current.site_name,person:actor.name,position:actor.position,
+   return {grant:ticket,inboxCheck,checkUntil,stage,substitute:!!current.route?.substitute,site:current.site_name,person:actor.name,position:actor.position,
     terms:prior?null:terms,termsId:fingerprint,document:{...signDocument(report,hqUpload),previouslyApprovedTransfer:source.preapproved===true},
     note:stage==='safety'?d.officialRecord.signRequest.approvalNote||'':''};
   }

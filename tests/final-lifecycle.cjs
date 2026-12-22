@@ -62,7 +62,7 @@ async function fixture({hubNotices=false,fetchMock}={}){
  vm.runInContext('{'+stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/supervisor-appointments.ts').replace(/^import .*;\r?\n/gm,'').replace(/export /g,''))+'globalThis.appointmentRequest=appointmentRequest;}',ctx);
  vm.runInContext(read('supervisor-training-model.js'),ctx);
  vm.runInContext('{'+stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/supervisor-certificates.ts').replace(/^import .*;\r?\n/gm,'').replace(/export /g,''))+'globalThis.certificateRequest=certificateRequest;}',ctx);
- vm.runInContext('{'+stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/policy-management.ts').replace(/^import .*;\r?\n/gm,'').replace(/export /g,''))+'globalThis.policyRequest=policyRequest;}',ctx);
+ vm.runInContext('{'+stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/policy-management.ts').replace(/^import .*;\r?\n/gm,'').replace(/export /g,''))+'globalThis.policyRequest=policyRequest;globalThis.policyProvider=policyProvider;}',ctx);
  vm.runInContext(read('risk-flow.js'),ctx);
  ctx.riskTemplates=JSON.parse(read('edge-functions/enl-incident-sync-v411/risk-templates.json'));
  vm.runInContext(stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/risk-assessment.ts').replace(/^import .*;\r?\n/gm,'').replace(/export /g,'')),ctx);
@@ -73,6 +73,7 @@ async function fixture({hubNotices=false,fetchMock}={}){
  vm.runInContext('{'+stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/form-drafts.ts').replace(/export /g,''))+'globalThis.formDraftRequest=formDraftRequest;globalThis.consumeFormDraft=consumeFormDraft;}',ctx);
  vm.runInContext('{'+stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/incident-talk.ts').replace(/export /g,''))+'globalThis.talkAction=talkAction;globalThis.advanceTalk=advanceTalk;}',ctx);
  vm.runInContext('{'+stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/incident-password.ts').replace(/^import .*;\r?\n/gm,'').replace(/export /g,''))+'globalThis.validInk=validInk;globalThis.passwordFlow=passwordFlow;}',ctx);
+ vm.runInContext('{'+stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/approval-inbox.ts').replace(/^import .*;\r?\n/gm,'').replace(/export /g,''))+'globalThis.inboxAction=inboxAction;}',ctx);
  // Put the endpoint in an inner scope because each imported file has its own module scope.
  vm.runInContext('{'+stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/index.ts').replace(/^import .*;\r?\n/gm,''))+'}',ctx);
  const actors={safety:{id:'qa-safety',role:'safety'},manager:{id:'qa-manager',role:'manager'},executive:{id:'qa-executive',role:'executive'},field:{id:'qa-field',role:'field',siteId:'qa-site'},other:{id:'qa-other',role:'field',siteId:'other-site'}};
@@ -86,13 +87,18 @@ async function fixture({hubNotices=false,fetchMock}={}){
  vm.runInContext('{'+stripTypeScriptTypes(read('edge-functions/enl-incident-notify/index.ts').replace(/^import .*;\r?\n/gm,'').split('Deno.serve(')[0])+';globalThis.dispatchReminder=dispatchReminder;globalThis.dispatchRules=dispatchRules;globalThis.dispatch=dispatch;globalThis.template=template;}',ctx);
  return {db,call,raw,actors,seedLegacy,sql,dispatchReminder:ctx.dispatchReminder,dispatchRules:ctx.dispatchRules,dispatch:ctx.dispatch,template:ctx.template};
 }
-async function run(){const sent=[],reminders=[];
+async function run(){const sent=[],reminders=[],notices=[];
+ const inboxUrl='https://safety.enlife.co.kr/?sign=inbox_#{서명토큰}';
+ const inbox={channelId:'isolated',templateId:'TPtest286',name:'이앤엘 통합결재 대기 안내',status:'INSPECTING',content:'#{성명} #{기준일시} #{대기건수} #{최초요청일} 결재 전자서명',buttons:[{buttonType:'WL',linkMo:inboxUrl,linkPc:inboxUrl}]};
  const f=await fixture({fetchMock:async(url,opts)=>{
+   if(url.includes('templates/?'))return Response.json({templateList:[inbox]});
+   if(url.endsWith('/TPtest286'))return Response.json(inbox);
    if(url==='https://api.solapi.com/kakao/v2/templates/isolated')return Response.json({templateId:'isolated',channelId:'isolated',status:'APPROVED',buttons:[{linkMo:'https://safety.enlife.co.kr/?sign=#{서명토큰}'}],content:'#{성명} #{사업장명} #{실시일} #{요청자}'});
    assert.equal(url,'https://api.solapi.com/messages/v4/send-many/detail');
    const [m]=JSON.parse(opts.body).messages;
    assert.ok(m.type==='ATA'&&m.kakaoOptions.disableSms===true);
    const link=m.kakaoOptions.variables['#{서명토큰}'];
+   if(m.kakaoOptions.templateId===inbox.templateId){notices.push(m);return Response.json({groupInfo:{groupId:'TEST'},failedMessageList:[]})}
    assert.match(link,/^inc_[a-f0-9-]{36}$/);if(m.kakaoOptions.variables['#{서명대상}']?.includes('재안내')){
     assert.ok(sent.includes(link));reminders.push(link);
    }else{assert.ok(!sent.includes(link));sent.push(link)}
@@ -245,6 +251,47 @@ async function run(){const sent=[],reminders=[];
  assert.equal((await f.call('safety',{action:'talk_open',token:oldLink})).status,403);
  await f.db.exec("update enl_site_personnel set phone='01010000002' where personnel_id='qa-clerk'");
  await start(false);
+ await f.db.exec(`create table private.enl_risk_folders(site_id text,deleted boolean);
+ create table private.enl_risk_records(site_id text,kind text,period text,template_id text,revision int,content jsonb,saved_at timestamptz);
+ create table private.enl_risk_rules(revision int,decision text,created_at timestamptz,reviewed_at timestamptz,released_at timestamptz);
+ create table private.enl_rule_roster(site_id text,person_id text,recipient text,eligibility text);
+ create table private.enl_risk_ack(site_id text,revision int);
+ create table private.enl_policy_editions(id uuid,policy_year int,signer_id text,signer_name text,status text,requested_at timestamptz);
+ create table private.enl_policy_editions_pdf(edition uuid,kind text,signed_at timestamptz);
+ update private.enl_platform_catalog set modules=(select jsonb_agg(jsonb_build_object('key',m,'enabled',true,'roles',array['field','executive'],'state','live')) from unnest(array['risk','incident','policy']) m),services=
+ '[{"key":"approvals","enabled":true,"roles":["field","executive"],"state":"live"}]';
+ insert into private.enl_risk_folders values('qa-site',false);
+ insert into private.enl_risk_records values('qa-site','regular','2026','qa',1,'{"phase":"chief"}',now());`);
+ await f.db.exec(read('supabase/migrations/20261222080000_approval_inbox.sql'));
+ {
+  const preview={action:'inbox_preview'},list={action:'inbox_list'};
+  assert.equal((await f.call('field',preview)).status,403);
+  const view=await f.call('safety',preview);
+  assert.equal(view.status,200,JSON.stringify(view.body).slice(0,180));
+  assert.equal(view.body.spec.state,'inspecting');
+  const field=view.body.people.find(p=>p.key==='site:qa-field');
+  assert.equal(field.items.length,2);assert.ok(!JSON.stringify(view.body).includes('0101000'));
+  assert.equal((await f.call('field',list)).body.items.length,2);
+  const send={action:'inbox_send',key:field.key,name:field.name,stamp:field.stamp,documents:2,count:1,confirmPaid:true,templateId:'TPtest286'};
+  assert.equal((await f.call('safety',send)).body.state,'blocked');
+  inbox.status='APPROVED';inbox.buttons[0].linkMo='https://example.invalid/';
+  assert.equal((await f.call('safety',send)).body.state,'blocked');inbox.buttons[0].linkMo=inboxUrl;
+  assert.equal((await f.call('safety',{...send,stamp:'stale'})).status,409);
+  assert.equal((await f.call('safety',{...send,confirmPaid:false})).status,403);
+  assert.equal((await f.call('executive',send)).status,403);assert.equal(notices.length,0);
+  assert.equal((await f.call('safety',send)).body.state,'accepted');
+  assert.equal((await f.call('safety',send)).status,409);assert.equal(notices.length,1);
+  const vars=notices[0].kakaoOptions.variables;
+  assert.equal(vars['#{대기건수}'],'2');
+  const open={...list,link:vars['#{서명토큰}']};
+  assert.equal((await f.call('safety',open)).status,403);
+  assert.equal((await f.call('field',open)).body.items.length,2);
+  await f.db.exec(`update private.enl_risk_records set content='{"phase":"final"}'`);
+  assert.equal((await f.call('field',open)).body.items.length,1);
+  await f.db.exec("update private.enl_inbox_notices set requested_at=now()-interval '8 days'");
+  assert.equal((await f.call('field',open)).status,403);
+  console.log('PASS inbox membership, current role, template, grouped send, 24h, expiry, refresh');
+ }
  if(process.argv.includes('--password')){
   await f.db.exec('create table if not exists private.enl_preapproved_transfers(incident_id text primary key)');
   const proof=sha('test-only-credential');
@@ -278,6 +325,15 @@ async function run(){const sent=[],reminders=[];
   await f.db.query("insert into private.enl_device_sessions values($1,'hq:qa-safety',now()+interval '2 hours')",[sha(key)]);
   const safety=ok(await f.raw({action:'signature_access',deviceSession:key,incidentId:i.id,proof}));
   assert.equal(safety.stage,'safety');
+  const access={action:'signature_access',deviceSession:key,incidentId:i.id};
+  const checked=ok(await f.raw({...access,proof,verifyInbox:true}));
+  assert.ok(checked.inboxCheck);
+  const reuse={...access,inboxCheck:checked.inboxCheck};
+  assert.ok(ok(await f.raw(reuse)).document);
+  assert.equal((await f.raw({...reuse,deviceSession:sha('other')})).status,403);
+  assert.equal((await f.raw({...reuse,token:job('chief').token})).status,403);
+  await f.db.exec("update private.enl_inbox_verifications set expires=now()-interval '1 second'");
+  assert.equal((await f.raw(reuse)).status,403);
   await f.db.exec(read('supabase/migrations/20261222050149_personal_signature_template.sql'));
   await f.db.exec('create table private.enl_joint_site_email_members(account_key text primary key,address text);create table private.enl_account_email_owners(account_key text,address text primary key)');
   await f.db.exec('create function private.enl_ink_members'+read('supabase/migrations/20261222053002_rule_drafts_and_release.sql').split('create function private.enl_ink_members')[1]);

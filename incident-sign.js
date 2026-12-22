@@ -214,6 +214,7 @@
    clearTimeout(expires);
    view('사고보고 결재','<p>통합앱 비밀번호를 입력하면 사고보고서와 서명란이 열립니다.</p>'+
     '<form><label>통합앱 비밀번호<input type="password" autocomplete="current-password" name="pw" maxlength="128" required></label>'+
+    (options.inbox&&options.multiple?'<label class="sig-check"><input type="checkbox" name="keep">현재 목록의 사고보고 결재에 한해 5분간 본인 확인 유지</label>':'')+
     '<button class="sig-go" type="submit">문서 확인하기</button></form>'+
     '<p class="sig-help">처음 사용하시는 경우 안내받은 초기 비밀번호를 입력하세요.</p>');
    if(reason)warn(reason);
@@ -221,8 +222,9 @@
    form.onsubmit=e=>{e.preventDefault();run(q('.sig-go'),async()=>{
     const field=form.elements.pw,proof=await hash(field.value);field.value='';
     const session=source.token?{}:{deviceSession:window.enlDeviceAuth?.active()?.token};
-    const data=await request({action:'signature_access',...source,...session,proof});
+    const data=await request({action:'signature_access',...source,...session,proof,verifyInbox:!!(options.inbox&&form.elements.keep?.checked)});
     if(!alive())return;
+    if(data.inboxCheck&&options.inbox)options.inbox.check=data.inboxCheck;
     timeout();if(data.change)changePassword(data.grant);else review(data);
    })};
   }
@@ -393,6 +395,7 @@
       signatureStyle:pen.style,ink:pen.encoded(),decision:decision(),note:reason?.value.trim()||''});
      if(!alive())return;
      signed=true;clearTimeout(expires);
+     if(options.inbox&&!changed){exitSign();return}
      if(result.next){
       view('작성 서명 완료','<p>서무를 대행하는 소장은 조치 확인란에도 직접 서명합니다.</p><button class="sig-go">확인 서명으로 이동</button>');
       q('.sig-go').onclick=()=>access();timeout();return;
@@ -402,7 +405,12 @@
     },true);
    };
   }
-  access();
+  if(options.inbox?.check&&modal&&!source.token){
+   view('전자서명','<p>결재 문서를 확인하고 있습니다.</p>');
+   request({action:'signature_access',...source,deviceSession:window.enlDeviceAuth?.active()?.token,inboxCheck:options.inbox.check})
+    .then(data=>{if(alive()){timeout();review(data)}})
+    .catch(()=>{delete options.inbox.check;if(alive())access('본인 확인이 다시 필요합니다.')});
+  }else access();
  }
  window.enlPasswordSign=(incidentId,options)=>new Promise(resolve=>{
   const d=document.createElement('dialog');document.body.append(d);create(d,{incidentId},options,resolve);
