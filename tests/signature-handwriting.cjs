@@ -20,16 +20,16 @@ for(const person of people){
 }
 assert.ok(!matches('a',5,generate('a',1)));
 assert.ok(matches('자필',0,[[100,110,220,120]]));
-// Handwritten variants keep their independent strokes. Typeset variants
+// Style 1 retains independent strokes. Styles 2–4
 // use a single closed outline per letter, including its inner counters.
 const bounds=p=>{
  const ys=p.filter((_,i)=>i%2===1);
  return {top:Math.min(...ys),bottom:Math.max(...ys)};
 };
-const body=generate;
+
 for(let s=1;s<=4;s++){
- if(s===2||s===4){
-  for(const name of ['박승훈','이실연','황혜원','곽성환','이서윤12','홍 길동','김민수 (이하나)','똠뷁힣']){
+ if(s>=2){
+  for(const name of ['박승훈','박상훈','이실연','박태영','황'.repeat(16),'뛟'.repeat(16),'황혜원','곽성환','이서윤12','홍 길동','김민수 (이하나)','똠뷁힣']){
    const glyphs=generate(name,s);
    assert.equal(glyphs.length,name.replaceAll(' ','').length);
    assert.ok(ENLSignature.isOutline(glyphs));
@@ -39,10 +39,10 @@ for(let s=1;s<=4;s++){
   assert.ok(!matches('김승훈B',s,generate('김승훈A',s)));
   continue;
  }
- const [tick,rail,oval,cross,stem,base]=body('박승훈',s).slice(-6).map(bounds);
+ const [tick,rail,oval,cross,stem,base]=generate('박승훈',s).slice(-6).map(bounds);
  assert.ok(tick.bottom<rail.top&&oval.bottom<cross.top,'훈 stacked ㅎ and ㅜ '+s);
  assert.ok(stem.bottom-cross.bottom>=40&&stem.bottom<base.bottom-45,'훈 visible ㅜ stem and ㄴ '+s);
- const [, ,vertical,turns,ring,arm1,arm2,upright,foot]=body('이실연',s).slice(-9).map(bounds);
+ const [, ,vertical,turns,ring,arm1,arm2,upright,foot]=generate('이실연',s).slice(-9).map(bounds);
  assert.ok(vertical.bottom<turns.top&&turns.bottom-turns.top>92,'실 ㄹ spacing '+s);
  assert.ok(arm1.bottom<arm2.top&&ring.bottom<foot.top&&upright.bottom<foot.top,'연 vowel and final '+s);
  assert.ok(!matches('김승훈B',s,generate('김승훈A',s)));

@@ -7,7 +7,7 @@ const origin='https://safety.enlife.co.kr';
  const b=await chromium.launch({executablePath:process.env.CHROME_EXE,args:['--no-sandbox']});
  try{
  for(const [width,person,app,style] of [
-  [390,'박태영',false,1],[320,'홍태영',false,2],[820,'정하윤',true,3],[1440,'김선우',true,4]
+  [390,'박태영',false,1],[320,'박상훈',false,2],[375,'이실연',false,3],[820,'정하윤',true,3],[1440,'김선우',true,4]
  ]){
   const p=await b.newPage({viewport:{width,height:780},deviceScaleFactor:width<450?2:1,hasTouch:width<900,serviceWorkers:'block'});
   p.setDefaultTimeout(4500);
@@ -29,7 +29,7 @@ const origin='https://safety.enlife.co.kr';
    const options=p.locator('.enl-pen-options'),pick=p.locator('.enl-pen-tabs button:nth-child(2)');
    await pick.click();
    assert.equal(await options.locator('button').count(),4);
-   assert.deepEqual(await options.locator('button').allTextContents(),['01  정자체','02  궁서체','03  붓펜체','04  고딕체']);
+   assert.deepEqual(await options.locator('button').allTextContents(),['01  정자체','02  바닷바람','03  울산중구','04  대구동성로']);
    assert.ok(await p.isDisabled('.sig-submit'));
    for(let s=1;s<=4;s++){
     const button=p.locator('[data-style="'+s+'"]');

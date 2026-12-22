@@ -1,7 +1,7 @@
 (function(){
  'use strict';
  const model=window.ENLSignature;
- const labels=['직접 서명','정자체','궁서체','붓펜체','고딕체'];
+ const labels=['직접 서명','정자체','바닷바람','울산중구','대구동성로'];
  function button(title,action){
   const b=document.createElement('button');b.type='button';b.textContent=title;b.onclick=action;
   b.setAttribute('aria-pressed','false');return b;
