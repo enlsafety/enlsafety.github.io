@@ -75,6 +75,133 @@ function mount(host,u,api,sameUser){
     if(enabled&&approvalPending!==null)host.setDocumentApprovalState?.('policy',approvalPending,(field?'안전보건 경영방침 및 목표 제출 필요 ':'안전보건 경영방침 및 목표 승인 미완료 ')+approvalPending+'개 사업장',approvalTotal,'반기 확인완료',approvalProgress);
   }
   let badgeRequest=0;
+  let edition=null,editionSerial=0;
+  const editionApi=(op,data={})=>api({action:'platform_policy_ceo_'+op,...data},30000);
+  const editionState=e=>({draft:'대표이사 서명 요청',requested:'서명 '+e.rows.filter(d=>d.signed_at).length+'/2',signed:'서명 완료',published:'배포 완료'})[e.status];
+  function setEdition(e){
+    edition=e;
+    const task=e&&(admin?e.own&&e.status==='signed':e.status==='requested');
+    host.setPolicyPending?.(task?[{at:e.signed||e.requested,year:e.year,label:admin?'전 사업장 배포 대기':'대표이사 전자서명'}]:[]);
+  }
+  async function syncEdition(){
+    if(!admin&&u.role!=='executive')return;
+    const serial=++editionSerial;
+    try{
+      const r=await editionApi('summary');
+      if(serial===editionSerial&&sameUser())setEdition(r.edition||null);
+    }catch{/* List and evidence remain available if the signing service is offline. */}
+  }
+  async function openEdition(link){
+    if(!panel||busy||!sameUser()||panel.querySelector('.policy-edition'))return;
+    if(!edition||(link&&link!==edition.id)){alert('현재 계정에서 확인 가능한 서명 요청이 없습니다.');return}
+    const dialog=make('dialog',null,'policy-edition'),title=make('h3'),bar=make('div',null,'pe-bar');
+    const close=btn('닫기',()=>{if(!busy)dialog.close()});
+    dialog.setAttribute('aria-label','안전보건경영방침 및 목표 전자서명');
+    const tabs=make('div',null,'pe-tabs'),grid=make('div',null,'pe-grid'),notice=make('div',null,'pe-note');
+    notice.setAttribute('role','status');bar.append(title,close);dialog.append(bar,tabs,notice,grid);panel.append(dialog);
+    let seq=0,check=null,currentKind;
+    dialog.oncancel=ev=>{if(busy)ev.preventDefault()};
+    dialog.onclose=()=>{seq++;dialog.remove()};
+    dialog.showModal();
+    const live=id=>id===seq&&dialog.open&&dialog.isConnected&&sameUser();
+    async function run(fn){
+      if(busy||!dialog.open||!sameUser())return;
+      busy=true;grid.inert=tabs.inert=close.disabled=true;notice.textContent='처리 중입니다.';
+      try{await fn()}catch(err){
+        if(dialog.open&&sameUser()){
+          check=null;
+          await show(currentKind);
+          notice.textContent=err.message==='policy_hidden_sites'?'폴더 관리에서 숨긴 운영 사업장을 복원한 후 배포하세요.':'처리 결과를 확인하지 못했습니다. 화면을 새로고침해 상태를 확인하세요.';
+        }
+      }finally{busy=false;grid.inert=tabs.inert=close.disabled=false}
+    }
+    function requestControls(side,e,base){
+      const info=make('p'),guide=make('details'),example=make('pre');
+      example.textContent='안녕하세요. 이앤엘 안전보건관리입니다.\n\n#{성명}님께 #{적용연도}년 안전보건경영방침 및 목표에 대한 확인과 전자서명을 요청드립니다.\n\n시행일  #{시행일}\n요청자  #{요청자}\n\n아래 버튼을 눌러 두 문서를 각각 확인한 후 전자서명해 주시기 바랍니다.';
+      guide.append(make('summary','알림톡 템플릿 등록 문구'),make('strong','템플릿명'),make('pre',e.template),make('strong','본문'),example,make('strong','웹 링크 버튼 · 문서 확인 및 전자서명'),make('p','모바일과 PC에 같은 주소 입력'),make('pre',e.url));
+      const states={approved:'검수 승인 확인',missing:'전용 템플릿을 찾지 못했습니다.',inspecting:'검수 승인 전입니다.',rejected:'검수 반려 상태입니다.',mismatch:'템플릿 문구, 변수 또는 서명 주소를 확인하세요.',ambiguous:'같은 이름의 템플릿이 여러 개입니다.',config:'발송 설정을 확인하세요.',unavailable:'승인 상태를 조회하지 못했습니다.'};
+      for(const pre of guide.querySelectorAll('pre')){
+        const copy=btn('복사',async()=>{
+          try{await navigator.clipboard.writeText(pre.textContent);copy.textContent='복사 완료'}
+          catch{window.getSelection()?.selectAllChildren(pre);copy.textContent='선택한 내용을 복사하세요'}
+        });
+        pre.after(copy);
+      }
+      const retry=e.status==='requested';
+      const send=btn(retry?'대표이사 알림톡 재요청':'대표이사 전자서명 요청',()=>run(async()=>{
+        if(send.disabled||!confirm(e.signer+' 대표이사님께 두 문서의 전자서명을 요청하시겠습니까? 유료 알림톡 1건이 발송됩니다.')){notice.textContent='';return}
+        const r=await editionApi(retry?'retry':'request',{...base,paid:true,templateId:check.check.id,attempt:e.attempt});
+        check=r.check?r:null;
+        await show(currentKind);
+        if(r.check)notice.textContent='발송하지 않았습니다. 승인 상태와 수신 정보를 확인하세요.';
+      }),'policy-main-action');
+      const update=()=>{
+        const code=check?.check?.state;
+        info.textContent=code?(states[code]||states.unavailable)+(check.ready?'':' 수신 번호 확인 필요'):'전용 알림톡 템플릿의 검수 상태를 먼저 확인하세요.';
+        send.disabled=code!=='approved'||!check?.ready;
+      };
+      const verify=btn('템플릿 승인 확인',()=>run(async()=>{
+        check=null;update();check=await editionApi('check',base);update();notice.textContent='';
+      }));
+      update();side.append(info,verify,send,guide);
+    }
+    function signControls(side,paper,e,doc,k,base){
+      const ink=[],hostPad=make('div'),mark=make('div',null,'pe-mark'),accept=make('input'),label=make('label');
+      mark.style.left=k==='policy'?'76.1%':'74.42%';mark.hidden=true;paper.append(mark);
+      accept.type='checkbox';label.append(accept,document.createTextNode(e.consent));
+      const sign=btn((k==='policy'?'경영방침':'경영목표')+' 전자서명',()=>run(async()=>{
+        if(sign.disabled||!confirm(docs[k].slice(4)+'에 본인 명의로 전자서명하시겠습니까?')){notice.textContent='';return}
+        await editionApi('sign',{...base,kind:k,hash:doc.hash,style:choice.style,ink,consent:e.consent});
+        await show(e.rows.find(d=>d.kind!==k&&!d.signed_at)?.kind||k);
+      }),'policy-main-action');
+      function refresh(){
+        mark.hidden=!ink.length;
+        if(ink.length)mark.replaceChildren(window.enlPen.preview(ink));
+        sign.disabled=!accept.checked||!window.ENLSignature.validInk(ink);
+      }
+      side.append(hostPad,label,sign);
+      const choice=window.enlPen.pad(hostPad,e.signer,ink,refresh,'대표이사');
+      hostPad.addEventListener('pointermove',ev=>{if(ev.buttons)refresh()});
+      hostPad.addEventListener('pointerup',refresh);accept.onchange=refresh;refresh();
+    }
+    async function show(k){
+      const id=++seq;currentKind=k;grid.replaceChildren();notice.textContent='문서를 불러오고 있습니다.';
+      try{
+        const {edition:e,doc}=await editionApi('read',{kind:k,link:link||edition.id});
+        if(!live(id))return;
+        if(!doc?.pdf||doc.hash!==e.rows.find(d=>d.kind===k)?.hash)throw Error();
+        editionSerial++;setEdition(e);head();
+        title.textContent=e.year+'년 경영방침 및 목표';
+        tabs.replaceChildren(...e.rows.map(d=>{
+          const b=btn((d.kind==='policy'?'경영방침':'경영목표')+(d.signed_at?' · 서명 완료':''),()=>show(d.kind));
+          b.setAttribute('aria-pressed',String(k===d.kind));return b;
+        }));
+        const side=make('section',null,'pe-side'),paper=make('div','PDF 준비 중','pe-paper');
+        const pdf=btn('PDF 크게 보기',()=>openSource(doc,k,false));
+        grid.append(paper,side);grid.scrollTop=0;
+        side.append(make('strong',e.signer+' 대표이사 · '+editionState(e)),make('p','시행일 '+date(e.date)+(e.requested?'\n'+e.issuer+' 요청 · '+when(e.requested):'')+(doc.signed_at?'\n이 문서 서명일 '+when(doc.signed_at):'')),pdf);
+        const delivery={accepted:'알림톡 발송 접수',failed:'알림톡 접수 실패',sending:'알림톡 접수 확인 중',unknown:'접수 결과 미확인 · 솔라피 발송 내역을 확인하세요.'};
+        notice.textContent=e.published?'전 사업장 배포 완료 · '+when(e.published):e.status==='signed'?'두 문서 서명 완료 · 전 사업장 배포 대기':admin&&e.delivery?delivery[e.delivery]:admin?'배포 전까지 기존 현장 게시본이 유지됩니다.':'두 문서를 각각 확인하고 서명해 주세요.';
+        const base={id:e.id,hashes:e.hashes};
+        if(admin&&(e.status==='draft'||e.status==='requested'&&e.delivery==='failed'&&e.own))requestControls(side,e,base);
+        if(admin&&e.status==='signed'&&e.own&&e.rows.every(d=>d.signed_at)){
+          side.append(make('p','배포 즉시 전 사업장에 두 서명본이 공개됩니다. 기존 게시 증빙은 보존되며 새 게시 사진을 제출해야 합니다.'),
+          btn('전 사업장 배포',()=>run(async()=>{
+            if(!confirm('현재 운영 중인 '+approvalTotal+'개 사업장에 두 서명본을 즉시 배포하시겠습니까?')){notice.textContent='배포 대기';return}
+            await editionApi('publish',{...base,revision:settings.revision,confirm:true});
+            dialog.close();if(sameUser())await reload(false);
+          }),'policy-main-action'));
+        }
+        await previewPoster(doc,k,paper,pdf);
+        if(!live(id))return;
+        if(!admin&&e.status==='requested'&&!doc.signed_at){
+          if(paper.querySelector('canvas'))signControls(side,paper,e,doc,k,base);
+          else side.append(btn('미리보기 다시 불러오기',()=>show(k)));
+        }
+      }catch{if(live(id)){notice.textContent='문서를 확인할 수 없습니다. 계정과 요청 상태를 확인하세요.';grid.replaceChildren(btn('다시 확인',()=>show(k)))}}
+    }
+    await show(edition.rows.find(d=>!d.signed_at)?.kind||'policy');
+  }
   async function refreshBadges(){
     if(!enabled||!sameUser())return;
     const id=++badgeRequest;
@@ -86,7 +213,7 @@ function mount(host,u,api,sameUser){
   }
   function catalog(m){
     enabled=!!m&&m.enabled!==false&&m.state!=='hidden'&&m.canEnter!==false&&(m.state==='live'||m.preview);
-    if(!enabled){needCount=0;approvalPending=null;approvalTotal=0;approvalProgress=0;}badges();if(enabled)refreshBadges();
+    if(!enabled){needCount=0;approvalPending=null;approvalTotal=0;approvalProgress=0;}badges();if(enabled){refreshBadges();syncEdition()}else{editionSerial++;setEdition(null)}
   }
   function canLeave(){return !busy}
   function canSuspend(){return !busy}
@@ -127,7 +254,7 @@ function mount(host,u,api,sameUser){
     view.closeManager();badgeRequest++;
     main.replaceChildren(status('사업장별 최신화 상태를 불러오는 중입니다.'));
     try{
-      const result=await api({action:'platform_policy_list',manageFolders:admin});
+      const [result]=await Promise.all([api({action:'platform_policy_list',manageFolders:admin}),syncEdition()]);
       if(seq!==request||!sameUser()||!main)return;
       sites=(result.sites||[]).map(s=>({...s,site_id:s.siteId,site_name:s.siteName,folder_name:s.folderName}));
       candidates=result.candidates||[];settings=result.settings;
@@ -143,7 +270,8 @@ function mount(host,u,api,sameUser){
     const name=h.firstChild;name.append(make('h2','안전보건경영방침 및 목표'),make('p',settings?.year+'년 · 시행일 '+date(settings?.date),'policy-message'));
     const buttons=make('div',null,'policy-top-actions');
     buttons.append(btn('새로고침',()=>!busy&&reload(true)));
-    if(admin)buttons.append(btn('전체 수정',globalEdit,'policy-main-action'));
+    if(edition)buttons.append(btn(edition.year+'년 · '+editionState(edition),()=>openEdition(),'policy-main-action'));
+    if(admin&&edition?.status!=='published')buttons.append(btn('전체 수정',globalEdit,edition?'':'policy-main-action'));
     h.append(buttons);
   }
   function globalEdit(){
@@ -158,6 +286,7 @@ function mount(host,u,api,sameUser){
     form.onsubmit=async e=>{
       e.preventDefault();if(busy)return;
       const year=Number(form.elements.year.value),dt=form.elements.date.value;
+      if(edition&&year>=edition.year){note.textContent='새 연도는 대표이사 서명 완료 후 전 사업장 배포로 적용하세요.';return}
       if(year===settings.year&&dt===settings.date){dialog.close();return;}
       if(!confirm(year+'년, 시행일 '+dt+'로 관리 정보를 바꾸고 모든 사업장의 최신화 확인을 다시 진행할까요?'))return;
       busy=true;submit.disabled=true;note.textContent='적용 중입니다.';
@@ -289,7 +418,7 @@ function mount(host,u,api,sameUser){
     main=view.main;
     siteId=preferred||null;kind=null;await reload(!!preferred);
   }
-  return {open,catalog,leave,canLeave,canSuspend,badges};
+  return {open,openEdition,catalog,leave,canLeave,canSuspend,badges};
 }
 window.enlPolicyManagement=mount;
 })();

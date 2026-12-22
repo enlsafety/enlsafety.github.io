@@ -2,8 +2,8 @@
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const {orgFixture}=require('./organization.cjs');
 const photo='/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAMAAwDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AL+AD//Z';
-async function policyFixture(){
- const f=await orgFixture();
+async function policyFixture(options){
+ const f=await orgFixture(options);
  await f.db.exec(fs.readFileSync('supabase/migrations/20261217010000_policy_posters_and_folders.sql','utf8'));
  await f.db.exec("insert into private.enl_policy_posters(document_kind,pdf) values ('policy',decode('255044462d31','hex')),('objectives',decode('255044462d32','hex'))");
  await f.db.exec(fs.readFileSync('supabase/migrations/20261120090000_policy_management.sql','utf8'));

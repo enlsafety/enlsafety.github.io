@@ -60,3 +60,37 @@
 @media screen{
   .policy-document-layout:has(.org-next) :is(.policy-poster,.policy-proof-open,.policy-dialog-warning){position:relative;z-index:2}
 }
+
+/* Paired edition review stays separate from the site photo workflow. */
+dialog.policy-edition{box-sizing:border-box;width:min(1060px,96vw);max-width:96vw;max-height:94vh;max-height:94dvh;padding:0;margin:auto;border:none;border-radius:16px;color:#183f64;background:#fff;overflow:hidden;font:15px/1.5 system-ui,sans-serif;box-shadow:0 24px 70px #0e24374d}
+dialog.policy-edition[open]{display:flex;flex-direction:column}
+dialog.policy-edition::backdrop{background:rgba(26,32,39,.77)}
+.policy-edition .pe-bar,.policy-edition .pe-tabs{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:14px 20px 0}
+.policy-edition .pe-bar h3{margin:0;font-size:20px;line-height:1.35}
+.policy-edition .pe-tabs button{flex:1;white-space:normal;min-width:0}
+.policy-edition .pe-tabs button[aria-pressed=true]{background:#e7f3ff;color:#134f84;border:1px solid #548bb8}
+.policy-edition button{cursor:pointer;border-radius:8px;min-height:41px;padding:8px 12px;background:#fff;border:1px solid #afc5d7;color:#234963;font-weight:650;white-space:normal}
+.policy-edition button:disabled{opacity:.55;cursor:not-allowed}
+.policy-edition .pe-bar button{flex:none}
+.policy-edition .pe-note{font-size:14px;padding:10px 20px;color:#335978}
+.policy-edition .pe-grid{display:grid;grid-template-columns:minmax(0,1.32fr) minmax(318px,1fr);align-items:start;gap:18px;padding:18px;min-height:0;overflow:auto;overscroll-behavior:contain;background:#edf3f8;scrollbar-gutter:stable}
+.policy-edition .pe-paper{position:relative;min-width:0;aspect-ratio:595.247/841.861;width:100%;background:#fff;box-shadow:0 2px 10px #17385722}
+.policy-edition .pe-paper canvas{display:block;width:100%;height:100%;margin:0}
+.policy-edition .pe-mark{box-sizing:border-box;position:absolute;top:86.1%;width:17.47%;height:6.18%;padding:.5% .34%;background:white;pointer-events:none}
+.policy-edition .pe-side{background:#fff;border-radius:12px;padding:18px;display:grid;gap:12px;grid-template-columns:minmax(0,1fr);min-width:0;overflow-wrap:anywhere}
+.policy-edition .pe-side strong{font-size:17px}
+.policy-edition .pe-side p,.policy-edition .pe-side pre{white-space:pre-wrap;margin:0;font:inherit;color:#3a5972}
+.policy-edition .pe-side pre{padding:10px;background:#f2f6fa;margin:7px 0;user-select:text}
+.policy-edition .pe-side summary{cursor:pointer;padding:8px 0;color:#175c94;font-weight:600}
+.policy-edition .pe-side input[type=checkbox]{width:19px;height:19px;vertical-align:middle;margin:0 8px 0 0}
+.policy-edition .pe-side label{display:block;cursor:pointer}
+@media(min-width:801px){.policy-edition .pe-paper{position:sticky;top:0;max-width:calc((94dvh - 210px)*.707);justify-self:center}}
+@media(max-width:800px){
+ dialog.policy-edition{width:100vw;max-width:100vw;max-height:100dvh;border-radius:0;padding-top:env(safe-area-inset-top)}
+ .policy-edition .pe-grid{grid-template-columns:minmax(0,1fr);gap:10px;padding:10px 10px calc(20px + env(safe-area-inset-bottom));scrollbar-gutter:auto}
+ .policy-edition .pe-bar,.policy-edition .pe-tabs{gap:6px;padding:10px 10px 0}
+ .policy-edition .pe-note{padding:8px 12px}
+ .policy-edition .pe-bar h3{font-size:17px}
+ .policy-edition .pe-tabs button{font-size:14px;padding:6px 3px}
+ .policy-edition .pe-side{padding:14px}
+}

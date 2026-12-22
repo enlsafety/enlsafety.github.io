@@ -511,7 +511,8 @@
   const org=window.enlOrganization?.(host,u,api,sameUser);
   const policy=window.enlPolicyManagement?.(host,u,api,sameUser);
   const safetyCards=window.enlSafetyCards?.(host,u,api,sameUser,()=>selectTab('home'));
-  let riskPending=[];
+  let riskPending=[],policyPending=[];
+  host.setPolicyPending=items=>{policyPending=items;if(sameUser()&&host.querySelector('[data-list=approvals]'))paintApprovals()};
   host.setRiskPending=items=>{riskPending=items;if(sameUser()&&host.querySelector('[data-list=approvals]'))paintApprovals()};
   const risk=window.enlRiskAssessment?.(host,u,api,sameUser);
   function canLeave(preserve=false,key=active){
@@ -595,6 +596,7 @@
   };
   async function openDocuments(tool,key,resume){
     await tool.open(resume?.site);
+    if(resume?.policyEntry&&sameUser()&&active===key)return tool.openEdition?.(resume.link);
     if(resume?.riskEntry&&sameUser()&&active===key)return tool.openPending?.(resume.riskEntry);
     if(!resume?.doc||!sameUser()||active!==key)return;
     const panel=host.querySelector('[data-list-workspace="'+key+'"]');
@@ -974,14 +976,14 @@
   }
   async function openIncident(id){if(!await allowed('incident'))return;const i=scopedIncidents().find(x=>x.id===id);if(!i){status.textContent='현재 조회할 수 없는 사고입니다.';return}host.querySelectorAll('dialog[open]').forEach(d=>d.close());if(window.enlOpenIncidentReview)window.enlOpenIncidentReview(id,u.role==='safety',u);else if(typeof openIncidentModal==='function')openIncidentModal(id,u.role==='safety',u);else go('incidents');}
   function rowButton(box,title,detail,callback,icon='file'){const b=document.createElement('button');b.type='button';b.className='hub-data-row';b.innerHTML=svg(icon)+'<strong>'+safe(title)+'</strong><time>'+safe(detail)+'</time>';b.onclick=callback;box.append(b);return b}
-  const approvalCategories={all:'전체',incident:'사고보고',risk:'위험성평가',tbm:'TBM',organization:'안전보건조직',training:'안전보건교육'};
+  const approvalCategories={all:'전체',incident:'사고보고',risk:'위험성평가',policy:'경영방침 및 목표',tbm:'TBM',organization:'안전보건조직',training:'안전보건교육'};
   function approvalBody(box,compact=false,pending=approvals()){
     const selected=compact?'all':box.dataset.category||'all';box.replaceChildren();
     if(!compact){
       const tabs=document.createElement('nav');tabs.className='hub-category-tabs';tabs.setAttribute('aria-label','결재 업무 분류');
       for(const [key,label] of Object.entries(approvalCategories)){
         const b=document.createElement('button');b.type='button';b.dataset.approvalCategory=key;
-        const count=({all:pending.length+riskPending.length,risk:riskPending.length,incident:pending.length})[key];
+        const count=({all:pending.length+riskPending.length+policyPending.length,risk:riskPending.length,policy:policyPending.length,incident:pending.length})[key];
         b.textContent=label+(count==null?' / 준비 중':personalCounts&&!count?'':' '+count);
         b.setAttribute('aria-pressed',String(key===selected));
         b.onclick=()=>{box.dataset.category=key;approvalBody(box,compact)};tabs.append(b);
@@ -989,10 +991,14 @@
       box.append(tabs);
     }
     const rows=document.createElement('div');box.append(rows);
-    if(!['all','incident','risk'].includes(selected)){rows.innerHTML='<p class="hub-empty">'+safe(approvalCategories[selected])+' 결재 기능은 준비 중입니다.</p>';return;}
-    const combined=[...(selected==='risk'?[]:pending.map(i=>({i,at:i.updatedAt}))),...(selected==='incident'?[]:riskPending.map(r=>({r,at:r.at})))];
-    if(riskPending.length&&selected==='all')combined.sort((a,b)=>(Date.parse(b.at)||0)-(Date.parse(a.at)||0));
-    for(const {i,r} of (compact?combined.slice(0,homeFeedLimit):combined)){
+    if(!['all','incident','risk','policy'].includes(selected)){rows.innerHTML='<p class="hub-empty">'+safe(approvalCategories[selected])+' 결재 기능은 준비 중입니다.</p>';return;}
+    const combined=[...(['all','policy'].includes(selected)?policyPending.map(p=>({p,at:p.at})):[]),...(!['all','incident'].includes(selected)?[]:pending.map(i=>({i,at:i.updatedAt}))),...(!['all','risk'].includes(selected)?[]:riskPending.map(r=>({r,at:r.at})))];
+    if((riskPending.length||policyPending.length)&&selected==='all')combined.sort((a,b)=>(Date.parse(b.at)||0)-(Date.parse(a.at)||0));
+    for(const {i,r,p} of (compact?combined.slice(0,homeFeedLimit):combined)){
+      if(p){
+        const row=rowButton(rows,p.year+'년 경영방침 및 목표',p.label,()=>selectTab('policy',false,'all',true,{policyEntry:true}));
+        row.classList.add('hub-approval-row');row.querySelector('svg').outerHTML='<span class="hub-approval-badge">경영방침</span>';continue;
+      }
       if(r){
        const title=(r.common?'본사 공통':r.name)+' · '+({rules:'실시규정',initial:'최초평가',event:'수시평가',regular:'정기평가'})[r.kind];
        const row=rowButton(rows,title,r.day||'확인 대기',()=>selectTab('risk',false,'all',true,{site:r.site,riskEntry:r}));
@@ -1025,8 +1031,8 @@
     }
     host.setTaskCount('incident',tasks);
     if(readable){const unapproved=scopedIncidents().filter(i=>i.status!=='closed'&&(i.status!=='approved'||i.corrective?.status!=='approved')).length;host.setDocumentApprovalState('incident',unapproved,'안전관리자 사고 검토 또는 조치 확인 미완료 '+unapproved+'건',scopedIncidents().length,'반기 확인완료',scopedIncidents().length);}
-    if(personalCounts)host.setTaskCount('approvals',pending.length+riskPending.length);
-    showFeedCount('[data-approval-count]',pending.length+riskPending.length);
+    if(personalCounts)host.setTaskCount('approvals',pending.length+riskPending.length+policyPending.length);
+    showFeedCount('[data-approval-count]',pending.length+riskPending.length+policyPending.length);
     approvalBody(host.querySelector('[data-list=approvals]'),true,pending);
     const box=host.querySelector('[data-list-workspace=approvals] [data-approval-list]');
     if(box)approvalBody(box,false,pending);
@@ -1349,6 +1355,13 @@
   host.querySelectorAll('[data-hub]').forEach(b=>{if(!b.closest('.hub-sidebar nav'))b.onclick=()=>dispatch(b.dataset.hub)});
    let inspectionLinkHandled=false;
   function afterCards(c){catalog=c;historyShortcuts();navigation();paintTabs();paintApprovals();renderArtwork(host);org?.catalog(entry('organization'));policy?.catalog(entry('policy'));risk?.catalog(entry('risk'));
+     if(u.role==='executive'&&sameUser()&&policy){
+       let link='';
+       try{link=sessionStorage.getItem('enl.policy.request');sessionStorage.removeItem('enl.policy.request')}catch{}
+       if(/^[a-f0-9-]{36}$/.test(link||'')){
+         void selectTab('policy',false,'all',true,{policyEntry:true,link});return;
+       }
+     }
      if(u.role==='field'&&sameUser()&&risk){
        let link='';
        try{link=sessionStorage.getItem('enl.rule.request');sessionStorage.removeItem('enl.rule.request')}catch{}
