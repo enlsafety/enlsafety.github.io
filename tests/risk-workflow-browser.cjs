@@ -95,20 +95,58 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),setu
  assert.equal(await field('scope').inputValue(),original);
  await field('scope').fill(original+' 검수');
  const values=await p.locator('[data-rule-field]').evaluateAll(xs=>xs.map(x=>x.value));
- async function draw(role){
-  await p.locator('[data-mark='+role+']').waitFor({state:'attached'});
-  await p.locator('.rf-sign-cell').click();
-  await p.locator('.rf-rule-consent input').check();
-  if(role==='approval'){
-   await btn('이름 서명 4종').click();await p.locator('[data-style="4"]').click();return;
+ const modal=p.locator('dialog.rf-sign-entry[open]');
+ const actual=role=>p.locator('.rf-rule-page [data-mark='+role+']').first();
+ const sample=role=>modal.locator('[data-mark='+role+']');
+ const inkOf=node=>node.locator('polyline').evaluateAll(lines=>lines.map(line=>line.getAttribute('points')));
+ async function sizeCheck(role){
+  for(const [width,height] of [[320,540],[390,844],[568,320],[844,390],[820,1024],[1440,900]]){
+   await p.setViewportSize({width,height});
+   await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+   const result=await modal.evaluate(d=>{
+    const rect=el=>el.getBoundingClientRect();
+    return {overflow:d.scrollWidth-d.clientWidth,scroll:d.scrollHeight-d.clientHeight,
+     covered:document.elementFromPoint(1,1)===d,backdrop:getComputedStyle(d,'::backdrop').backgroundColor,
+     all:[d.querySelector('.rf-sign-preview svg'),...d.querySelectorAll('[data-style],.rf-sign-buttons button')].every(el=>rect(el).top>=0&&rect(el).bottom<=innerHeight+1&&rect(el).width>0)};
+   });
+   assert.ok(result.overflow<=2&&result.scroll<=2&&result.covered&&result.all,role+' '+width+' '+JSON.stringify(result));
+   assert.match(result.backdrop,/rgba\(23, 25, 29, 0\.76\)/);
   }
-  const pad=p.locator('.rf-sign-entry .rf-rule-ink');await pad.scrollIntoViewIfNeeded();const r=await pad.boundingBox();
-  await p.mouse.move(r.x+14,r.y+14);await p.mouse.down();await p.mouse.move(r.x+98,r.y+65,{steps:14});await p.mouse.move(r.x+180,r.y+22,{steps:10});await p.mouse.up();
+ }
+ async function draw(role){
+  await p.locator('.rf-sign-cell').click();
+  await modal.waitFor();
+  await modal.locator('[data-style="1"]').click();
+  await btn('서명 적용').click();
+  assert.match(await modal.locator('.rf-sign-error').innerText(),/동의/);
+  await modal.locator('.rf-rule-consent input').check();
+  let prev=[];
+  for(const style of [1,2,3,4]){
+   await modal.locator('[data-style="'+style+'"]').click();
+   const selected=await inkOf(sample(role));
+   assert.ok(selected.length);assert.notDeepEqual(selected,prev);
+   assert.deepEqual(await inkOf(actual(role)),[],'selection must not submit or apply yet');
+   prev=selected;
+  }
+  await sizeCheck(role);
+  if(role!=='approval'){
+   await btn('직접 서명').click();await p.setViewportSize({width:390,height:844});
+   const pad=modal.locator('.rf-rule-ink');const r=await pad.boundingBox();
+   await p.mouse.move(r.x+14,r.y+14);await p.mouse.down();await p.mouse.move(r.x+98,r.y+65,{steps:14});
+   await p.waitForFunction(()=>document.querySelector('.rf-sign-entry [data-mark] polyline')?.getAttribute('points').length>18);
+   await p.mouse.move(r.x+180,r.y+22,{steps:10});await p.mouse.up();
+  }
+  const checked=await inkOf(sample(role));assert.ok(checked.length);
+  await btn('서명 적용').click();await modal.waitFor({state:'detached'});
+  assert.deepEqual(await inkOf(actual(role)),checked);
+  await p.locator('.rf-sign-actions .rf-sign-open').click();await btn('이름 서명 4종').click();
+  await modal.locator('[data-style="2"]').click();await p.keyboard.press('Escape');
+  assert.deepEqual(await inkOf(actual(role)),checked,'cancel preserves applied ink');
  }
  await draw('author');
  await field('people').fill(people+' 검수 수정');
  await field('people').fill(people);
- assert.equal(await p.locator('.rf-rule-consent input').isChecked(),false);
+ assert.deepEqual(await inkOf(actual('author')),[]);
  await field('scope').fill(original+' 검수');
  await draw('author');
  await btn('사장 승인 요청').click();await p.locator('summary').filter({hasText:/제1판 · 사장 승인 대기/}).waitFor();
@@ -117,10 +155,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),setu
  await checkHeader('.rf-rule-copy','QA 가상 사업장');
  await p.locator('[data-mark=author] polyline').first().waitFor({state:'attached'});
  await draw('approval');await btn('공통규정 승인').click();await p.locator('summary').filter({hasText:/제1판 · 시행 중/}).waitFor();
- await rules('field');await checkHeader('.rf-rule-copy','QA 가상 사업장');await p.locator('.rf-box textarea').fill('검수');await p.locator('.rf-rule-consent input').check();
- await p.setViewportSize({width:390,height:844});
- const pad=p.locator('.rf-rule-ink');await pad.scrollIntoViewIfNeeded();const rect=await pad.boundingBox();
- await p.mouse.move(rect.x+15,rect.y+20);await p.mouse.down();await p.mouse.move(rect.x+105,rect.y+74,{steps:15});await p.mouse.move(rect.x+164,rect.y+42,{steps:10});await p.mouse.up();
+ await rules('field');await checkHeader('.rf-rule-copy','QA 가상 사업장');await p.locator('.rf-box textarea').fill('검수');await draw('chief');
  await btn('현장소장 전자서명 제출').click();
  await p.getByText(/현장 확인 ·/).waitFor();
  await mount('field');

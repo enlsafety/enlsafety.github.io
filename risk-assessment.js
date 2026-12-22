@@ -116,6 +116,36 @@
     const measure=document.createElement('canvas').getContext('2d');
     const family='"Malgun Gothic","Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif';
     const width=(text,size)=>{measure.font=(size*10)+'px '+family;return measure.measureText(text).width/10};
+    // The preview, the document and its print copy use the same SVG geometry.
+    function drawMark(g,role,mark){
+      const [left,mid,right]=slots[role];
+      const label=(text,x,y,max,size)=>{
+        const t=layer('text',{x,y,'text-anchor':'middle','font-size':Math.min(size,size*max/Math.max(1,width(text,size)))});
+        t.textContent=text;g.append(t);
+      };
+      g.replaceChildren();
+      if(mark){
+        label(mark.role,(left+mid)/2,112.7,mid-left-4,6.8);
+        label(mark.name,(left+mid)/2,129,mid-left-4,8.3);
+      }
+      const lines=mark?.ink;
+      if(!lines?.length){
+        label(mark?.kind||'(서명 / 인)',(mid+right)/2,124.2,right-mid-4,mark?.kind?7.4:9.1);
+        return;
+      }
+      let x=Infinity,y=Infinity,r=-Infinity,b=-Infinity;
+      for(const line of lines)for(let i=0;i<line.length;i+=2){
+        x=Math.min(x,line[i]);r=Math.max(r,line[i]);y=Math.min(y,line[i+1]);b=Math.max(b,line[i+1]);
+      }
+      if(!Number.isFinite(x+y+r+b))return;
+      const scale=Math.min((right-mid-6)/(r-x+10),26/(b-y+10));
+      const art=layer('g',{transform:'translate('+((mid+right)/2)+' 120.34) scale('+scale+') translate('+(-(x+r)/2)+' '+(-(y+b)/2)+')'});
+      // Font contours are solid shapes. Freehand input is a series of strokes.
+      const paint=window.ENLSignature?.isOutline?.(lines)?{fill:'#0c1136',stroke:'none'}:
+        {fill:'none',stroke:'#122e53','stroke-width':Math.max(4,0.85/scale),'stroke-linejoin':'round','stroke-linecap':'round'};
+      for(const line of lines)art.append(layer('polyline',{points:line.join(' '),...paint}));
+      g.append(art);
+    }
     const pages=sheetKeys.map((keys,index)=>{
       const page=$('div',null,'org-paper rf-rule-page'),img=$('img'),svg=layer('svg',{viewBox:'0 0 '+pageWidth+' '+pageHeight,'font-family':family});
       page.setAttribute('role','group');page.setAttribute('aria-label','위험성평가 실시규정 '+(index+1)+'쪽');
@@ -136,21 +166,8 @@
       if(!index){
         label(meta.site||'이앤엘 전 사업장',153.28,94.9,102,9.1);
         label(meta.first||'',308.45,94.9,108);label(meta.updated||'',476.33,94.9,115);
-        for(const [role,[left,mid,right]] of Object.entries(slots)){
-          const mark=meta[role];
-          if(mark){
-            label(mark.role,(left+mid)/2,112.7,mid-left-4,6.8);
-            label(mark.name,(left+mid)/2,129,mid-left-4,8.3);
-          }
-          const g=layer('g',{'data-mark':role});svg.append(g);
-          if(mark?.ink?.length){
-            const lines=mark.ink,xs=[],ys=[];
-            for(const line of lines)line.forEach((v,i)=>(i%2?ys:xs).push(v));
-            const x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x,h=Math.max(...ys)-y;
-            const scale=Math.min((right-mid-6)/(w+10),26/(h+10));
-            g.setAttribute('transform','translate('+((mid+right)/2)+' 120.34) scale('+scale+') translate('+(-x-w/2)+' '+(-y-h/2)+')');
-            for(const line of lines)g.append(layer('polyline',{points:line.join(' '),fill:'none',stroke:'#122e53','stroke-width':Math.max(4,0.85/scale),'stroke-linejoin':'round','stroke-linecap':'round'}));
-          }else label(mark?mark.kind:'(서명 / 인)',(mid+right)/2,124.2,right-mid-4,mark?7.4:9.1,g);
+        for(const role of Object.keys(slots)){
+          const g=layer('g',{'data-mark':role});svg.append(g);drawMark(g,role,meta[role]);
         }
       }
       const body=layer('g',{});svg.append(body);
@@ -220,14 +237,116 @@
       render();
       return page;
     });
-    return {pages,images,inputs,overflow};
+    return {pages,images,inputs,overflow,drawMark};
+  }
+  const ruleTitles={author:'안전관리자',chief:'현장확인',approval:'사장'};
+  function ruleSignature(parent,sheet,toolbar,meta,role,consent){
+    const page=sheet.pages[0],original=page.querySelector('svg'),cell=original.querySelector('[data-mark="'+role+'"]');
+    const [,mid,right]=slots[role],left={author:50.35,chief:206.93,approval:365.78}[role];
+    const caption=slotNames[role],name=meta.signer;
+    const mark=ink=>({name,role:ruleTitles[role],ink});
+    let applied=null,dialog=null;
+    const open=button('서명',edit,'rf-sign-cell');
+    position(open,mid+.65,104.4,right-mid-1.3,31.9);page.append(open);
+    const top=button('',edit,'rf-sign-open'),bottom=button('',edit,'rf-sign-open');
+    const line=$('div',null,'rf-sign-actions'),state=$('span');
+    state.setAttribute('role','status');
+    const remove=button('서명 삭제',()=>{set(null);meta.dirty?.()});
+    for(const btn of [open,top,bottom])btn.setAttribute('aria-haspopup','dialog');
+    toolbar.insertBefore(top,toolbar.querySelector('button'));
+    line.append(bottom,remove,state);parent.append(line);
+    function set(value){
+      applied=value;
+      sheet.drawMark(cell,role,value?mark(value.ink):meta[role]);
+      open.classList.toggle('has-ink',!!value);
+      open.textContent=value?'':'서명';
+      open.setAttribute('aria-label',caption+(value?' 서명 수정':' 서명란'));
+      top.textContent=bottom.textContent=caption+(value?' 서명 수정':' 전자서명'+(role==='chief'?'':' (선택)'));
+      remove.hidden=!value;
+      state.textContent=value?'서명 적용됨 · 아직 제출되지 않았습니다.':'';
+    }
+    set(null);
+    function edit(){
+      if(dialog?.open)return;
+      // Stage a private copy. Only Apply can replace the signed payload.
+      const ink=applied?applied.ink.map(points=>points.slice()):[];
+      const d=dialog=$('dialog',null,'rf-sign-entry'),head=$('div',null,'rf-sign-head');
+      d.setAttribute('aria-label',caption+' 전자서명');
+      const close=()=>{d.close();d.remove();dialog=null};
+      const cancel=button('취소',close),apply=button('서명 적용',commit,'org-primary');
+      const title=$('h3',caption+' 전자서명');
+      head.append(title,$('span',name));
+      const preview=$('div',null,'rf-sign-preview'),hint=$('div',null,'rf-sign-caption');
+      hint.append($('strong','결재란 미리보기'),$('span','1쪽 · '+meta.site));
+      // Reuse the exact title and cell positions of the original A4 artwork.
+      const svg=layer('svg',{'font-family':original.getAttribute('font-family'),role:'img','aria-label':caption+' 결재란 미리보기'});
+      svg.append(layer('image',{href:sheet.images[0].getAttribute('src'),width:pageWidth,height:pageHeight}));
+      for(const item of original.querySelectorAll(':scope > text:not(.rf-stamp), :scope > [data-mark]'))svg.append(item.cloneNode(true));
+      const target=svg.querySelector('[data-mark="'+role+'"]');
+      const shade=layer('g',{fill:'#22272f','fill-opacity':.48});
+      if(left>51)shade.append(layer('rect',{x:50.35,y:103.6,width:left-50.35,height:33.5}));
+      if(right<537)shade.append(layer('rect',{x:right,y:103.6,width:537.6-right,height:33.5}));
+      svg.append(shade,layer('rect',{x:mid+.55,y:104.25,width:right-mid-1.1,height:32.2,fill:'none',stroke:'#0874c5','stroke-width':1.15}));
+      const fit=()=>{
+        const compact=preview.clientWidth<535;
+        svg.setAttribute('viewBox',compact?[left-.5,102.9,right-left+1,34.9].join(' '):'49.6 53 488.8 84.8');
+      };
+      preview.append(hint,svg);
+      const note=$('p',null,'rf-sign-error'),terms=$('label',null,'rf-rule-consent'),agree=$('input');
+      note.setAttribute('role','alert');
+      agree.type='checkbox';agree.checked=!!applied;
+      terms.append(agree,$('span',consent));agree.onchange=()=>{note.textContent=''};
+      const paint=()=>sheet.drawMark(target,role,mark(ink));
+      const pad=rulePad(ink,()=>{note.textContent='';paint()},caption,name);
+      // The shared pen mutates the current stroke in place between pointer events.
+      const canvas=pad.querySelector('canvas.enl-pen-canvas');
+      let frame=0;
+      canvas.addEventListener('pointermove',e=>{
+        if(!canvas.hasPointerCapture(e.pointerId)||frame)return;
+        frame=requestAnimationFrame(()=>{frame=0;paint()});
+      });
+      canvas.addEventListener('pointerup',paint);
+      const actions=$('div',null,'rf-sign-buttons');
+      actions.append(cancel,apply);
+      d.append(head,preview,pad,terms,note,actions);parent.append(d);
+      if(!applied||applied.signatureStyle){
+        pad.querySelector('.enl-pen-tabs button:last-child').click();
+        if(applied)pad.querySelector('[data-style="'+applied.signatureStyle+'"]')?.click();
+        if(!pad.querySelector('[data-style]'))pad.querySelector('.enl-pen-tabs button').click();
+      }
+      pad.querySelector('.enl-pen-tabs [aria-pressed=true]').autofocus=true;
+      const observer=new ResizeObserver(fit);
+      d.oncancel=e=>{e.preventDefault();close()};
+      d.onclose=()=>{observer.disconnect();cancelAnimationFrame(frame)};
+      d.showModal();fit();observer.observe(preview);paint();
+      function commit(){
+        if(!window.ENLSignature.validInk(ink)){note.textContent='이름 서명을 선택하거나 직접 서명해 주세요.';return}
+        if(!agree.checked){note.textContent='전자서명 동의 내용을 확인해 주세요.';agree.focus();return}
+        set({consent,ink,signatureStyle:pad.choice.style});meta.dirty?.();close();
+      }
+    }
+    return {
+      signed(){
+        if(!applied&&role==='chief'){edit();return null}
+        return applied||{};
+      },
+      forPrint(){return applied?{...meta,[role]:mark(applied.ink),stamp:meta.stamp+' · 서명 미제출'}:meta},
+      reset(){
+        if(dialog?.open)dialog.close();
+        dialog?.remove();dialog=null;
+        if(!applied)return false;
+        set(null);return true;
+      }
+    };
   }
   function ruleSheet(parent,values,meta,onChange,role,consent){
     const toolbar=$('div',null,'rf-page-tools'),preview=$('div',null,'org-preview rf-rule-preview');
-    let resetInk=()=>{};
+    let signature;
     const warning=$('div',null,'rf-page-warning');
     const sheet=makeRulePages(values,meta,onChange?()=>{
-      warning.textContent=overflowMessage();resetInk();onChange();
+      warning.textContent=overflowMessage();
+      if(signature?.reset()&&!warning.textContent)warning.textContent='본문이 변경되어 작성자 서명을 지웠습니다. 수정 후 다시 서명해 주세요.';
+      onChange();
     }:null);
     function overflowMessage(){
       if(!sheet.overflow.size)return '';
@@ -248,7 +367,7 @@
       if(!validate())return;
       const root=$('div'),style=$('style','@page {size:A4 portrait;margin:0}');
       root.id='risk-print-page';root.className='rf-regulation';
-      const copy=makeRulePages(values,meta);
+      const copy=makeRulePages(values,signature?.forPrint()||meta);
       try{await Promise.all(copy.images.map(img=>img.decode()))}catch{warning.textContent='원본 양식을 불러오지 못했습니다. 다시 시도해 주세요.';return}
       if(!parent.isConnected)return;
       root.append(...copy.pages);document.getElementById(root.id)?.remove();document.body.append(root);document.head.append(style);
@@ -259,36 +378,8 @@
     toolbar.append($('span',onChange?'총 2쪽 · 본문을 눌러 수정하세요. ‘항목명 | 내용’ 형식으로 입력하면 두 칸으로 정렬됩니다.':meta.stamp),zoom,print);
     for(const img of sheet.images)img.onerror=()=>{warning.textContent='양식을 불러오지 못했습니다. 연결을 확인하고 다시 열어 주세요.'};
     preview.append(...sheet.pages);parent.append(toolbar,warning,preview);
-    const ink=[];
-    let signed=()=>({});
-    if(role){
-      const pad=$('details',null,'rf-sign-entry'),terms=$('label',null,'rf-rule-consent'),agree=$('input');
-      const [left,mid,right]=slots[role];
-      const open=button('서명',()=>{pad.open=true;pad.scrollIntoView({block:'center'})},'rf-sign-cell');
-      open.setAttribute('aria-label',slotNames[role]+' 서명란');position(open,mid+.65,104.4,right-mid-1.3,31.9);sheet.pages[0].append(open);
-      agree.type='checkbox';terms.append(agree,$('span',consent));
-      const note=$('p'),change=()=>{
-        open.textContent=ink.length?'서명 수정':'서명';meta.dirty?.();
-      };
-      agree.onchange=change;
-      pad.append($('summary',slotNames[role]+' 전자서명'+(role==='chief'?'':' (선택)')),terms,rulePad(ink,change,slotNames[role],meta.signer),note);
-      pad.open=role==='chief';parent.append(pad);
-      if(role==='author')resetInk=()=>{
-        if(!ink.length&&!agree.checked)return;
-        pad.querySelector('.rf-rule-pad').choice.reset();agree.checked=false;
-        warning.textContent='본문이 변경되어 작성자 서명을 지웠습니다. 수정 후 다시 서명해 주세요.';
-      };
-      signed=()=>{
-        const choice=pad.querySelector('.rf-rule-pad').choice;
-        if(role!=='chief'&&!ink.length&&!agree.checked&&!choice.choosing)return {};
-        if(!agree.checked||!window.ENLSignature.validInk(ink)){
-          pad.open=true;note.textContent=!agree.checked?'전자서명 보관에 동의해 주세요.':'직접 서명하거나 이름 서명 하나를 선택해 주세요.';
-          pad.scrollIntoView({block:'center'});return null;
-        }
-        return {consent,ink,signatureStyle:choice.style};
-      };
-    }
-    return {validate,inputs:sheet.inputs,signed,toolbar};
+    if(role)signature=ruleSignature(parent,sheet,toolbar,meta,role,consent);
+    return {validate,inputs:sheet.inputs,signed:signature?.signed,toolbar};
   }
   function ruleEditor(wrap,last,status,onChange,submit,consent,documentMeta){
     const editor=$('div',null,'rf-reg-editor');
@@ -464,7 +555,12 @@
      const title=menu.find(m=>m[0]===kind)[1],wrap=$('div',null,'risk-editor rf-board');
      wrap.append($('h3',(kind==='rules'&&user.role!=='field'?'본사 공통':site.site_name)+' / '+title));main.replaceChildren(back(site),wrap);
      if(kind==='rules'){
-      let dirty=false;editor={canLeave:()=>!dirty||confirm('저장하지 않은 실시규정이 있습니다. 이동할까요?'),canSuspend:()=>!busy,destroy:()=>{}};
+      let dirty=false;
+      const signing=()=>wrap.querySelector('dialog.rf-sign-entry[open]');
+      editor={
+       canLeave:()=>!dirty||confirm('저장하지 않은 실시규정이 있습니다. 이동할까요?'),
+       canSuspend:()=>!busy&&!signing(),destroy:()=>signing()?.close()
+      };
       const {rules,acks,chief,president}=data,last=rules[0],active=rules.find(r=>r.decision==='approve');
       const status=message('');wrap.append(status);
       const roster=data.roster||[],ready=roster.filter(s=>s.eligibility==='ready').length;
