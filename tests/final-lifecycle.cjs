@@ -266,6 +266,14 @@ async function run(){const sent=[],reminders=[],notices=[];
  {
   const preview={action:'inbox_preview'},list={action:'inbox_list'};
   assert.equal((await f.call('field',preview)).status,403);
+  const overview={action:'inbox_overview'};
+  assert.equal((await f.call('field',overview)).status,403);
+  assert.equal((await f.call('manager',overview)).status,403);
+  const all=await f.call('safety',overview);
+  assert.equal(all.status,200);assert.ok(all.body.rows.length>=2);
+  assert.ok(all.body.rows.every(x=>x.document&&x.person&&!x.phone&&!x.target));
+  assert.equal((await f.call('safety',{action:'inbox_count'})).body.count,all.body.rows.length);
+  assert.equal((await f.call('field',{action:'inbox_count'})).body.count,2);
   const view=await f.call('safety',preview);
   assert.equal(view.status,200,JSON.stringify(view.body).slice(0,180));
   assert.equal(view.body.spec.state,'inspecting');

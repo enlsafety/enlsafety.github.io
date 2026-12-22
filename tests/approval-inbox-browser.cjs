@@ -15,6 +15,8 @@ const origin='https://safety.enlife.co.kr',token='12345678-1234-4234-8234-123456
    if(path==='tests/integrated-home-fixture.js'){
     const src=fs.readFileSync(path,'utf8').replace("new URLSearchParams(location.search).get('role')",JSON.stringify(role)).replace('sessionStorage.clear();','').replaceAll("['incident','history'","['approvals','incident','history'").replace('let status=200;',`let status=200;
       const items=window.__pending??=[1,2].map(i=>({title:'검수 사업장 '+i+' · 사고보고서',at:'2026-12-22',module:'incident',target:{incident:'item-'+i}}));
+      if(b.action==='inbox_count')out={ok:true,count:items.length}
+      if(b.action==='inbox_overview')out={ok:true,rows:[{person:'a',name:'김검수',site:'본사',position:'전무',module:'incident',document:'id1',title:'첫째 문서'},{person:'b',name:'강검수',site:'본사',position:'상무',module:'incident',document:'id1',title:'첫째 문서'},{person:'b',name:'강검수',site:'본사',position:'상무',module:'risk',document:'id2',title:'둘째 문서'}]}
       if(b.action==='inbox_preview')out={ok:true,spec:{state:window.__approved?'approved':'inspecting',id:'TPtest286'},people:[{name:'검수자',position:'전무',site:'본사',valid:true,key:'hq:qa',stamp:'stamp',items,recent:!!window.__paid}]};
       if(b.action==='inbox_send'){window.__paid=(window.__paid||0)+1;window.__payload=b;out={ok:true,state:'accepted'}}
       if(b.action==='signature_access'){
@@ -37,20 +39,35 @@ const origin='https://safety.enlife.co.kr',token='12345678-1234-4234-8234-123456
    await p.goto(origin+(role==='safety'?'/index.html':'/?sign=inbox_'+token));
    await p.locator('#userChip').waitFor();
    if(role==='safety'){
-    const home=p.locator('.hub-approvals [data-inbox-notice]');await home.waitFor({state:'attached'});if(!await home.isVisible())await p.evaluate(()=>document.querySelector('.platform-hub').activateWorkTab('home'));await home.click();
+    await p.locator('[data-worktab=home]').click();
+    assert.equal(await p.locator('.hub-home-content [data-hub=recent],.hub-hero,.hub-support [data-service=approvals]').count(),0);
+    await p.locator('.month-grid [data-date]').first().waitFor();
+    if(process.env.QA_INBOX)await p.screenshot({path:'/tmp/r287/home'+width+'.png',fullPage:true});
+    const nav=p.locator('.hub-sidebar [data-hub="feature:approvals"]');
+    if(await p.locator('.hub-mobile-menu').isVisible())await p.locator('.hub-mobile-menu').click();
+    await nav.click();
+    const groups=p.locator('.inbox-groups');
+    await groups.getByText('결재자 2명 · 문서 2건').waitFor();
+    assert.equal(await groups.locator('details').count(),2);
+    if(process.env.QA_INBOX)await p.screenshot({path:'/tmp/r287/inbox'+width+'.png'});
+    await p.locator('.inbox-view [data-view=document]').click();
+    assert.match(await groups.locator('summary').first().innerText(),/2명/);
+    await p.locator('[data-inbox-search]').fill('강검수');
+    await groups.getByText('결재자 1명 · 문서 2건').waitFor();
+    await p.locator('[data-inbox-notice]').click();
     const panel=p.locator('.inbox-dialog[open]');
     await panel.getByText(/검수 중/).waitFor();
     assert.ok(await panel.locator('article button').isDisabled());
     await panel.locator('summary').click();assert.equal(await panel.locator('li').count(),2);
     assert.ok(await panel.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
-    if(process.env.QA_INBOX)await p.screenshot({path:'/tmp/r286/admin'+width+'.png'});
+    if(process.env.QA_INBOX)await p.screenshot({path:'/tmp/r287/admin'+width+'.png'});
     await p.evaluate(()=>window.__approved=true);
     await panel.getByText('새로고침').click();
     await panel.getByText('안내 발송').evaluate(e=>{e.click();e.click()});
     await panel.getByText(/솔라피 접수/).waitFor();
     assert.deepEqual(await p.evaluate(()=>[__paid,__payload.confirmPaid,__payload.documents,__payload.count]),[1,true,2,1]);
     await panel.getByRole('button',{name:'닫기'}).click();
-    await p.locator('.hub-approvals [data-hub=approvals]').click();
+
     await p.locator('.inbox-tools [data-inbox-notice]').waitFor();
    }else{
     const box=p.locator('.inbox-personal'),docs=box.locator('.inbox-doc');
@@ -58,7 +75,7 @@ const origin='https://safety.enlife.co.kr',token='12345678-1234-4234-8234-123456
     assert.equal(await p.evaluate(()=>window.__link),token);assert.equal(await docs.count(),2);
     assert.ok(!p.url().includes(token));assert.equal(await p.locator('[data-inbox-notice]').count(),0);
     assert.ok(await box.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
-    if(process.env.QA_INBOX)await p.screenshot({path:'/tmp/r286/user'+width+'.png'});
+    if(process.env.QA_INBOX)await p.screenshot({path:'/tmp/r287/user'+width+'.png'});
     for(let n=2;n>0;n--){
      await docs.first().click();
      const d=p.locator('dialog.enl-sign-box[open]');

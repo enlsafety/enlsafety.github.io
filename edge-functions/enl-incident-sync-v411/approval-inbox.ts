@@ -41,7 +41,13 @@ export async function inboxAction(sql:any,a:any,b:any,reply:any){
  const deny=()=>reply({ok:false,message:'inbox_forbidden'},403);
  const changed=()=>reply({ok:false,message:'inbox_changed'},409);
  const self=(a.role==='field'?'site:':'hq:')+a.id;
+ if(['manager','worker'].includes(a.role)&&b.link===undefined&&['inbox_list','inbox_count'].includes(b.action))return reply({ok:true,items:[],count:0});
  if(!['safety','field','executive'].includes(a.role))return deny();
+ if(b.action==='inbox_count'&&a.role!=='safety'){
+  const [r]=await sql`select count(*)::int as count from private.enl_inbox_pending
+    where actor_key=${self} and recipient=${a.name} and role=${a.role} and (home is null or home=${a.siteId||''})`;
+  return reply({ok:true,count:r.count});
+ }
  if(b.action==='inbox_list'){
   if(b.link!==undefined){
    if(typeof b.link!=='string'||!uuid.test(b.link))return deny();
@@ -54,10 +60,23 @@ export async function inboxAction(sql:any,a:any,b:any,reply:any){
     where actor_key=${self} and recipient=${a.name} and role=${a.role} and (home is null or home=${a.siteId||''}) order by at_time,ref`;
   return reply({ok:true,items});
  }
- if(a.role!=='safety'||!['inbox_preview','inbox_send'].includes(b.action))return deny();
+ if(a.role!=='safety'||!['inbox_preview','inbox_send','inbox_overview','inbox_count'].includes(b.action))return deny();
  const [owner]=await sql`select 1 from public.enl_hq_users h where user_id=${a.id} and active and role='safety'
   and name=${a.name} and coalesce(to_jsonb(h)->>'source','')<>'role-demonstration'`;
  if(!owner)return deny();
+ if(b.action==='inbox_count'||b.action==='inbox_overview'){
+  if(b.action==='inbox_count'){
+   const [r]=await sql`select count(*)::int as count from private.enl_inbox_pending`;
+   return reply({ok:true,count:r.count});
+  }
+  // One document can be waiting on several parallel signers. Never return contact details.
+  const rows=await sql`select p.actor_key as person,p.recipient as name,p.position,coalesce(s.site_name,'본사') as site,
+    p.module,p.title,p.at_time as at,p.target->>'day' as day,
+    case when p.module='incident' then p.target->>'incident' else p.ref end as document
+   from private.enl_inbox_pending p left join public.enl_site_master s on p.home=s.site_id
+   order by p.at_time,p.title,p.recipient,p.ref`;
+  return reply({ok:true,rows});
+ }
  if(b.action==='inbox_preview'){
   const [spec,rows]=await Promise.all([template(),recipients(sql,'')]);
   return reply({ok:true,spec:{state:spec.state,id:spec.id,body:spec.body},people:rows.map(r=>({

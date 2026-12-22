@@ -13,13 +13,17 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{tab
    const site={site_id:'s01',site_name:'검수 사업장',folder_name:'검수 사업장',active:true,folder_revision:1,documentStates:{initial:'progress'},pending:[{kind:'initial',period:'initial',template:'office'}]};
    window.enlIncidentApi=async b=>{
     if(b.action==='platform_catalog')return {ok:true,modules:['incident','risk'].map(make),services:['history','approvals','documents'].map(make),revision:1};
+    if(b.action==='platform_enter'&&b.key==='approvals')return {ok:true,key:'approvals',state:'live'};
+    if(b.action==='inbox_overview')return {ok:true,rows:[]};
     if(b.action==='platform_risk_list')return {ok:true,sites:[site],candidates:[]};
     if(b.action==='platform_risk_open')return {ok:true,site,template:{name:'사무실'},history:[],latestRevision:1,document:{revision:1,state:'draft',content:{target:'QA',evaluator:'QA',phase:'review',rows:[],improvements:[],flow:{}}}};
     return base(b);
    };
    document.querySelector('.platform-hub')?.remove();currentView='platform';window.enlRenderApp(currentUser());
   });
-  const row=p.locator('[data-list=approvals] .hub-approval-row').filter({hasText:'검수 사업장'});
+  await p.evaluate(()=>document.querySelector('.platform-hub').activateWorkTab('approvals'));
+  await p.locator('[data-view=work]').click();
+  const row=p.locator('[data-approval-list] .hub-approval-row').filter({hasText:'검수 사업장'});
   try{await row.click();await p.getByRole('button',{name:'안전관리자 승인',exact:true}).waitFor();await noOverflow(p);await p.goBack();await row.waitFor();assert.deepEqual(errors,[])}
   catch(e){console.log(errors,await p.locator('body').innerText().then(s=>s.slice(-470)));throw e}
   await c.close();

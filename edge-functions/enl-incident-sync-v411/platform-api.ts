@@ -40,16 +40,37 @@ function bannerImage(bytes:Uint8Array,mime:string){
  }
  return width>=320&&height>=80&&width>=height&&width<=8192&&height<=8192&&width*height<=30000000?{width,height}:null;
 }
-async function bannerStorage(path:string,init:any){
+async function privateStorage(path:string,init:any){
  const base=Deno.env.get('SUPABASE_URL'),key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
  const r=await fetch(base+'/storage/v1/'+path,{...init,headers:{apikey:key,Authorization:'Bearer '+key,...init.headers}});
  if(!r.ok)throw new Error('banner_storage_failed');return r;
+}
+const alertBucket='enl-alert-videos',maxClip=50*1024*1024;
+async function startAlertUpload(size:number,reply:any){
+ if(!Number.isSafeInteger(size)||size<16||size>maxClip)return reply({ok:false,message:'invalid_clip'},400);
+ const headers={'Content-Type':'application/json'};
+ // Create only on first actual upload. Do not change other buckets or their policies.
+ const bucket=async()=>await (await privateStorage('bucket/'+alertBucket,{method:'GET'})).json();
+ let info;
+ try{info=await bucket()}catch{
+  try{await privateStorage('bucket',{method:'POST',headers,body:JSON.stringify({id:alertBucket,name:alertBucket,public:false,file_size_limit:maxClip,allowed_mime_types:['video/mp4']})})}catch{/* concurrent first upload */}
+  info=await bucket();
+ }
+ if(info.public!==false)throw Error('invalid_clip_storage');
+ const id=crypto.randomUUID(),path=alertBucket+'/'+id+'.mp4';
+ const {url}=await (await privateStorage('object/upload/sign/'+path,{method:'POST',headers,body:'{}'})).json();
+ if(!url?.startsWith('/object/upload/sign/'+path+'?'))throw Error('invalid_upload_url');
+ return reply({ok:true,id,url:Deno.env.get('SUPABASE_URL')+'/storage/v1'+url});
+}
+async function removeClip(id:string){
+ try{await privateStorage('object/'+alertBucket,{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({prefixes:[id+'.mp4']})})}
+ catch{console.warn('alert_storage_cleanup_pending')}
 }
 async function bannerAssets(sql:any,items:any[]){
  const ids=items.filter(i=>i.type==='image').map(i=>i.assetId);if(!ids.length)return [];
  const rows=await sql`select id,path,name,mime,bytes,width,height from private.enl_home_banner_assets where id::text in (select jsonb_array_elements_text(${sql.json(ids)}::jsonb))`;
  return await Promise.all(rows.map(async(a:any)=>{
-  const r=await bannerStorage('object/sign/enl-incident-files/'+a.path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({expiresIn:7200})});const data=await r.json();
+  const r=await privateStorage('object/sign/enl-incident-files/'+a.path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({expiresIn:7200})});const data=await r.json();
   if(typeof data.signedURL!=='string'||!data.signedURL.startsWith('/object/sign/enl-incident-files/home-banners/'))throw new Error('banner_storage_failed');
   const {path,...meta}=a;return {...meta,url:Deno.env.get('SUPABASE_URL')+'/storage/v1'+data.signedURL};
  }));
@@ -67,9 +88,9 @@ async function bannerRequest(sql:any,actor:any,body:any,reply:any){
   let bytes:Uint8Array;try{bytes=Uint8Array.from(atob(f.base64),c=>c.charCodeAt(0))}catch{return reply({ok:false,message:'invalid_banner_file'},400)}
   const dimensions=bytes.length===f.size?bannerImage(bytes,f.mime):null;if(!dimensions)return reply({ok:false,message:'invalid_banner_dimensions'},400);
   const id=crypto.randomUUID(),path='home-banners/'+id+'.'+ext[f.mime],name=String(f.name||'banner').slice(0,180);
-  await bannerStorage('object/enl-incident-files/'+path,{method:'POST',headers:{'Content-Type':f.mime,'x-upsert':'false','Cache-Control':'max-age=7200'},body:bytes});
+  await privateStorage('object/enl-incident-files/'+path,{method:'POST',headers:{'Content-Type':f.mime,'x-upsert':'false','Cache-Control':'max-age=7200'},body:bytes});
   try{await sql`insert into private.enl_home_banner_assets(id,path,name,mime,bytes,width,height,uploaded_by) values(${id},${path},${name},${f.mime},${bytes.length},${dimensions.width},${dimensions.height},${actor.id})`}
-  catch(e){try{await bannerStorage('object/enl-incident-files',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({prefixes:[path]})})}catch{}throw e}
+  catch(e){try{await privateStorage('object/enl-incident-files',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({prefixes:[path]})})}catch{}throw e}
   return reply({ok:true,asset:(await bannerAssets(sql,[{type:'image',assetId:id}]))[0]});
  }
  if(action==='platform_banners_save'){
@@ -205,11 +226,20 @@ export async function platformRequest(sql:any,actor:any,body:any,reply:any){
     return action.startsWith('platform_org_appointment_')?appointmentRequest(sql,actor,body,reply):organizationRequest(sql,actor,body,reply);
   }
   if(['platform_banners','platform_banner_upload','platform_banners_save'].includes(action))return bannerRequest(sql,actor,body,reply);
-  if(['platform_board_list','platform_board_file','platform_board_detail'].includes(action)){
+  if(action==='platform_alert_upload')return admin?await startAlertUpload(body.size,reply):reply({ok:false,message:'forbidden'},403);
+  if(['platform_board_list','platform_board_file','platform_board_detail','platform_alert_play'].includes(action)){
     const hq=['safety','manager','executive'].includes(actor.role);
     const visible=sql`(${admin} or c.expires_at is null or c.expires_at>now()) and
       (${hq} or c.site_id is null or c.site_id=${actor.siteId} or c.shared_sites ? ${actor.siteId||''}) and
       (c.kind<>'request' or ${hq} or c.site_id=${actor.siteId||''})`;
+    if(action==='platform_alert_play'){
+      const [item]=await sql`select c.alert_video from private.enl_hub_content c where c.id::text=${String(body.id||'')} and c.archived_at is null and c.kind='alert' and ${visible}`;
+      if(!item?.alert_video)return reply({ok:false,message:'content_unavailable'},404);
+      const path=alertBucket+'/'+item.alert_video+'.mp4';
+      const {signedURL}=await (await privateStorage('object/sign/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({expiresIn:1800})})).json();
+      if(!signedURL?.startsWith('/object/sign/'+path+'?'))throw Error('invalid_clip_url');
+      return reply({ok:true,url:Deno.env.get('SUPABASE_URL')+'/storage/v1'+signedURL});
+    }
     if(action==='platform_board_detail'){
       const [item]=await sql`select c.*,s.site_name,f.name as file_name,coalesce((select a.actor_name from private.enl_hub_content_audit a where a.content_id=c.id and a.action='create' order by a.id limit 1),u.name) as author_name from private.enl_hub_content c left join public.enl_hq_users u on u.user_id=c.created_by left join public.enl_site_master s on s.site_id=c.site_id left join private.enl_board_files f on f.content_id=c.id where c.id::text=${String(body.id||'')} and c.kind in ('notice','alert','news','resource','request') and c.archived_at is null and ${visible}`;
       if(!item)return reply({ok:false,message:'content_unavailable'},404);
@@ -264,7 +294,11 @@ export async function platformRequest(sql:any,actor:any,body:any,reply:any){
       const [pref]=await sql`select favorites from private.enl_hub_preferences where actor_key=${actorKey}`;
       const publicationSites=admin&&body.includePublicationSites===true
         ?await sql`select site_id,site_name from public.enl_site_master where active order by site_name,site_id`:undefined;
-      return reply({ok:true,notices,events:await withOwnLeave(sql,actor,events),favorites:pref?.favorites||[],publicationSites});
+      const feed=body.homeFeed===true?await sql`select c.id,c.kind,c.title,c.pinned,c.label,c.expires_at,c.created_at,c.revision,c.alert_video is not null as video
+        from private.enl_hub_content c where c.kind in ('news','alert') and c.archived_at is null
+        and (c.expires_at is null or c.expires_at>now()) and (${audience} or c.shared_sites ? ${actor.siteId||''})
+        order by c.kind,coalesce(c.pinned,c.label='important') desc,c.created_at desc,c.id desc`:undefined;
+      return reply({ok:true,feed,notices,events:await withOwnLeave(sql,actor,events),favorites:pref?.favorites||[],publicationSites});
     }
     const requestWriter=actor.role==='field'&&!!actor.siteId&&['현장소장','파트장','서무'].includes(actor.position);
     if(!admin&&!requestWriter)return reply({ok:false,message:'forbidden'},403);
@@ -273,13 +307,15 @@ export async function platformRequest(sql:any,actor:any,body:any,reply:any){
     if(id&&!uuid.test(id)||id&&(!Number.isSafeInteger(body.revision)||body.revision<1))return reply({ok:false,message:'invalid_content'},400);
     if(action==='platform_hub_archive'||action==='platform_board_delete'){
       if(!id)return reply({ok:false,message:'invalid_content'},400);
-      return await sql.begin(async(tx:any)=>{
+      let obsolete='';
+      const result=await sql.begin(async(tx:any)=>{
         const [before]=await tx`select * from private.enl_hub_content where id=${id}::uuid and archived_at is null for update`;
         if(!admin&&(!before||before.kind!=='request'||before.created_by!==actor.id||before.site_id!==actor.siteId))return reply({ok:false,message:'forbidden'},403);
         if(!before||before.revision!==body.revision)return reply({ok:false,message:'content_changed'},409);
         if(isAbsence(before)&&before.created_by!==actor.id)return reply({ok:false,message:'forbidden'},403);
         if(action==='platform_board_delete'){
           if(!boardKinds.includes(before.kind))return reply({ok:false,message:'invalid_board'},400);
+          obsolete=before.alert_video;
           await tx`delete from private.enl_board_assets where content_id=${id}::uuid`;
           await tx`delete from private.enl_board_files where content_id=${id}::uuid`;
           // The pre-editor snapshot has no foreign keys back to the live post.
@@ -297,6 +333,8 @@ export async function platformRequest(sql:any,actor:any,body:any,reply:any){
         await tx`insert into private.enl_hub_content_audit(content_id,action,actor_id,actor_name,before_record,after_record) values(${id}::uuid,'archive',${actor.id},${actor.name},${tx.json(before)}::jsonb,${tx.json(after)}::jsonb)`;
         return reply({ok:true});
       });
+      if(obsolete)await removeClip(obsolete);
+      return result;
     }
     const kind=String(body.kind||''),title=String(body.title||'').trim(),text=String(body.body||''),label=String(body.label||'info'),site=String(body.siteId||(kind==='request'&&!admin?actor.siteId:'')||''),start=body.startsAt||null,end=body.endsAt||null;
     if(!(kind==='event'||boardKinds.includes(kind))||!title||title.length>150||text.length>10000||!['important','info','general'].includes(label)||site.length>150)return reply({ok:false,message:'invalid_content'},400);
@@ -338,7 +376,18 @@ export async function platformRequest(sql:any,actor:any,body:any,reply:any){
       file.size!==file.base64.length/4*3-(file.base64.endsWith('==')?2:file.base64.endsWith('=')?1:0)))return reply({ok:false,message:'invalid_board_file'},400);
     if(kind==='event'&&(!start||!end||!Number.isFinite(Date.parse(start))||!Number.isFinite(Date.parse(end))||Date.parse(end)<Date.parse(start)))return reply({ok:false,message:'invalid_event_time'},400);
     if(site){const [exists]=await sql`select site_id from public.enl_site_master where site_id=${site} and active`;if(!exists)return reply({ok:false,message:'invalid_site'},400);}
-    return await sql.begin(async(tx:any)=>{
+    const clip=body.alertVideo;
+    if(clip!==undefined){
+      if(!admin||kind!=='alert'||(clip!==null&&(typeof clip!=='string'||!uuid.test(clip))))return reply({ok:false,message:'invalid_clip'},400);
+      if(clip){
+        const [obj]=await sql`select 1 from storage.objects where bucket_id=${alertBucket} and name=${clip+'.mp4'}
+         and metadata->>'mimetype'='video/mp4' and (metadata->>'size')::bigint between 16 and ${maxClip}
+         and created_at>now()-interval '3 hours'`;
+        if(!obj)return reply({ok:false,message:'invalid_clip'},400);
+      }
+    }
+    let obsolete='';
+    const result=await sql.begin(async(tx:any)=>{
       let before=null,after;
       if(leave!==undefined){
         await tx`select pg_advisory_xact_lock(hashtext('enl_schedule_leave'),hashtext(${actor.id}))`;
@@ -355,6 +404,10 @@ export async function platformRequest(sql:any,actor:any,body:any,reply:any){
         for(const f of assets){const [old]=await tx`select name,mime,replace(encode(bytes,'base64'),E'\\n','') as base64 from private.enl_board_assets where content_id=${id}::uuid and id=${f.id}::uuid`;if(old&&(old.name!==f.name||old.mime!==f.mime||old.base64!==f.base64))return reply({ok:false,message:'immutable_asset'},400);}
         [after]=await tx`update private.enl_hub_content set title=${title},body=${text},label=${label},site_id=${site||null},starts_at=${kind==='event'?start:null}::timestamptz,ends_at=${kind==='event'?end:null}::timestamptz,revision=revision+1,updated_at=now(),updated_by=${actor.id} where id=${id}::uuid returning *`;
       }else [after]=await tx`insert into private.enl_hub_content(kind,title,body,label,site_id,starts_at,ends_at,created_by,updated_by) values(${kind},${title},${text},${label},${site||null},${kind==='event'?start:null}::timestamptz,${kind==='event'?end:null}::timestamptz,${actor.id},${actor.id}) returning *`;
+      if(clip!==undefined&&clip!==before?.alert_video){
+        obsolete=before?.alert_video;
+        [after]=await tx`update private.enl_hub_content set alert_video=${clip}::uuid where id=${after.id} returning *`;
+      }
       if(leave!==undefined)await tx`insert into private.enl_schedule_leave(content_id,owner_id,leave_type)
         values(${after.id}::uuid,${actor.id},${leave}) on conflict(content_id) do update set leave_type=excluded.leave_type`;
       if(eventDetails!==undefined){[after]=await tx`update private.enl_hub_content set event_details=event_details || ${tx.json(eventDetails)}::jsonb where id=${after.id} returning *`;}
@@ -374,6 +427,8 @@ export async function platformRequest(sql:any,actor:any,body:any,reply:any){
       await tx`insert into private.enl_hub_content_audit(content_id,action,actor_id,actor_name,before_record,after_record) values(${after.id}::uuid,${id?'update':'create'},${actor.id},${actor.name},${before?tx.json(before):null}::jsonb,${tx.json(after)}::jsonb)`;
       return reply({ok:true,item:after});
     });
+    if(obsolete)await removeClip(obsolete);
+    return result;
   }
   if(action==='platform_notices'||action==='platform_notice_set'){
     if(!await serviceAllowed(sql,actor,'notices'))return reply({ok:false,message:'service_unavailable'},403);

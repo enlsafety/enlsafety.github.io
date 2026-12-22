@@ -303,5 +303,5 @@ function printDocument(items,period,font){
   '<body class="sc-print"><main class="sc-panel" style="--sc-font:'+Number(font)+'pt">'+sheetHeader(summary(items,period))+
   '<div class="sc-calendar">'+calendarMarkup(items,period,'weeks','print')+'</div></main></body></html>';
 }
-window.ENLSchedule={mount,edit,open,printDocument,leaveOf};
+window.ENLSchedule={mount,edit,open,printDocument,leaveOf,holidays};
 })();

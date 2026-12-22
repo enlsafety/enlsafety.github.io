@@ -12,13 +12,13 @@ async function verify(engine,width){
     const menu=id=>p.locator('[data-shell-view="'+id+'"]');
     assert.equal(await menu('history').count(),0);
     const recent=p.locator('[data-hub=recent]');
-    assert.equal(await menu('more').innerText(),'설정');
+    assert.equal(await menu('approval-wait').innerText(),'결재 대기');
     await p.evaluate(()=>{
       const api=window.enlIncidentApi;
       window.enlIncidentApi=b=>b.action==='activity_count'?Promise.resolve({unread:window.qaUnread}):api(b);
     });
     const measure=b=>b.evaluate(el=>{const s=getComputedStyle(el);return [el.offsetWidth,el.offsetHeight,s.backgroundColor,s.borderRadius,s.top,s.right,s.fontSize]});
-    await p.locator('[data-worktab=home]').click();
+    await require('./support-fixture.cjs')(p);
     for(const count of [2,42,999]){
       await p.evaluate(async n=>{window.qaUnread=n;await enlRefreshHistoryCount(true)},count);
       const badge=recent.locator('.activity-count');

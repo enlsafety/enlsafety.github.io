@@ -16,7 +16,7 @@
   }}
   scan(item.document);
   const assetIds=files?files.map(f=>f.id):(item.asset_ids||[]);
-  const attached=!!item.file_name||assetIds.some(id=>!inline.has(id));
+  const attached=!!item.alert_video||!!item.file_name||assetIds.some(id=>!inline.has(id));
   const icon=(kind,label,path)=>'<span class="hub-post-indicator" data-post-media="'+kind+'" role="img" aria-label="'+label+'" title="'+label+'"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+path+'</svg></span>';
   const images=inline.size?icon('image','본문 이미지 있음','<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m3 17 5-5 4 4 4-6 5 7"/>'):'';
   const disk=attached?icon('attachment','첨부파일 있음','<path d="M5 3h12l4 4v14H3V3h2Z"/><path d="M7 3v6h10V3M7 21v-8h10v8M14 5v2"/>'):'';
@@ -188,7 +188,7 @@
   const glyph=custom?'<g transform="translate(0 1) scale(.74)">'+use+'</g><text x="23" y="22" text-anchor="end" font-family="system-ui,sans-serif" font-size="10" font-weight="800" fill="currentColor" stroke="none">'+custom+'</text>':use;
   return '<svg class="hub-nav-picto" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+glyph+'</svg>';
  }
- const descriptions={incident:'사고 발생 시<br>신속한 보고 및 관리',risk:'작업 공정별 위험요인<br>발굴 및 개선관리',tbm:'작업 전 안전회의<br><span>(Tool Box Meeting) 관리</span>',organization:'안전보건 조직 및<br>역할 책임 관리',training:'법정 직무 특별교육의<br>계획, 운영, 이력관리',msds:'화학물질정보<br>(MSDS) 등록 관리',support:'전자결재, 문서관리,<br>기준정보 등 공통업무 지원',system:'사용자, 권한, 코드,<br>환경설정 등 시스템 운영'};
+ const descriptions={incident:'사고 발생 시<br>신속한 보고 및 관리',risk:'작업 공정별 위험요인<br>발굴 및 개선관리',tbm:'작업 전 안전회의<br><span>(Tool Box Meeting) 관리</span>',organization:'안전보건 조직 및<br>역할 책임 관리',training:'법정 직무 특별교육의<br>계획, 운영, 이력관리',msds:'화학물질정보<br>(MSDS) 등록 관리',support:'업무 기록, 알림센터 등<br>공통업무 지원',system:'사용자, 권한, 코드,<br>환경설정 등 시스템 운영'};
  const safetyIcons={policy:'방침과 목표',law:'법령 요지',voice:'의견 청취',emergency:'비상 대응',ppe:'보호구',ergonomics:'근골격계 조사',rules:'관리규정'};
  Object.assign(descriptions,{policy:'방침 및 추진 목표',law:'주요 법령 확인',voice:'의견 접수 및 조치',emergency:'비상계획 및 훈련',ppe:'지급 내역 및 점검',ergonomics:'부담작업 조사',rules:'규정 및 개정 이력'});
  const seoulDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'});
@@ -252,7 +252,6 @@
   b.querySelector('strong').classList.add('hub-card-title');
   b.insertAdjacentHTML('beforeend','<span class="hub-card-description">'+(descriptions[m.key]||'')+'</span><span class="hub-card-arrow" aria-hidden="true">'+svg('arrow')+'</span>');
  }
- let stopBanner=()=>{};
  const bannerNotices={
   welcome:['286f859b-4f6d-497a-b086-c2286a266f01','통합홈 이용 안내'],
   opening:['286f859b-4f6d-497a-b086-c2286a266f02','시스템 오픈 및 이용 문의'],
@@ -260,90 +259,7 @@
   fire:['286f859b-4f6d-497a-b086-c2286a266f04','골프장 화재예방 점검'],
   report:['286f859b-4f6d-497a-b086-c2286a266f05','사고 발생 즉시 보고']
  };
- function syncBannerNoticeLinks(host){
-  for(const button of host.querySelectorAll('.hub-banner-notice')){
-   button.hidden=Boolean(host.availableNoticeIds&&!host.availableNoticeIds.has(button.dataset.noticeId));
-  }
- }
- function startBanner(host,openNotice){
-  stopBanner();const hero=host.querySelector('.hub-hero'),motion=matchMedia('(prefers-reduced-motion: reduce)');
-  let index=0,position=1,moving=false,timer=0,settleTimer=0,frame=0,stopped=false,touch=null;
-  if(!hero.enlOriginalBanner)hero.enlOriginalBanner=Array.from(hero.children).map(n=>n.cloneNode(true));
-  const slides=window.ENLBanners?.resolve(host.bannerConfig)||[null];
-  hero.dataset.slideCount=String(slides.length);hero.hidden=!slides.length||!!host.dataset.workspace&&host.dataset.workspace!=='home';if(!slides.length)return;
-  hero.classList.add('hub-carousel');hero.setAttribute('aria-label','안전보건 안내 배너');hero.setAttribute('aria-roledescription','슬라이드');hero.tabIndex=0;
-  const track=document.createElement('div');track.className='hub-banner-track no-motion';
-  for(const s of slides){
-   const slide=document.createElement('section');slide.className='hub-banner-slide';
-   if(!s){slide.classList.add('hub-slide-original');slide.append(...hero.enlOriginalBanner.map(n=>n.cloneNode(true)))}
-   else if(s.url){slide.classList.add('hub-slide-upload');const img=document.createElement('img');img.className='hub-uploaded-banner';img.src=s.url;img.alt=s.title;img.style.objectFit=s.fit;slide.append(img)}
-   else if(window.ENLBanners?.markup(s.key)){slide.classList.add('hub-slide-designed','hub-design-'+s.key);slide.dataset.campaign=s.key;slide.innerHTML=window.ENLBanners.markup(s.key)}
-   else {slide.classList.add('hub-slide-campaign');if(s.image)slide.classList.add('hub-slide-scene');slide.dataset.campaign=s.key;
-    slide.innerHTML=(s.image?'<img class="hub-campaign-background" src="assets/banners/'+s.image+'" alt="" width="2172" height="724" decoding="async">':'')+
-     '<div class="hub-campaign-copy"><small>'+safe(s.eyebrow||'SAFE WORKPLACE')+'</small><h2>'+safe(s.title)+'</h2><p>'+safe(s.body)+'</p></div>'+
-     (s.art?'<img class="hub-campaign-art" src="assets/safety-cards/'+s.art+'.webp" width="320" height="320" alt="">':'');
-   }
-   const notice=bannerNotices[s?s.key:'welcome'];
-   if(notice){
-    const link=document.createElement('button');link.type='button';link.className='hub-banner-notice';
-    link.dataset.noticeId=notice[0];link.setAttribute('aria-label',notice[1]+' 공지 읽기');
-    const caption=document.createElement('span');caption.textContent='자세히 보기 ›';link.append(caption);slide.append(link);
-   }
-   track.append(slide);
-  }
-  const first=track.firstElementChild.cloneNode(true);track.prepend(track.lastElementChild.cloneNode(true));track.append(first);
-  const controls=document.createElement('div');controls.className='hub-banner-controls';controls.hidden=slides.length<2;
-  controls.innerHTML='<button type="button" data-prev aria-label="이전 배너"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button><div data-dots aria-label="배너 선택"></div><button type="button" data-next aria-label="다음 배너"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>';
-  hero.replaceChildren(track,controls);syncBannerNoticeLinks(host);
-  const nodes=Array.from(track.children);
-  slides.forEach((_,n)=>{const b=document.createElement('button');b.type='button';b.setAttribute('aria-label',(n+1)+' / '+slides.length+'번 배너 보기');b.onclick=()=>move(n,n-index);controls.querySelector('[data-dots]').append(b)});
-  function paint(){
-   hero.dataset.slide=String(index);hero.dataset.slideCount=String(slides.length);
-   track.style.transform='translate3d('+(-position*100)+'%,0,0)';
-   nodes.forEach((node,n)=>{node.inert=n!==index+1;node.setAttribute('aria-hidden',String(n!==index+1));if(n>0&&n<=slides.length)node.setAttribute('aria-label',n+' / '+slides.length)});
-   controls.querySelectorAll('[data-dots] button').forEach((b,n)=>b.setAttribute('aria-pressed',String(n===index)));
-  }
-  function finish(){
-   clearTimeout(settleTimer);if(stopped)return;
-   if(position===0||position===slides.length+1){position=index+1;track.classList.add('no-motion');paint();void track.offsetWidth;}
-   moving=false;track.classList.toggle('no-motion',motion.matches);
-   scheduleNext();
-  }
-  function move(next,direction){
-   if(stopped||moving)return;
-   const target=(next+slides.length)%slides.length;if(target===index)return;
-   clearTimeout(timer);
-   position=direction>0&&index===slides.length-1&&target===0?slides.length+1:direction<0&&index===0&&target===slides.length-1?0:target+1;
-   index=target;moving=!motion.matches;track.classList.toggle('no-motion',motion.matches);paint();
-   if(moving)settleTimer=setTimeout(finish,850);else finish();
-  }
-  track.addEventListener('transitionend',e=>{if(e.target===track&&e.propertyName==='transform')finish()});
-  function scheduleNext(){
-   clearTimeout(timer);
-   if(!stopped&&slides.length>1)timer=setTimeout(tick,10000);
-  }
-  function tick(){
-   if(!host.isConnected){stop();return}
-   if(!document.hidden&&(!host.dataset.workspace||host.dataset.workspace==='home')){
-    move(index+1,1);
-   }else scheduleNext();
-  }
-  controls.querySelector('[data-prev]').onclick=()=>move(index-1,-1);controls.querySelector('[data-next]').onclick=()=>move(index+1,1);
-  hero.onpointerenter=null;hero.onpointerleave=null;
-  hero.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();move(index+(e.key==='ArrowLeft'?-1:1),e.key==='ArrowLeft'?-1:1)}};
-  let suppressTapUntil=0;
-  track.onclick=e=>{
-   const link=e.target.closest('.hub-banner-notice');
-   if(link&&!moving&&!stopped&&(e.detail===0||Date.now()>=suppressTapUntil))openNotice(link.dataset.noticeId);
-  };
-  hero.onpointerdown=e=>{touch=e.pointerType==='touch'&&!e.target.closest('.hub-banner-controls')?{x:e.clientX,y:e.clientY}:null};
-  hero.onpointerup=e=>{if(!touch)return;const dx=e.clientX-touch.x,dy=e.clientY-touch.y;touch=null;if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)*1.3){suppressTapUntil=Date.now()+600;move(index+(dx<0?1:-1),dx<0?1:-1)}};
-  hero.onpointercancel=()=>{touch=null};
-  const reduce=()=>{finish();track.classList.toggle('no-motion',motion.matches)};motion.addEventListener('change',reduce);
-  function stop(){stopped=true;clearTimeout(timer);clearTimeout(settleTimer);cancelAnimationFrame(frame);motion.removeEventListener('change',reduce)}
-  stopBanner=stop;paint();frame=requestAnimationFrame(()=>{if(!stopped)track.classList.toggle('no-motion',motion.matches)});scheduleNext();
- }
-  function inspectionLink(href){
+ function inspectionLink(href){
     let url;try{url=new URL(href)}catch{return null;}
     if(!url.pathname.endsWith('/stable412.html'))return null;
     const params=url.searchParams;
@@ -359,14 +275,13 @@
   const sameUser=()=>{const a=currentUser?.();return a&&JSON.stringify([a.id||a.personnelId,a.role,a.siteId||''])===userKey&&host.isConnected};
   const action=(key,label,cls='')=>'<button type="button" class="'+cls+'" data-hub="'+key+'"'+(key==='notifications'?' aria-label="알림센터"':key==='menu'?' aria-label="메뉴 열기"':key==='search'?' aria-label="통합검색"':'')+'>'+label+'</button>';
   const panel=(key,title,icon,more)=>'<section class="hub-panel hub-'+key+'"><header><h2>'+svg(icon,icons)+title+'</h2>'+action(key,more||'더보기 ›')+'</header><div data-list="'+key+'"><p class="hub-empty">불러오는 중입니다.</p></div></section>';
-  host.innerHTML='<aside class="hub-sidebar"><div class="hub-logo"><img class="hub-wordmark" src="assets/brand/enl-official.png" width="834" height="415" alt="이앤엘 Eighteen &amp; Life"></div><nav aria-label="통합시스템 메뉴"></nav><section class="hub-favorites"><header><h2>'+sidebarIcon('favorites')+'즐겨찾기</h2>'+action('favorites','＋')+'</header><div></div></section><div class="hub-sidebar-wave" aria-hidden="true"></div></aside><button class="hub-sidebar-backdrop" type="button" data-hub="close-menu" aria-label="메뉴 닫기"></button><section class="hub-hero"><div class="hub-hero-image" role="img" aria-label="골프장 풍경과 이앤엘 문구: 안전이 일상이 되는 안전보건관리 통합시스템"></div><div class="hub-original-slogan"><img class="hub-slogan-name" src="assets/brand/enl-name.webp" width="1860" height="688" alt="이앤엘"><div><span>안전이 일상이 되는</span><strong>안전보건관리 통합시스템</strong></div></div></section><div class="hub-middle hub-home-content">'+
-    '<div class="hub-newsroom"><div class="hub-newsroom-main">'+panel('bulletins','공지사항','notice')+panel('recent','최근 업무 기록','clock')+'</div>'+
-      '<div class="hub-right">'+panel('schedule','주간 일정','calendar','전체 일정 <span class="hub-feed-count" data-event-count hidden></span> ›')+
-      panel('approvals','통합결재 대기','approvals','더보기 <span class="hub-feed-count" data-approval-count hidden></span> ›')+'</div></div>'+
-    '<section class="hub-features"><header class="hub-section-heading"><h2>'+svg('grid')+'주요 업무기능</h2><p>안전보건 업무를 한 곳에서 통합 관리하세요.</p>'+action('guide','ⓘ 모듈 안내')+(admin?action('manage-cards','카드 관리','hub-card-manager')+action('edit','편집','hub-edit-toggle'):'')+'</header><div class="platform-modules feature-list"></div></section></div><p class="hub-status" role="status" aria-live="polite"></p><section class="hub-support hub-tool-panel" hidden><h2>공통업무지원서비스</h2><section class="platform-services feature-list"><div class="platform-grid"></div></section></section><section class="hub-module-preview hub-tool-panel" hidden><h2></h2><p>이 업무의 세부 기능은 구현 중입니다.</p></section>';
+  host.innerHTML='<aside class="hub-sidebar"><div class="hub-logo"><img class="hub-wordmark" src="assets/brand/enl-official.png" width="834" height="415" alt="이앤엘 Eighteen &amp; Life"></div><nav aria-label="통합시스템 메뉴"></nav><section class="hub-favorites"><header><h2>'+sidebarIcon('favorites')+'즐겨찾기</h2>'+action('favorites','＋')+'</header><div></div></section><div class="hub-sidebar-wave" aria-hidden="true"></div></aside><button class="hub-sidebar-backdrop" type="button" data-hub="close-menu" aria-label="메뉴 닫기"></button><div class="hub-middle hub-home-content">'+
+    '<div class="home-agenda">'+panel('schedule','월간 일정','calendar','일정관리 ›')+
+    panel('bulletins','공지사항','notice')+panel('incidentAlerts','사고알리미','incident')+'</div>'+
+    '<section class="hub-features"><header class="hub-section-heading"><h2>'+svg('grid')+'주요 업무기능</h2><p>안전보건 업무를 한 곳에서 통합 관리하세요.</p>'+action('guide','ⓘ 모듈 안내')+(admin?action('manage-cards','카드 관리','hub-card-manager')+action('edit','편집','hub-edit-toggle'):'')+'</header><div class="platform-modules feature-list"></div></section></div><p class="hub-status" role="status" aria-live="polite"></p><section class="hub-support hub-tool-panel" hidden><h2>공통업무지원서비스</h2>'+panel('recent','최근 업무 기록','clock')+'<section class="platform-services feature-list"><div class="platform-grid"></div></section></section><section class="hub-module-preview hub-tool-panel" hidden><h2></h2><p>이 업무의 세부 기능은 구현 중입니다.</p></section>';
   const area=host.querySelector('.platform-modules'),services=host.querySelector('.platform-services .platform-grid'),status=host.querySelector('.hub-status');
   const recentLink=host.querySelector('[data-hub=recent]');
-  recentLink.hidden=!window.enlHistoryAvailable?.(u);
+  recentLink.closest('section').hidden=recentLink.hidden=!window.enlHistoryAvailable?.(u);
   recentLink.dataset.recentHistory='';recentLink.dataset.historyScope='all';
   function bindHeader(){
    const topbar=host.closest('.app-shell')?.querySelector('.topbar');
@@ -436,7 +351,7 @@
    row.dataset.key=key;row.dataset.state='live';row.dataset.on='true';
    const art='<span class="hub-art hub-shortcut-art" aria-hidden="true"></span>';
    const title=supportCard?'공통업무지원<wbr>서비스':'게시판';
-   const description=supportCard?descriptions.support:'공지사항, 사고알리미,<br>안전뉴스와 자료실';
+   const description=supportCard?descriptions.support:'공지사항, 사고알리미,<br>안전뉴스와 요청게시판';
    row.innerHTML=action(key,art+'<strong class="hub-card-title">'+title+'</strong><span class="hub-card-description">'+description+'</span><small>운영중</small><span class="hub-card-arrow" aria-hidden="true">'+svg('arrow')+'</span>','platform-card');
    row.firstElementChild.onclick=supportCard?support:()=>selectTab('bulletins');
    grid.append(row);return row;
@@ -480,7 +395,7 @@
     const selectedFeature=documentInfo(active)?.key||active;
     const trainingGroup=host.querySelector('.hub-training-menus');
     if(trainingGroup){const selected=!!documentMenuItems().find(m=>m.key==='training')?.children?.some(m=>m.key===selectedFeature);trainingGroup.classList.toggle('has-active',selected);if(selected)trainingGroup.open=true;}
-    const selectedMenu=boards[active]?'boards':['home','support','safetyCard','schedule','personnel'].includes(active)?active:'feature:'+selectedFeature;
+    const selectedMenu=active==='resources'?'resources':boards[active]?'boards':['home','support','safetyCard','schedule','personnel'].includes(active)?active:'feature:'+selectedFeature;
     host.querySelectorAll('.hub-sidebar nav [data-hub]').forEach(b=>{
       const selected=b.dataset.hub===selectedMenu&&(selectedMenu!=='feature:incident'||!!b.closest('.hub-document-menus')===(active==='document:incident'));b.classList.toggle('on',selected);
       if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
@@ -512,8 +427,8 @@
   const policy=window.enlPolicyManagement?.(host,u,api,sameUser);
   const safetyCards=window.enlSafetyCards?.(host,u,api,sameUser,()=>selectTab('home'));
   let riskPending=[],policyPending=[];
-  host.setPolicyPending=items=>{policyPending=items;if(sameUser()&&host.querySelector('[data-list=approvals]'))paintApprovals()};
-  host.setRiskPending=items=>{riskPending=items;if(sameUser()&&host.querySelector('[data-list=approvals]'))paintApprovals()};
+  host.setPolicyPending=items=>{policyPending=items;if(sameUser()&&catalog)paintApprovals()};
+  host.setRiskPending=items=>{riskPending=items;if(sameUser()&&catalog)paintApprovals()};
   const risk=window.enlRiskAssessment?.(host,u,api,sameUser);
   function canLeave(preserve=false,key=active){
     if(window.ENLProcessing?.active())return false;
@@ -534,7 +449,9 @@
     if(atHome&&host.dataset.workspace&&host.dataset.workspace!=='home')host.reloadCatalog?.();
     host.classList.toggle('hub-incident-workspace',!atHome);
     host.dataset.workspace=active;
-    const hero=host.querySelector('.hub-hero');hero.hidden=!atHome||Number(hero.dataset.slideCount)===0;
+    if(!atHome)player.querySelector('video')?.pause();
+    for(const v of host.querySelectorAll('.hub-board-post video'))if(v.closest('[data-list-workspace]')?.dataset.listWorkspace!==active)v.pause();
+    if(active==='support')loadRecent();
     if(atHome){if(host.parentElement!==view)view.replaceChildren(host);}
     else if(host.nextElementSibling!==view)view.before(host);
     host.querySelector('.hub-support').hidden=active!=='support';
@@ -650,14 +567,17 @@
     }
     const saved=retainedTabs.get(key);
     if(!opened.includes(key))opened.push(key);
-    active=key;host.classList.remove('hub-menu-open','hub-editing');
-    host.querySelector('.hub-edit-toggle')?.replaceChildren('편집');status.textContent='';
+    const keepEditing=admin&&host.classList.contains('hub-editing')&&[key,active].every(k=>['home','support'].includes(k));
+    active=key;host.classList.remove('hub-menu-open');
+    if(!keepEditing){host.classList.remove('hub-editing');host.querySelector('.hub-edit-toggle')?.replaceChildren('편집')}
+    status.textContent='';
     placeFrame(view);
     const native={personnel:'personnel',home:'platform',system:'system-admin',history:'common-history',recent:'history',inquiry:['field','worker'].includes(u.role)?'field-inquiry':'inquiry',notices:'notice-center',incident:incidentView||(['field','worker'].includes(u.role)?'home':'stats')};
     restoringTab=saved||null;
     if(!saved&&(key==='history'||key==='recent'))window.enlRequestHistory?.(historyScope);
     go(saved?.route||native[key]||'platform-tool');
-    if(saved){if(key==='safetyCard')safetyCards.remember();return;}
+    if(key==='home'){renderArtwork(host);loadContent();}
+    if(saved){if(key==='safetyCard')safetyCards.remember();if(key==='approvals')approvalWorkspace();return;}
     if(key==='document:incident')incidentDocuments(resume?.site);
     if(['organization','policy','risk'].includes(key))openDocuments({organization:org,policy,risk}[key],key,resume);
     if(key==='safetyCard'){
@@ -669,7 +589,6 @@
       if(resume?.post&&active===key&&sameUser())readContent({id:resume.post,kind:boards[key].kind},key);
     });
     if(key==='schedule')listSchedule(resume?.schedule);
-    if(key==='home'){renderArtwork(host);loadContent();loadRecent();loadBanners();}
     window.scrollTo(0,0);
   }
   async function selectTab(key,closing=false,historyScope='all',fromMenu=false,resume,back=false){
@@ -823,7 +742,7 @@
     const selector='[data-hub="feature:'+key+'"]';
     for(const button of sidebar.querySelectorAll(selector)){
       if(button.closest('.hub-document-menus'))continue;
-      if(personalCounts){personalBadge(button,count);continue}
+      if(personalCounts||key==='approvals'){personalBadge(button,count);continue}
       let dot=button.querySelector('.hub-task-dot');
       if(!count||button.disabled){dot?.remove();continue;}
       if(!dot){dot=document.createElement('span');dot.className='org-dot hub-task-dot';dot.setAttribute('role','img');button.append(dot);}
@@ -836,6 +755,12 @@
     const previousTraining=nav.querySelector('.hub-training-menus');if(previousTraining)trainingExpanded=previousTraining.open;
     nav.innerHTML=action('home',sidebarIcon('home')+'<span>홈</span>',active==='home'?'on':'');
     nav.firstElementChild.onclick=()=>selectMenu('home');
+    const approvalsMenu=entry('approvals');
+    if(moduleAvailable(approvalsMenu)){
+     const b=document.createElement('button');b.type='button';b.dataset.hub='feature:approvals';
+     b.innerHTML=sidebarIcon('approvals')+'<span>통합결재 대기</span>';
+     b.onclick=()=>selectMenu('approvals');nav.append(b);
+    }
     const scheduleButton=document.createElement('button');scheduleButton.type='button';scheduleButton.dataset.hub='schedule';scheduleButton.innerHTML=sidebarIcon('schedule')+'<span>일정관리</span>';scheduleButton.onclick=()=>selectMenu('schedule');nav.append(scheduleButton);
     if(canRegister()){
       const register=document.createElement('button');register.type='button';register.dataset.hub='personnel';
@@ -852,6 +777,7 @@
     const grouped=new Set(numbered.filter(m=>m.key!=='incident').map(m=>m.key));
     const order=(sidebarDraft||sidebarOrder()).filter(k=>!grouped.has(k)&&!(fieldAccount&&k==='safetyCard'));
     for(const [i,key] of order.entries()){
+      if(key==='approvals'||key==='resources')continue;
       const m=entry(key),support=key==='support',builtin=sidebarBuiltins[key];
       const hidden=catalog?.omitted?.includes(key)||m?.state==='hidden';
       if((!m&&!support&&!builtin)||(!admin&&hidden))continue;
@@ -859,7 +785,7 @@
       const unavailable=!builtin&&!support&&!moduleAvailable(m);
       const label=icon+'<span>'+safe(builtin?.title||(support?'공통업무지원서비스':featureName(m)))+(unavailable?' (구현중)':'')+'</span>';
       const row=document.createElement('div');row.className='hub-sidebar-row';
-      row.innerHTML=action(builtin||support?key:'feature:'+key,label,(key==='boards'?boards[active]:active===key)?'on':'');
+      row.innerHTML=action(builtin||support?key:'feature:'+key,label,(key==='boards'?active!=='resources'&&boards[active]:active===key)?'on':'');
       const button=row.firstElementChild;
       if(hidden){row.classList.add('is-hidden');button.insertAdjacentHTML('beforeend','<small>숨김</small>');}
       if(unavailable){button.disabled=true;button.classList.add('is-unimplemented');}
@@ -877,6 +803,11 @@
         }
       }
       nav.append(row);
+      if(key==='boards'){
+       const library=document.createElement('button');library.type='button';library.dataset.hub='resources';
+       library.innerHTML=sidebarIcon('documents')+'<span>자료실</span>';
+       library.onclick=()=>selectMenu('resources');nav.append(library);
+      }
     }
     if(numbered.length){
       const group=document.createElement('details'),heading=document.createElement('summary');
@@ -1016,12 +947,6 @@
     }
     if(!combined.length)rows.innerHTML='<p class="hub-empty">본인에게 배정된 결재 대기 업무가 없습니다.</p>';
   }
-  function showFeedCount(selector,count){
-    const badge=host.querySelector(selector);
-    badge.textContent=String(count);
-    badge.setAttribute('aria-label',count+'건');
-    badge.hidden=personalCounts&&selector==='[data-approval-count]'&&!count;
-  }
   function paintApprovals(){
     const pending=approvals();
     const readable=moduleAvailable(entry('incident'));
@@ -1033,11 +958,8 @@
     }
     host.setTaskCount('incident',tasks);
     if(readable){const unapproved=scopedIncidents().filter(i=>i.status!=='closed'&&(i.status!=='approved'||i.corrective?.status!=='approved')).length;host.setDocumentApprovalState('incident',unapproved,'안전관리자 사고 검토 또는 조치 확인 미완료 '+unapproved+'건',scopedIncidents().length,'반기 확인완료',scopedIncidents().length);}
-    if(personalCounts)host.setTaskCount('approvals',pending.length+riskPending.length+policyPending.length);
-    showFeedCount('[data-approval-count]',pending.length+riskPending.length+policyPending.length);
-    approvalBody(host.querySelector('[data-list=approvals]'),true,pending);
     const box=host.querySelector('[data-list-workspace=approvals] [data-approval-list]');
-    if(box)approvalBody(box,false,pending);
+    if(box&&!box.parentNode.hidden)approvalBody(box,false,pending);
   }
   let inboxSequence=0,returnModule='',inboxVerification={};
   const inboxModule={incident:'사고보고',policy:'경영방침 및 목표',risk:'위험성평가'};
@@ -1093,42 +1015,106 @@
    const b=document.createElement('button');b.type='button';b.dataset.inboxNotice='';b.textContent='결재 대기 안내';
    b.onclick=noticeDialog;container.append(b);
   }
+  let counterSeq=0;
+  function setInboxCount(n){
+    counterSeq++;
+    if(Number.isInteger(n))host.setTaskCount('approvals',n);
+  }
+  async function countInbox(){
+    if(!moduleAvailable(entry('approvals')))return;
+    const seq=++counterSeq;
+    try{
+     const {count}=await api({action:'inbox_count'});
+     if(sameUser()&&seq===counterSeq)setInboxCount(count);
+    }catch{/* Keep the last confirmed number until another successful refresh. */}
+  }
+  function adminGroups(panel,rows){
+    const output=panel.querySelector('.inbox-groups'),query=panel.querySelector('[data-inbox-search]').value.trim().toLowerCase();
+    const mode=panel.dataset.mode,byPerson=mode==='person';
+    const groups=new Map(),people=new Set(),documents=new Set();let assignments=0;
+    for(const r of rows){
+      const doc=r.module+':'+r.document;
+      const who=[r.name,r.position,'·',r.site].filter(Boolean).join(' ');
+      const what=[inboxModule[r.module],r.title,r.day].filter(Boolean).join(' · ');
+      if(query&&!(who+' '+what).toLowerCase().includes(query))continue;
+      const key=byPerson?r.person:doc;
+      people.add(r.person);documents.add(doc);assignments++;
+      if(!groups.has(key))groups.set(key,{label:byPerson?who:what,rows:[]});
+      groups.get(key).rows.push({label:byPerson?what:who,at:r.at});
+    }
+    output.replaceChildren();
+    const summary=document.createElement('p');
+    summary.textContent='결재자 '+people.size+'명 · 문서 '+documents.size+'건 · 대기 서명 '+assignments+'건';
+    output.append(summary);
+    if(!groups.size){summary.textContent=query?'검색 결과가 없습니다.':'현재 결재 대기 중인 문서가 없습니다.';return}
+    for(const group of groups.values()){
+      const line=document.createElement('details');
+      line.open=groups.size<=5||!!query;
+      line.innerHTML='<summary><strong>'+safe(group.label)+'</strong><b>'+group.rows.length+(byPerson?'건':'명')+'</b></summary>'+
+       group.rows.map(r=>'<div><span>'+safe(r.label)+'</span><time>요청 '+safe(inboxTime(r.at))+'</time></div>').join('');
+      output.append(line);
+    }
+  }
   function approvalWorkspace(){
    let panel=host.querySelector('[data-list-workspace=approvals]');
    if(!panel){
     panel=document.createElement('section');panel.className='hub-tool-panel';panel.dataset.listWorkspace='approvals';
-    panel.innerHTML='<div class="section-head"><h2>통합결재 대기</h2><div class="inbox-tools"><button type="button" data-inbox-refresh>새로고침</button></div></div><div data-approval-standard><p>본인에게 배정된 결재를 업무별로 확인합니다.</p><div data-approval-list></div></div><section class="inbox-personal" hidden></section>';
-    host.append(panel);const tools=panel.querySelector('.inbox-tools');
-    if(['executive','field','safety'].includes(u.role)){
-     const mode=document.createElement('button');mode.type='button';mode.dataset.inboxMode='';mode.textContent='내 결재 목록';
-     mode.onclick=()=>{
-      if(panel.querySelector('.inbox-personal').hidden)showInbox();
-      else{++inboxSequence;inboxVerification={};panel.querySelector('.inbox-personal').hidden=true;panel.querySelector('[data-approval-standard]').hidden=false;mode.textContent='내 결재 목록';paintApprovals()}
-     };
-     tools.prepend(mode);
-    }
-    addNoticeButton(tools);
-    const b=panel.querySelector('[data-inbox-refresh]');
-    b.onclick=async()=>{
-     b.disabled=true;
-     try{
-      if(!panel.querySelector('.inbox-personal').hidden)return await showInbox();
-      await Promise.allSettled([window.enlIncidentPullNow?.(false),risk?.refresh?.(),policy?.syncEdition?.()]);if(sameUser())paintApprovals();
-     }finally{b.disabled=false}
+    panel.innerHTML='<div class="section-head"><h2>통합결재 대기</h2><div class="inbox-tools"><button type="button" data-inbox-refresh>새로고침</button></div></div>'+
+     (admin?'<nav class="hub-category-tabs inbox-view" aria-label="결재 조회 기준">'+[['person','결재자별'],['document','건별'],['mine','내 결재 목록'],['work','내 검토 업무']].map(([k,v])=>'<button type="button" data-view="'+k+'">'+v+'</button>').join('')+'</nav><section class="inbox-all"><input data-inbox-search type="search" placeholder="이름, 사업장, 문서 검색" aria-label="결재 대기 검색"><div class="inbox-groups" aria-live="polite"></div></section><div data-approval-standard hidden><div data-approval-list></div></div>':'')+
+      '<section class="inbox-personal" hidden></section>';
+    host.append(panel);addNoticeButton(panel.querySelector('.inbox-tools'));
+    let rows=null;
+    const box=panel.querySelector('.inbox-groups');
+    panel.choose=async(mode,reload=false)=>{
+     if(mode==='mine')return showInbox();
+     if(!admin)return;
+     const seq=++inboxSequence;
+     inboxVerification={};returnModule='';panel.displayMode(mode);
+     if(mode==='work'){
+      paintApprovals();
+      if(reload)await Promise.allSettled([window.enlIncidentPullNow?.(false),risk?.refresh?.(),policy?.syncEdition?.()]);
+      if(sameUser())paintApprovals();
+      return;
+     }
+     if(!rows||reload){
+      rows=null;box.textContent='대기 목록을 불러오는 중입니다.';
+      try{
+       const r=await api({action:'inbox_overview'});
+       if(!sameUser()||!panel.isConnected||seq!==inboxSequence)return;
+       rows=r.rows;setInboxCount(rows.length);
+      }catch{if(seq===inboxSequence)box.textContent='전체 목록을 불러오지 못했습니다. 새로고침해 주세요.';return}
+     }
+     adminGroups(panel,rows);
     };
+    panel.displayMode=mode=>{
+      panel.dataset.mode=mode;
+      panel.querySelector('.inbox-personal').hidden=mode!=='mine';
+      if(!admin)return;
+      for(const btn of panel.querySelectorAll('.inbox-view button'))btn.setAttribute('aria-pressed',String(btn.dataset.view===mode));
+      panel.querySelector('.inbox-all').hidden=!['person','document'].includes(mode);
+      panel.querySelector('[data-approval-standard]').hidden=mode!=='work';
+    };
+    for(const btn of panel.querySelectorAll('.inbox-view button'))btn.onclick=()=>panel.choose(btn.dataset.view);
+    if(admin)panel.querySelector('[data-inbox-search]').oninput=()=>{if(rows)adminGroups(panel,rows)};
+    const refresh=panel.querySelector('[data-inbox-refresh]');
+    refresh.onclick=async()=>{refresh.disabled=true;try{await panel.choose(panel.dataset.mode,true)}finally{refresh.disabled=false}};
    }
-   panel.hidden=false;approvalBody(panel.querySelector('[data-approval-list]'));
+   panel.hidden=false;
+   if(!openingInbox)void panel.choose(panel.dataset.mode||(admin?'person':'mine'),true);
   }
+  let openingInbox=false;
   async function showInbox(link,message=''){
    if(!sameUser())return;
-   if(active!=='approvals'&&!await selectTab('approvals',false,'all',false,undefined,true))return;
+   if(active!=='approvals'){
+    openingInbox=true;
+    try{if(!await selectTab('approvals',false,'all',false,undefined,true))return}finally{openingInbox=false}
+   }
    if(!sameUser()||active!=='approvals')return;
    const panel=host.querySelector('[data-list-workspace=approvals]'),box=panel?.querySelector('.inbox-personal');
    if(!box)return;
    const seq=++inboxSequence;
    const live=()=>seq===inboxSequence&&sameUser()&&active==='approvals'&&box.isConnected&&!box.hidden;
-   returnModule='';box.hidden=false;panel.querySelector('[data-approval-standard]').hidden=true;
-   const toggle=panel.querySelector('[data-inbox-mode]');if(toggle)toggle.textContent='전체 업무 보기';
+   returnModule='';panel.displayMode('mine');
    const heading=document.createElement('h3'),result=document.createElement('p');
    heading.textContent=u.name+'님의 결재 대기 목록';heading.tabIndex=-1;
    result.setAttribute('role','status');result.textContent='현재 결재할 문서를 확인하고 있습니다.';
@@ -1136,6 +1122,7 @@
    try{
     const {items}=await api({action:'inbox_list',...(link?{link}:{})});
     if(!live())return;
+    if(!admin)setInboxCount(items.length);else countInbox();
     heading.textContent+=' · '+items.length+'건';
     result.textContent=[message,items.length?'요청이 오래된 순서입니다. 문서별로 내용을 확인하고 결재해 주세요.':'현재 결재할 문서가 없습니다.'].filter(Boolean).join(' ');
     if(!items.length)inboxVerification={};
@@ -1177,85 +1164,220 @@
    setTimeout(()=>{if(sameUser()&&active===key)void showInbox(null,'결재 처리를 완료했습니다.')},0);
    return true;
   };
-  addNoticeButton(host.querySelector('.hub-approvals>header'));
-  function openApprovalList(){return selectTab('approvals')}
   function paintRecent(){const box=host.querySelector('[data-list=recent]');box.replaceChildren();for(const r of recent.slice(0,homeFeedLimit))rowButton(box,r.sentence||r.incident_title,relative(r.happened_at),()=>openActivity(r));if(!recent.length)box.innerHTML='<p class="hub-empty">'+safe(recentError||'최근 업무 기록이 없습니다.')+'</p>'}
   function openActivity(r){const d=dialog(host,'작업 기록'),box=d.querySelector('.hub-dialog-body');box.innerHTML='<p>'+safe(r.sentence)+'</p><p>'+safe(r.actor_name||'')+' / '+safe(date(r.happened_at))+' '+safe(time(r.happened_at))+'</p>';if(r.module_key==='incident'&&scopedIncidents().some(i=>i.id===r.incident_id)){const b=document.createElement('button');b.textContent='사고 내용 보기';b.onclick=()=>openIncident(r.incident_id);box.append(b)}}
-  async function loadRecent(){recentLink.hidden=!window.enlHistoryAvailable?.(u);if(recentLink.hidden){recentError='조회 가능한 작업 기록이 없습니다.';paintRecent();return}try{const r=await api({action:'activity_list',feed:'all',recentOnly:true});if(!sameUser())return;recent=r.rows||[];recentError=''}catch{recentError='작업 기록을 불러오지 못했습니다.'}if(sameUser())paintRecent()}
-  function paintContent(){
-   const noticeList=host.querySelector('[data-list=bulletins]');
-   noticeList.replaceChildren();
-   const newest=[...content.notices].sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at));
-   const lead=newest.find(boardPinned)||newest.find(x=>x.label==='important')||newest[0];
-   if(lead){
-    for(const item of [lead,...newest.filter(x=>x!==lead)].slice(0,homeFeedLimit)){
-     const row=rowButton(noticeList,item.title,date(item.created_at),()=>readContent(item),'notice');
-     row.classList.add('hub-notice-row');
-     if(item===lead)row.classList.add('hub-notice-lead');
-     if(item.label==='important')row.classList.add('hub-notice-important');
-     row.querySelector('svg').outerHTML='<span class="hub-tag '+safe(item.label)+'">'+({important:'중요',info:'안내',general:'일반'}[item.label]||'안내')+'</span>';
-    }
+  async function loadRecent(){recentLink.closest('section').hidden=recentLink.hidden=!window.enlHistoryAvailable?.(u);if(recentLink.hidden){recentError='조회 가능한 작업 기록이 없습니다.';paintRecent();return}try{const r=await api({action:'activity_list',feed:'all',recentOnly:true});if(!sameUser())return;recent=r.rows||[];recentError=''}catch{recentError='작업 기록을 불러오지 못했습니다.'}if(sameUser())paintRecent()}
+  const player=host.querySelector('[data-list=incidentAlerts]');
+  let alerts=[],alertIndex=0,alertSeq=0,rotation,expiry,visibleAlert=true,rotationPaused=false;
+  const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches||navigator.connection?.saveData;
+  function setAlerts(rows){
+   const id=alerts[alertIndex]?.id;
+   alerts=rows.filter(x=>!x.expires_at||Date.parse(x.expires_at)>Date.now());
+   alertIndex=Math.max(0,alerts.findIndex(x=>x.id===id));
+   clearTimeout(expiry);
+   const end=Math.min(...alerts.filter(x=>x.expires_at).map(x=>Date.parse(x.expires_at)));
+   if(Number.isFinite(end))expiry=setTimeout(()=>{if(sameUser())setAlerts(alerts)},Math.min(2147483646,end-Date.now()+10));
+   drawAlert();
+  }
+  const inView=()=>sameUser()&&active==='home'&&visibleAlert&&!document.hidden;
+  function syncPlayback(){
+   clearTimeout(rotation);
+   const v=player.querySelector('video');
+   if(!inView()){v?.pause();return}
+   if(v){if(!reduced&&!rotationPaused&&v.muted&&!v.dataset.stopped)v.play().catch(()=>{});return}
+   if(alerts.length>1&&!rotationPaused&&!reduced&&!player.matches(':focus-within')&&!player.querySelector('[aria-busy]')){
+    rotation=setTimeout(()=>{if(inView())changeAlert(1)},10000);
    }
-   if(!noticeList.childElementCount)noticeList.innerHTML='<p class="hub-empty">'+safe(contentError||(loaded?'등록된 공지사항이 없습니다.':'불러오는 중입니다.'))+'</p>';
+  }
+  function changeAlert(step){alertIndex=(alertIndex+alerts.length+step)%alerts.length;drawAlert()}
+  if(window.IntersectionObserver){
+   const watch=new IntersectionObserver(([e])=>{visibleAlert=e.isIntersecting;syncPlayback()},{threshold:0.15});
+   watch.observe(player);
+   const visibility=()=>{if(!sameUser()){watch.disconnect();document.removeEventListener('visibilitychange',visibility);return}syncPlayback()};
+   document.addEventListener('visibilitychange',visibility);
+  }
+  player.onfocusin=()=>clearTimeout(rotation);
+  player.onfocusout=()=>setTimeout(syncPlayback,0);
+  async function videoElement(id){
+   const {url}=await api({action:'platform_alert_play',id});
+   const v=document.createElement('video');v.controls=true;v.playsInline=true;v.preload='metadata';v.src=url;
+   return v;
+  }
+  async function drawAlert(){
+   const seq=++alertSeq,x=alerts[alertIndex];
+   clearTimeout(rotation);player.querySelector('video')?.pause();
+   player.innerHTML='<div class="alert-frame"></div>';
+   const frame=player.firstChild;
+   if(!x){
+    frame.innerHTML='<div class="alert-wait">'+svg('incident',icons)+'<strong>'+safe(contentError?'사고알리미를 불러오지 못했습니다.':'등록된 사고알리미가 없습니다.')+'</strong>'+(admin?'<small>세로 영상 또는 PDF를 등록하세요.</small><button type="button">＋ 등록하기</button>':'')+'</div>';
+    if(admin)frame.querySelector('button').onclick=()=>editContent({kind:'alert'});
+    return;
+   }
+   const live=()=>seq===alertSeq&&sameUser()&&frame.isConnected;
+   const detail=document.createElement('button');detail.className='alert-title';detail.type='button';
+   detail.textContent=x.title;detail.title=x.title;detail.onclick=()=>readContent(x);player.append(detail);
+   if(alerts.length>1){
+    const nav=document.createElement('div');nav.className='alert-controls';
+    nav.innerHTML='<button type="button" aria-label="이전 사고알리미">‹</button><span>'+(alertIndex+1)+' / '+alerts.length+'</span><button type="button" aria-label="다음 사고알리미">›</button>';
+    nav.firstChild.onclick=()=>changeAlert(-1);nav.lastChild.onclick=()=>changeAlert(1);
+    if(!reduced){
+     const pause=document.createElement('button');pause.type='button';pause.textContent=rotationPaused?'재개':'정지';
+     pause.onclick=()=>{rotationPaused=!rotationPaused;pause.textContent=rotationPaused?'재개':'정지';if(rotationPaused)player.querySelector('video')?.pause();else pause.blur();syncPlayback()};
+     nav.append(pause);
+    }
+    player.append(nav);
+   }
+   const open=document.createElement('button');open.type='button';open.className='alert-cover';open.setAttribute('aria-label',x.title+' 자세히 보기');open.onclick=detail.onclick;
+   frame.setAttribute('aria-busy','true');frame.textContent='미리보기 준비 중';
+   const fallback=label=>{open.textContent=label;frame.replaceChildren(open)};
+   try{
+    if(active!=='home'){fallback(x.title);return}
+    if(x.video){
+     const v=await videoElement(x.id);if(!live())return;
+     v.muted=true;v.defaultMuted=true;v.loop=alerts.length===1&&!reduced;
+     v.onpause=()=>{if(inView()&&!rotationPaused&&!v.ended)v.dataset.stopped='1'};
+     v.onplay=()=>delete v.dataset.stopped;
+     v.onended=()=>{if(live()&&inView()&&alerts.length>1&&!reduced&&!rotationPaused)changeAlert(1)};
+     v.onerror=()=>{if(live()){fallback('영상 다시 열기');open.onclick=drawAlert}};
+     frame.replaceChildren(v);return;
+    }
+    const {files}=await api({action:'platform_board_detail',id:x.id});
+    if(!live())return;
+    const asset=files?.find(f=>/\.pdf$/i.test(f.name))||files?.find(f=>/^image\//.test(f.mime));
+    if(!asset){fallback(x.title);return}
+    const {file}=await api({action:'platform_board_file',id:x.id,assetId:asset.id},60000);
+    if(!live())return;
+    if(/\.pdf$/i.test(asset.name)){
+     const lib=await window.enlLoadDocumentPdf(),root=new URL('assets/vendor/pdfjs-5.6.205/',document.baseURI).href;
+     const task=lib.getDocument({data:Uint8Array.from(atob(file.base64),c=>c.charCodeAt(0)),isEvalSupported:false,cMapUrl:root+'cmaps/',cMapPacked:true,standardFontDataUrl:root+'standard_fonts/',wasmUrl:root+'wasm/'});
+     try{
+      const pdf=await task.promise,page=await pdf.getPage(1),size=page.getViewport({scale:1});
+      const viewport=page.getViewport({scale:Math.min(720/size.width,1280/size.height)});
+      const canvas=document.createElement('canvas');canvas.width=viewport.width;canvas.height=viewport.height;
+      await page.render({canvasContext:canvas.getContext('2d'),viewport}).promise;
+      open.append(canvas);
+     }finally{await task.destroy()}
+    }else{
+     const img=document.createElement('img');img.alt=x.title;img.src='data:'+asset.mime+';base64,'+file.base64;open.append(img);
+    }
+    if(live())frame.replaceChildren(open);
+   }catch{if(live())fallback('게시글에서 확인하기')}
+   finally{if(live()){frame.removeAttribute('aria-busy');syncPlayback()}}
+  }
+  function clipInput(form,item){
+    const field=document.createElement('section');field.className='clip-upload';
+    field.innerHTML='<label>사고알리미 영상 (선택)<input name="clip" type="file" accept="video/mp4,.mp4"></label><small>세로 9:16 · MP4 최대 50MB. 영상이 없으면 첨부한 PDF 첫 페이지 또는 사진을 표시합니다.</small>'+
+    (item.alert_video?'<label><input type="checkbox" name="dropClip"> 기존 영상 제거</label>':'');
+    form.querySelector('[data-file-section]').before(field);
+    const input=form.elements.clip;
+    let blob='';
+    const clean=()=>{if(blob)URL.revokeObjectURL(blob);field.querySelector('video')?.remove();blob='';delete input.dataset.uploaded};
+    form.closest('dialog').addEventListener('close',clean,{once:true});
+    input.onchange=()=>{
+     clean();const file=input.files[0];input.setCustomValidity('');
+     if(form.elements.dropClip)form.elements.dropClip.disabled=!!file;
+     if(!file)return;
+     if(!/\.mp4$/i.test(file.name)||file.size>52428800||file.size<16){input.setCustomValidity('50MB 이하의 MP4 파일을 선택하세요.');input.reportValidity();return}
+     const v=document.createElement('video');v.playsInline=true;v.controls=true;v.preload='metadata';
+     v.onerror=()=>{if(v.isConnected){input.setCustomValidity('재생할 수 있는 MP4 파일을 선택하세요.');input.reportValidity()}};
+     v.src=blob=URL.createObjectURL(file);field.append(v);
+    };
+  }
+  async function sendClip(form,payload,note){
+    const input=form.elements.clip,file=input.files[0];
+    if(!file){if(form.elements.dropClip?.checked)payload.alertVideo=null;return}
+    if(input.dataset.uploaded){payload.alertVideo=input.dataset.uploaded;return}
+    if(await file.slice(4,8).text()!=='ftyp')throw Error('invalid_clip');
+    note.textContent='영상을 업로드하고 있습니다.';
+    const {url,id}=await api({action:'platform_alert_upload',size:file.size},20000);
+    if(!sameUser()||!form.isConnected)throw Error('cancelled');
+    const response=await fetch(url,{method:'PUT',body:file,headers:{'Content-Type':'video/mp4','x-upsert':'false'},credentials:'omit',referrerPolicy:'no-referrer'});
+    if(!response.ok)throw Error('clip_upload');
+    input.dataset.uploaded=payload.alertVideo=id;
+    note.textContent='게시글을 저장하고 있습니다.';
+  }
+  const monthly=host.querySelector('[data-list=schedule]');
+  let selectedDay=day(),calendarSeq=0,calendarTimer,events=[],feedSeq=0,newsType='all';
+  const monthKey=()=>selectedDay.slice(0,7);
+  const onDay=d=>events.filter(x=>x.from<=d&&x.to>=d);
+  function paintMonth(){
+   const [year,month]=monthKey().split('-').map(Number);
+   const offset=new Date(Date.UTC(year,month-1,1)).getUTCDay(),last=new Date(Date.UTC(year,month,0)).getUTCDate();
+   let grid=[...'일월화수목금토'].map(w=>'<span>'+w+'</span>').join('')+'<i></i>'.repeat(offset);
+   for(let n=1;n<=last;n++){
+    const d=monthKey()+'-'+String(n).padStart(2,'0'),items=onDay(d),holiday=window.ENLSchedule?.holidays?.[d];
+    const label=holiday||items[0]?.label||'';
+    grid+='<button type="button" data-date="'+d+'" aria-label="'+safe(d+' '+(holiday||'')+' 일정 '+items.length+'건')+'" aria-pressed="'+(d===selectedDay)+'"'+(d===day()?' aria-current="date"':'')+(holiday?' class="holiday"':'')+'><b>'+n+'</b>'+
+      (items.length?'<i>'+items.length+'</i>':'')+'<small>'+safe(label)+'</small></button>';
+   }
+   const list=onDay(selectedDay);
+   monthly.innerHTML='<div class="month-bar"><button type="button" data-step="-1" aria-label="이전 달">‹</button><strong>'+year+'년 '+month+'월</strong><button type="button" data-step="1" aria-label="다음 달">›</button><button type="button" data-step="0">오늘</button></div>'+
+    '<div class="month-grid">'+grid+'<i></i>'.repeat((7-(offset+last)%7)%7)+'</div><div class="month-detail"><b>'+Number(selectedDay.slice(5,7))+'월 '+Number(selectedDay.slice(-2))+'일</b><div></div></div>';
+   const detail=monthly.querySelector('.month-detail div');
+   for(const item of list){
+    const btn=document.createElement('button');btn.type='button';
+    btn.innerHTML='<time>'+safe(item.from<selectedDay?'계속':time(item.x.starts_at))+'</time>'+safe(item.label);
+    btn.onclick=()=>readContent({...item.x,kind:'event'});detail.append(btn);
+   }
+   if(!list.length)detail.textContent=window.ENLSchedule?.holidays?.[selectedDay]||'등록된 일정이 없습니다.';
+   for(const btn of monthly.querySelectorAll('[data-date]'))btn.onclick=()=>{
+    selectedDay=btn.dataset.date;paintMonth();monthly.querySelector('[aria-pressed=true]').focus({preventScroll:true});
+   };
+   for(const btn of monthly.querySelectorAll('[data-step]'))btn.onclick=()=>{
+    const step=Number(btn.dataset.step);
+    selectedDay=step?new Date(Date.UTC(year,month-1+step,1)).toISOString().slice(0,10):day();
+    loadMonth();
+   };
+  }
+  async function loadMonth(){
+   const seq=++calendarSeq,from=monthKey()+'-01',today=day();
+   const [y,m]=monthKey().split('-').map(Number),to=new Date(Date.UTC(y,m,0)).toISOString().slice(0,10);
+   clearTimeout(calendarTimer);
+   calendarTimer=setTimeout(()=>{if(sameUser()){if(selectedDay===today)selectedDay=day();loadMonth()}},Math.max(50,Date.parse(today+'T00:00:00+09:00')+86400050-Date.now()));
+   monthly.textContent='일정을 불러오는 중입니다.';
+   try{
+    const r=await api({action:'platform_schedule_list',from,to});
+    if(!sameUser()||seq!==calendarSeq)return;
+    events=r.items.map(x=>({x,from:day(new Date(x.starts_at)),to:day(new Date(x.ends_at||x.starts_at)),label:window.ENLSchedule?.leaveOf?.(x)||x.title})).sort((a,b)=>Date.parse(a.x.starts_at)-Date.parse(b.x.starts_at));
+    paintMonth();
+   }catch{
+    if(!sameUser()||seq!==calendarSeq)return;
+    monthly.innerHTML='월간 일정을 불러오지 못했습니다. <button type="button">다시 조회</button>';
+    monthly.querySelector('button').onclick=loadMonth;
+   }
+  }
+  function paintContent(){
+   const box=host.querySelector('[data-list=bulletins]');
+   box.innerHTML='<nav aria-label="공지사항 구분">'+[['all','전체'],['notice','공지사항'],['news','안전뉴스']].map(([key,label])=>'<button type="button" aria-pressed="'+(key===newsType)+'" data-news="'+key+'">'+label+'</button>').join('')+'</nav>';
+   for(const b of box.querySelectorAll('[data-news]'))b.onclick=()=>{newsType=b.dataset.news;paintContent()};
+   const news=content.notices.filter(x=>newsType==='all'||x.kind===newsType)
+    .sort((a,b)=>Number(boardPinned(b))-Number(boardPinned(a))||Date.parse(b.created_at)-Date.parse(a.created_at));
+   const show=news.slice(0,7);
+   if(newsType==='all')for(const kind of ['news','notice']){
+    if(!show.some(x=>x.kind===kind)&&news.some(x=>x.kind===kind))show[show.length-1]=news.find(x=>x.kind===kind);
+   }
+   for(const item of show){
+    const b=document.createElement('button');b.type='button';b.className='home-story';b.title=item.title;
+    const tag=item.kind==='news'?'안전뉴스':item.label==='important'?'중요':'공지';
+    b.innerHTML='<span class="'+(item.kind==='news'?'news':item.label==='important'?'urgent':'')+'">'+tag+'</span><strong>'+safe(item.title)+'</strong><time>'+safe(date(item.created_at).slice(5))+'</time>';
+    b.onclick=()=>readContent(item);box.append(b);
+   }
+   if(!news.length)box.insertAdjacentHTML('beforeend','<p class="hub-empty">'+safe(contentError||'등록된 게시물이 없습니다.')+'</p>');
    paintFavorites();
   }
-  const weeklyList=host.querySelector('[data-list=schedule]');
-  let weeklyRequest=0,weeklyStart='',weeklyTimer;
-  const shiftDate=(date,n)=>new Date(Date.parse(date+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);
-  function weekStart(){
-    const today=day();return shiftDate(today,-new Date(today+'T00:00:00Z').getUTCDay());
+  async function loadContent(){await Promise.all([loadHomeFeed(),loadMonth()])}
+  async function loadHomeFeed(){
+   const seq=++feedSeq;
+   try{
+    const r=await api({action:'platform_hub',homeFeed:true,includePublicationSites:admin});
+    if(!sameUser()||seq!==feedSeq)return;
+    const feed=r.feed||[];
+    content={publicationSites:r.publicationSites,notices:[...(r.notices||[]),...feed.filter(x=>x.kind==='news')],events:r.events||[],favorites:r.favorites||[]};
+    loaded=true;contentError='';
+    setAlerts(feed.filter(x=>x.kind==='alert'));
+   }catch{contentError='자료를 불러오지 못했습니다. 더보기에서 다시 시도하세요.';if(sameUser()&&seq===feedSeq)setAlerts([])}
+   if(sameUser()&&seq===feedSeq)paintContent();
   }
-  const monthDay=d=>Number(d.slice(5,7))+'/'+Number(d.slice(8));
-  function paintWeeks(start,items){
-    const sections=[];
-    for(const [i,label] of ['이번 주 일정','다음 주 예정'].entries()){
-      const from=shiftDate(start,i*7),to=shiftDate(from,6);
-      const entries=items.filter(x=>day(new Date(x.starts_at))<=to&&day(new Date(x.ends_at||x.starts_at))>=from);
-      const group=document.createElement('section'),heading=document.createElement('h3'),list=document.createElement('div');
-      group.className='hub-week-group';list.className='hub-week-items';
-      heading.innerHTML=label+' <small>'+monthDay(from)+' ~ '+monthDay(to)+'</small>';
-      for(const item of entries){
-        const first=day(new Date(item.starts_at)),last=day(new Date(item.ends_at||item.starts_at));
-        const leave=window.ENLSchedule?.leaveOf?.(item);
-        const stamp=leave?monthDay(first):first===last?monthDay(first)+' '+time(item.starts_at):monthDay(first)+' ~ '+monthDay(last);
-        const row=rowButton(list,leave||item.title,stamp,()=>readContent(item),'calendar');
-        row.classList.add('hub-event-row');row.title=leave||item.title;
-        const status=document.createElement('span'),done=item.event_details?.completed===true;
-        status.className='hub-event-status'+(done?' is-complete':'');
-        status.textContent=leave?'':done?'✓ 완료':'미완료';
-        if(leave)row.querySelector('svg').remove();
-        else row.querySelector('svg').replaceWith(status);
-      }
-      if(!entries.length)list.innerHTML='<p>등록된 일정이 없습니다.</p>';
-      group.append(heading,list);sections.push(group);
-    }
-    weeklyList.replaceChildren(...sections);
-    showFeedCount('[data-event-count]',items.length);
-  }
-  async function loadWeeks(){
-    const start=weekStart(),to=shiftDate(start,13),token=++weeklyRequest;
-    if(weeklyStart!==start||!weeklyList.childElementCount){
-      weeklyList.textContent='일정을 불러오는 중입니다.';host.querySelector('[data-event-count]').hidden=true;
-    }
-    weeklyStart=start;
-    clearTimeout(weeklyTimer);
-    weeklyTimer=setTimeout(()=>{if(sameUser())loadWeeks();},Math.max(1,Date.parse(shiftDate(start,7)+'T00:00:00+09:00')-Date.now()+50));
-    try{
-      const r=await api({action:'platform_schedule_list',from:start,to});
-      if(!sameUser()||token!==weeklyRequest)return;
-      const items=r.items.filter(x=>day(new Date(x.starts_at))<=to&&day(new Date(x.ends_at||x.starts_at))>=start);
-      paintWeeks(start,items.sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at)));
-    }catch{
-      if(!sameUser()||token!==weeklyRequest)return;
-      weeklyList.textContent='주간 일정을 불러오지 못했습니다. ';
-      const retry=document.createElement('button');retry.textContent='다시 조회';retry.onclick=loadWeeks;weeklyList.append(retry);
-      host.querySelector('[data-event-count]').hidden=true;
-    }
-  }
-  async function loadContent(){await Promise.all([loadHomeFeed(),loadWeeks()]);}
-  async function loadHomeFeed(){try{const r=await api({action:'platform_hub',includePublicationSites:admin});if(!sameUser())return;content={publicationSites:r.publicationSites,notices:r.notices||[],events:r.events||[],favorites:r.favorites||[]};loaded=true;contentError='';
-   host.availableNoticeIds=content.notices.length<250?new Set(content.notices.map(n=>n.id)):null;syncBannerNoticeLinks(host);
-  }catch{contentError='자료를 불러오지 못했습니다. 더보기에서 다시 시도하세요.'}if(sameUser())paintContent()}
   function renderPostBody(x,body){
     if(x.document){
      const campaign=Object.entries(bannerNotices).find(([,notice])=>notice[0]===x.id);
@@ -1339,13 +1461,22 @@
     meta.innerHTML='<span class="hub-board-badge">'+safe(boards[key].title)+'</span><span>작성자 '+safe(x.author_name||'미상')+'</span><time>'+safe(date(x.created_at)+' '+time(x.created_at))+'</time><span>'+safe(x.shared_sites?.length>1?(x.site_name||'선택 사업장')+' 외 '+(x.shared_sites.length-1)+'곳':x.site_name||'전체 사업장')+'</span>'+(boardPinned(x)?'<span class="hub-board-pin">상단 고정</span>':'')+(x.label==='important'?'<span class="board-important">중요</span>':'')+(x.expires_at?'<span>만료 '+safe(date(x.expires_at)+' '+time(x.expires_at))+'</span>':'');
     if(canManageBoard(x)){
      meta.insertAdjacentHTML('beforeend',action('edit-content','수정')+action('delete-content','삭제'));
-     meta.querySelector('[data-hub=edit-content]').onclick=()=>editContent({...x,_files:files});
+     meta.querySelector('[data-hub=edit-content]').onclick=()=>{post.querySelector('video')?.pause();editContent({...x,_files:files})};
      meta.querySelector('[data-hub=delete-content]').onclick=()=>deleteBoardPost(x);
     }
     post.querySelector('.hub-post-heading').append(meta);
     const bodySection=document.createElement('section');bodySection.className='hub-post-content';bodySection.setAttribute('aria-label','게시글 내용');
     bodySection.innerHTML='<h4 class="hub-post-section-label">본문</h4>';
     const body=document.createElement('div');body.className='hub-detail-body';bodySection.append(body);post.append(bodySection);renderPostBody(x,body);
+    if(x.kind==='alert'&&x.alert_video){
+     const media=document.createElement('div');media.className='alert-full';bodySection.prepend(media);
+     const play=()=>{media.textContent='영상 준비 중';videoElement(x.id).then(v=>{
+       if(!current())return;
+       v.onerror=()=>{media.innerHTML='<button type="button">영상 다시 불러오기</button>';media.firstChild.onclick=play};
+       media.replaceChildren(v);
+     }).catch(()=>{if(current()){media.innerHTML='<button type="button">영상 다시 불러오기</button>';media.firstChild.onclick=play}})};
+     play();
+    }
     const attachments=document.createElement('section');attachments.className='hub-post-files';
     for(const file of [...files,...(x.file_name?[{name:x.file_name}]:[])]){
       const get=async()=>{const r=await api({action:'platform_board_file',id:x.id,assetId:file.id},60000);return current()?r.file:null};
@@ -1374,7 +1505,7 @@
    const f=box.querySelector('form'),note=f.querySelector('[role=status]');
    f.elements.title.value=item.title||'';f.elements.body.value=item.body||'';
    if(board){
-    f.elements.boardTitle.value=board.title;
+    f.elements.boardTitle.value=board.title;if(kind==='alert')clipInput(f,item);
     if(requestBoard){
      const select=f.elements.requestSite;
      if(admin){select.add(new Option('사업장을 선택하세요',''));for(const site of siteOptions)select.add(new Option(site.name||site.site_name,site.id||site.site_id));select.value=item.site_id||'';}
@@ -1407,13 +1538,14 @@
     if(b.attachments.length>5||b.attachments.reduce((n,f)=>n+f.size,0)>10485760){note.textContent='본문 사진과 첨부파일은 합계 5개, 10MB까지 저장할 수 있습니다.';return}
     const sites=requestBoard?[f.elements.requestSite.value]:[...f.querySelectorAll('[name=shareSite]:checked')].map(el=>el.value);
     b.siteId=sites[0]||'';b.publication={sites,pinned:requestBoard?false:f.elements.pinned.checked,expiresAt:!requestBoard&&f.elements.expires.value?new Date(f.elements.expires.value+':00+09:00').toISOString():null};if(b.body.length>10000){note.textContent='본문은 10,000자 이하로 작성하세요.';return}}if(kind==='event'&&b.endsAt<b.startsAt){note.textContent='종료 시각은 시작 시각 이후여야 합니다.';return}busy=true;f.inert=true;f.setAttribute('aria-busy','true');try{
+    if(kind==='alert'){await sendClip(f,b,note);if(!sameUser()||!d.open)return}
     const file=f.elements.file?.files[0];
     if(file){
      if(file.size>5242880||!file.size||file.name.length>180||!/[.](pdf|xlsx?|docx?|pptx?|hwpx?|zip|jpe?g|png)$/i.test(file.name)){note.textContent='지원 형식의 5MB 이하 파일을 선택하세요.';return}
      const base64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(file)});
      b.file={name:file.name,size:file.size,base64};
     }
-    await api(b,b.file||b.attachments?.length?60000:undefined);if(!sameUser())return;d.close();await refreshContentList(kind);status.textContent='저장했습니다.'}catch(err){note.textContent=err.message==='content_changed'?'다른 변경이 있습니다. 닫은 뒤 다시 조회해 주세요.':'저장하지 못했습니다. 입력과 연결 상태를 확인하세요.'}finally{busy=false;f.inert=false;f.removeAttribute('aria-busy')}};
+    await api(b,b.file||b.attachments?.length?60000:undefined);if(!sameUser())return;d.close();await refreshContentList(kind);status.textContent='저장했습니다.'}catch(err){note.textContent=['clip_upload','invalid_clip'].includes(err.message)?'영상 저장에 실패했습니다. MP4 형식과 연결을 확인하세요.':err.message==='content_changed'?'다른 변경이 있습니다. 닫은 뒤 다시 조회해 주세요.':'저장하지 못했습니다. 입력과 연결 상태를 확인하세요.'}finally{busy=false;f.inert=false;f.removeAttribute('aria-busy')}};
    f.querySelector('[data-delete-post]')?.addEventListener('click',()=>deleteBoardPost(item,d));
    f.querySelector('[data-archive]')?.addEventListener('click',async()=>{if(busy||!confirm('이 항목을 보관 처리할까요? 원본은 서버에 남습니다.'))return;busy=true;f.inert=true;try{await api({action:'platform_hub_archive',id:item.id,revision:item.revision});d.close();await refreshContentList(kind)}catch{note.textContent='처리하지 못했습니다. 다시 조회해 주세요.'}finally{busy=false;f.inert=false}});
   }
@@ -1431,7 +1563,7 @@
    }finally{busy=false}
   }
   async function refreshContentList(kind){
-    if(kind==='notice'||kind==='event')await loadContent();
+    if(['notice','news','alert'].includes(kind))await loadHomeFeed();else if(kind==='event')await loadMonth();
     if(!sameUser())return;
     if(boards[active]?.kind===kind)await listBoard(active);
     if(active==='schedule'&&kind==='event')await listSchedule();
@@ -1446,7 +1578,13 @@
     panel.hidden=false;
     panel.innerHTML='<header class="hub-board-title">'+sidebarIcon('bulletins')+'<div><h2>게시판</h2><span>'+safe(board.title)+'</span></div></header><div class="hub-board-layout"><aside class="hub-board-rail"><h3>게시판 목록</h3><nav class="hub-board-categories" aria-label="게시판 분류"></nav></aside><div class="hub-board-main"><section class="hub-board-list"><form class="hub-board-filter"><label>시작일<input name="from" type="date"></label><label>종료일<input name="to" type="date"></label><input name="query" type="search" maxlength="100" placeholder="제목, 내용 검색" aria-label="게시글 검색"><button type="submit">검색</button><button type="reset">초기화</button></form><div class="hub-board-heading"><h3>'+safe(board.title)+'</h3><div class="hub-list-tools">'+action('reload','새로고침')+(canWriteBoard(board.kind)?action('new','＋ 글쓰기'):'')+'</div></div><table class="hub-board-table"><thead><tr><th>번호</th><th>게시판</th><th>제목</th><th>작성자</th><th>작성일</th></tr></thead><tbody data-content-list></tbody></table><p role="status"></p><footer><span data-total></span><div><button type="button" data-prev aria-label="이전 페이지">‹</button><span data-page></span><button type="button" data-next aria-label="다음 페이지">›</button></div></footer></section></div></div>';
     const nav=panel.querySelector('nav'),list=panel.querySelector('tbody'),note=panel.querySelector('[role=status]'),form=panel.querySelector('form');
+    if(key==='resources'){
+      panel.querySelector('.hub-board-rail').remove();
+      panel.querySelector('.hub-board-layout').style.gridTemplateColumns='minmax(0,1fr)';
+      panel.querySelector('.hub-board-title').innerHTML=sidebarIcon('documents')+'<h2>자료실</h2>';
+    }
     for(const [category,b] of Object.entries(boards)){
+      if(category==='resources'||key==='resources')continue;
       const btn=document.createElement('button');btn.type='button';btn.textContent=b.title;
       if(category===key)btn.setAttribute('aria-current','page');
       btn.onclick=()=>category===active?listBoard(active):selectTab(category);nav.append(btn);
@@ -1489,12 +1627,12 @@
     panel.hidden=false;
     return window.ENLSchedule.mount(panel,{...scheduleContext(),restore});
   }
-  function search(){const d=dialog(host,'통합검색'),box=d.querySelector('.hub-dialog-body');box.innerHTML='<label class="hub-search-label">검색어<input type="search" placeholder="메뉴, 사고, 공지사항, 일정 검색" maxlength="100"></label><p>조회 권한이 있는 현재 자료에서 검색합니다.</p><div data-results></div>';const input=box.querySelector('input'),out=box.querySelector('[data-results]');const paint=()=>{out.replaceChildren();const q=input.value.trim().toLocaleLowerCase();if(!q)return;let count=0;for(const m of items().filter(m=>m.state!=='hidden'&&featureName(m).toLocaleLowerCase().includes(q))){rowButton(out,featureName(m),'업무 메뉴',()=>{d.close();clickFeature(m.key)});count++}if(entry('incident')?.state==='live'&&entry('incident')?.enabled!==false&&entry('incident')?.canEnter!==false)for(const i of scopedIncidents().filter(i=>[i.eventType,i.summary,siteById(i.siteId)?.name].join(' ').toLocaleLowerCase().includes(q)).slice(0,30)){rowButton(out,i.eventType||'사고보고',siteById(i.siteId)?.name||'',()=>openIncident(i.id));count++}for(const x of [...content.notices,...content.events].filter(x=>[x.title,x.body].join(' ').toLocaleLowerCase().includes(q))){rowButton(out,x.title,x.kind==='notice'?'공지사항':'일정',()=>{d.close();readContent(x)});count++}if(!count)out.innerHTML='<p class="hub-empty">검색 결과가 없습니다.</p>'};input.oninput=paint;input.focus()}
+  function search(){const d=dialog(host,'통합검색'),box=d.querySelector('.hub-dialog-body');box.innerHTML='<label class="hub-search-label">검색어<input type="search" placeholder="메뉴, 사고, 공지사항, 일정 검색" maxlength="100"></label><p>조회 권한이 있는 현재 자료에서 검색합니다.</p><div data-results></div>';const input=box.querySelector('input'),out=box.querySelector('[data-results]');const paint=()=>{out.replaceChildren();const q=input.value.trim().toLocaleLowerCase();if(!q)return;let count=0;for(const m of items().filter(m=>m.state!=='hidden'&&featureName(m).toLocaleLowerCase().includes(q))){rowButton(out,featureName(m),'업무 메뉴',()=>{d.close();clickFeature(m.key)});count++}if(entry('incident')?.state==='live'&&entry('incident')?.enabled!==false&&entry('incident')?.canEnter!==false)for(const i of scopedIncidents().filter(i=>[i.eventType,i.summary,siteById(i.siteId)?.name].join(' ').toLocaleLowerCase().includes(q)).slice(0,30)){rowButton(out,i.eventType||'사고보고',siteById(i.siteId)?.name||'',()=>openIncident(i.id));count++}for(const x of [...content.notices,...content.events].filter(x=>[x.title,x.body].join(' ').toLocaleLowerCase().includes(q))){rowButton(out,x.title,boards[boardKey(x.kind)]?.title||'일정',()=>{d.close();readContent(x)});count++}if(!count)out.innerHTML='<p class="hub-empty">검색 결과가 없습니다.</p>'};input.oninput=paint;input.focus()}
   function guide(){const d=dialog(host,'모듈 안내');d.querySelector('.hub-dialog-body').innerHTML='<p>운영 중인 업무는 카드를 눌러 바로 이용할 수 있습니다. 구현 중인 업무는 관리자가 허용한 시험 사용자만 진입합니다.</p><p>공지사항과 일정은 안전관리자가 등록하고 대상 사업장의 사용자에게 공유합니다.</p>'+(admin?'<p>편집을 누르면 이름 수정, 접근 설정, 순서 이동 도구가 나타납니다. 손잡이를 끌거나 접근 설정의 앞으로/뒤로 버튼으로 순서를 변경하세요.</p>':'')}
-  function dispatch(key){if(key.startsWith('feature:'))return clickFeature(key.slice(8));if(key==='boards')return selectTab('bulletins');if(key==='safetyCard')return selectTab(key);if(key==='home'){if(host.classList.contains('hub-incident-workspace'))return window.enlReturnToPlatform(u);host.classList.remove('hub-menu-open');window.scrollTo({top:0,behavior:'smooth'})}else if(key==='menu'||key==='close-menu')host.classList.toggle('hub-menu-open',key==='menu');else if(key==='support')support();else if(key==='search')search();else if(key==='notifications')clickFeature('notices');else if(key==='manage-cards'&&admin)manageCards();else if(key==='edit'){host.classList.toggle('hub-editing');host.querySelector('.hub-edit-toggle').textContent=host.classList.contains('hub-editing')?'편집 완료':'편집'}else if(key==='guide')guide();else if(key==='favorites')favorites();else if(key==='bulletins'||key==='schedule')selectTab(key);else if(key==='approvals')openApprovalList();else if(key==='recent')selectTab('recent');}
+  function dispatch(key){if(key.startsWith('feature:'))return clickFeature(key.slice(8));if(key==='boards')return selectTab('bulletins');if(key==='safetyCard')return selectTab(key);if(key==='home'){if(host.classList.contains('hub-incident-workspace'))return window.enlReturnToPlatform(u);host.classList.remove('hub-menu-open');window.scrollTo({top:0,behavior:'smooth'})}else if(key==='menu'||key==='close-menu')host.classList.toggle('hub-menu-open',key==='menu');else if(key==='support')support();else if(key==='search')search();else if(key==='notifications')clickFeature('notices');else if(key==='manage-cards'&&admin)manageCards();else if(key==='edit'){host.classList.toggle('hub-editing');host.querySelector('.hub-edit-toggle').textContent=host.classList.contains('hub-editing')?'편집 완료':'편집'}else if(key==='guide')guide();else if(key==='favorites')favorites();else if(key==='bulletins')selectMenu(newsType==='news'?'safetyNews':'bulletins');else if(key==='incidentAlerts')selectMenu(key);else if(key==='schedule')selectTab('schedule',false,'all',true,{schedule:{view:'month',date:selectedDay}});else if(key==='recent')selectMenu('recent');}
   host.querySelectorAll('[data-hub]').forEach(b=>{if(!b.closest('.hub-sidebar nav'))b.onclick=()=>dispatch(b.dataset.hub)});
    let inspectionLinkHandled=false;
-  function afterCards(c){catalog=c;historyShortcuts();navigation();paintTabs();paintApprovals();renderArtwork(host);org?.catalog(entry('organization'));policy?.catalog(entry('policy'));risk?.catalog(entry('risk'));
+  function afterCards(c){catalog=c;historyShortcuts();navigation();paintTabs();paintApprovals();countInbox();renderArtwork(host);org?.catalog(entry('organization'));policy?.catalog(entry('policy'));risk?.catalog(entry('risk'));
      if(sameUser()){
        let token=location.hash.match(/^#inbox=([a-f0-9-]{36})$/)?.[1];
        if(token)history.replaceState(history.state,'',location.pathname+location.search);
@@ -1548,7 +1686,7 @@
   const workEvents=['enl-incidents-pulled','enl-incident-saved','enl-report-view-saved'];
   const refresh=event=>{
     if(!sameUser()){for(const name of workEvents)window.removeEventListener(name,refresh);return;}
-    paintApprovals();
+    paintApprovals();if(event.type==='enl-incident-saved')countInbox();
     const panel=host.querySelector('[data-list-workspace="document:incident"]');
     if(panel&&event.type!=='enl-report-view-saved'&&moduleAvailable(entry('incident'))){
       incidentDocuments(panel.dataset.selected);
@@ -1556,21 +1694,10 @@
     }
   };
   for(const event of workEvents)window.addEventListener(event,refresh);
-  if(!window.enlHistoryAvailable)window.addEventListener('enl-history-ready',()=>{if(sameUser())loadRecent()},{once:true});
-  const openBannerNotice=id=>{if(sameUser()&&active==='home')readContent({id,kind:'notice'})};
-  async function loadBanners(){try{const config=await api({action:'platform_banners'});if(!sameUser())return;
-   const previous=host.bannerConfig;if(previous&&previous.revision>config.revision)return;host.bannerConfig=config;
-   if(!previous||previous.revision!==config.revision)startBanner(host,openBannerNotice);
-   else for(const img of host.querySelectorAll('.hub-uploaded-banner')){
-    const match=config.assets?.find(a=>img.src.split('?')[0]===a.url.split('?')[0]);if(match&&img.src!==match.url)img.src=match.url;
-   }
-  }catch{/* Keep the last successfully loaded banner set on transient failure. */}}
-  const bannerRefresh=()=>{if(sameUser())loadBanners();else window.removeEventListener('enl-banners-changed',bannerRefresh)};
-  window.addEventListener('enl-banners-changed',bannerRefresh);
-  startBanner(host,openBannerNotice);loadBanners();
-  const bannerRenew=setInterval(()=>{if(!sameUser()){clearInterval(bannerRenew);window.removeEventListener('enl-banners-changed',bannerRefresh)}else if(active==='home')loadBanners()},3600000);
-  const recentRefresh=()=>{if(sameUser())loadRecent();else window.removeEventListener('enl-activity-changed',recentRefresh)};window.addEventListener('enl-activity-changed',recentRefresh);
-  navigation();loadContent();loadRecent();
+  if(!window.enlHistoryAvailable)window.addEventListener('enl-history-ready',()=>{if(sameUser()){historyShortcuts();if(active==='support')loadRecent()}},{once:true});
+  const recentRefresh=()=>{if(!sameUser())window.removeEventListener('enl-activity-changed',recentRefresh);else if(active==='support')loadRecent()};
+  window.addEventListener('enl-activity-changed',recentRefresh);
+  navigation();loadContent();
   if(!fieldAccount&&history.state?.enlCard?.owner===userKey)queueMicrotask(()=>{if(sameUser())selectTab('safetyCard');});
   return {area,services,status,addShortcut,afterCards,selectTab};
  }

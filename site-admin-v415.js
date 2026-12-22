@@ -113,7 +113,7 @@
   }
 
   function tabsHtml(){
-    return `<div class="sa415-tabs"><button type="button" data-sa415-tab="sites" class="${activeTab==='sites'?'on':''}">현장정보 관리</button><button type="button" data-sa415-tab="hq" class="${activeTab==='hq'?'on':''}">본사 사용자</button><button type="button" data-sa415-tab="directory" class="${activeTab==='directory'?'on':''}">직무 담당자</button><button type="button" data-sa415-tab="banners" class="${activeTab==='banners'?'on':''}">배너 관리</button></div>`;
+    return `<div class="sa415-tabs"><button type="button" data-sa415-tab="sites" class="${activeTab==='sites'?'on':''}">현장정보 관리</button><button type="button" data-sa415-tab="hq" class="${activeTab==='hq'?'on':''}">본사 사용자</button><button type="button" data-sa415-tab="directory" class="${activeTab==='directory'?'on':''}">직무 담당자</button></div>`;
   }
 
   function bindTabs(root,u){
@@ -515,7 +515,6 @@
       root.innerHTML='<div class="panel permission-empty"><h2>안전관리자 전용 메뉴입니다.</h2></div>';
       return;
     }
-    if(activeTab==='banners'){root.innerHTML='<section class="panel">'+tabsHtml()+'<div data-banner-manager></div></section>';bindTabs(root,u);return window.ENLBanners.render(root.querySelector('[data-banner-manager]'),u)}
     if(activeTab==='directory')return directory(root,u);
     if(activeTab==='hq')return renderHq(root,u);
     root.innerHTML='<div class="panel"><div class="sa415-empty">현장정보를 불러오는 중입니다.</div></div>';
@@ -537,7 +536,7 @@
         await siteApi({action:'platform_enter',key:'system',actor:actor(u)});
         if(!page.isConnected||currentUser()?.id!==u.id)return;
         const tab=window.enlTakeUpdateLocation?.(u,'system-admin')?.tab;
-        if(['sites','hq','directory','banners'].includes(tab))activeTab=tab;
+        if(['sites','hq','directory'].includes(tab))activeTab=tab;
         await renderAdmin(content,u);
         if(page.isConnected)return content;
       }catch{if(page.isConnected)content.textContent='시스템 관리에 진입할 수 없습니다. 통합 메인에서 접근 설정과 연결 상태를 확인해 주세요.';}

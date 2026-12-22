@@ -6,11 +6,12 @@ const {tab,noOverflow}=require('./field-entry-table-browser.cjs');
  try{
   for(const role of ['safety','manager','field']){
    const {p,c}=await tab(browser,width,role);await p.waitForFunction(()=>!!currentUser()&&!!window.enlPlatformHome);
-   let revision=1,modules=['incident','risk','tbm','organization','training','msds'].map(key=>({key,state:key==='incident'?'live':'building',roles:['worker','field','safety','manager','executive'],preview:false,pilots:[]}));
+   let revision=1,homeOrder,modules=['incident','risk','tbm','organization','training','msds'].map(key=>({key,state:key==='incident'?'live':'building',roles:['worker','field','safety','manager','executive'],preview:false,pilots:[]}));
    let services=['history','approvals','notices','documents','dashboard',...(role==='safety'?['system']:[])].map(key=>({key,state:['history','notices','system'].includes(key)?'live':'building',roles:['manager','field','safety','executive'],preview:false,pilots:[]}));
    await c.route('**/*',async route=>{
      const req=route.request(),b=req.method()==='POST'?req.postDataJSON():null;
-     if(b?.action==='platform_catalog')return route.fulfill({json:{ok:true,modules,services,revision}});
+     if(b?.action==='platform_catalog')return route.fulfill({json:{ok:true,modules,services,homeOrder,revision}});
+     if(b?.action==='platform_home_order'){homeOrder=b.order;return route.fulfill({json:{ok:true,revision:++revision}})}
      if(b?.action==='platform_save'){if(b.group==='services')services=b.modules;else modules=b.modules;revision++;return route.fulfill({json:{ok:true,revision}})}
      return route.fallback();
    });
@@ -28,14 +29,14 @@ const {tab,noOverflow}=require('./field-entry-table-browser.cjs');
    assert.equal(await p.locator('.platform-modules .hub-art').count(),4);
    await p.getByRole('button',{name:'알림센터',exact:true}).click();
    const push=p.getByRole('switch',{name:'사고보고 앱 푸시',exact:true});await push.click();await p.waitForFunction(()=>document.querySelector('.notice-row [role=switch]')?.getAttribute('aria-checked')==='false');
-   await p.locator('[data-platform-home]').click();await card.first().waitFor();
+   await p.locator('[data-worktab=home]').click();await card.first().waitFor();
    assert.equal(await p.locator('.shell411-nav:visible').count(),0);assert.equal(await p.locator('.platform-edit').count(),0);assert.equal(await p.locator('.hub-features .feature-grip').count(),role==='safety'?3:0);
    await p.locator('[data-module=tbm]').click();await p.getByText('현재 진입할 수 없는 모듈입니다.').waitFor();
    if(role==='safety'){
     await p.screenshot({path:'qa-output/platform-'+width+'.png',fullPage:true});
     await p.locator('[data-hub=edit]').click();await p.locator('.hub-support-card .platform-card').click();
-    const serviceRow=p.locator('[data-key=approvals]'),serviceToggle=serviceRow.getByRole('switch');
-    await serviceToggle.click();await p.waitForFunction(()=>document.querySelector('[data-key=approvals] [role=switch]').getAttribute('aria-checked')==='true');
+    const serviceRow=p.locator('[data-key=documents]'),serviceToggle=serviceRow.getByRole('switch');
+    await serviceToggle.click();await p.waitForFunction(()=>document.querySelector('[data-key=documents] [role=switch]').getAttribute('aria-checked')==='true');
     await serviceRow.locator('.feature-grip').click();const servicePanel=p.locator('.feature-settings');
     await servicePanel.locator('[data-role=field]').uncheck();await servicePanel.locator('[type=submit]').click();await servicePanel.waitFor({state:'detached'});
     const serviceGrip=serviceRow.locator('.feature-grip');await serviceGrip.scrollIntoViewIfNeeded();
@@ -47,8 +48,8 @@ const {tab,noOverflow}=require('./field-entry-table-browser.cjs');
         await session.send('Input.dispatchTouchEvent',{type,touchPoints:y==null?[]:[{x:sx,y,id:1}]});
       await session.detach();
     }else{await p.mouse.move(sx,sy);await p.mouse.down();await p.mouse.move(sx,ty,{steps:8});await p.mouse.up();}
-    await p.waitForFunction(()=>document.querySelector('.platform-services [data-service]').dataset.service==='approvals');
-    await p.locator('[data-hub=close-support]').click();
+    await p.waitForFunction(()=>document.querySelector('.platform-services [data-service]').dataset.service==='documents');
+    await p.locator('[data-worktab=home]').click();
     const risk=p.locator('[data-key=tbm]'),toggle=risk.getByRole('switch');
     await toggle.click();await p.waitForFunction(()=>document.querySelector('[data-key=tbm] [role=switch]').getAttribute('aria-checked')==='true');
     await risk.locator('.feature-grip').click();const panel=p.locator('.feature-settings');
@@ -70,13 +71,13 @@ const {tab,noOverflow}=require('./field-entry-table-browser.cjs');
     await p.waitForFunction(()=>document.querySelector('[data-module]').dataset.module==='tbm');
     assert.equal(await panel.count(),0);await p.reload();await p.waitForFunction(()=>!!currentUser()&&!!window.enlPlatformHome);
     await p.evaluate(mountHub);await p.waitForFunction(()=>document.querySelector('[data-module]')?.dataset.module==='tbm');
-    assert.equal(await p.locator('.platform-services [data-service]').first().getAttribute('data-service'),'approvals');
-    await p.evaluate(()=>openUserModal(null,currentUser()));const box=p.locator('#hqUserForm422 .platform-duties');await box.waitFor();
+    assert.equal(await p.locator('.platform-services [data-service]').first().getAttribute('data-service'),'documents');
+    await p.evaluate(()=>openUserModal({...currentUser(),id:'qa-staff',role:'manager'},currentUser()));const box=p.locator('#hqUserForm422 .platform-duties');await box.waitFor();
     await box.locator('[value=health]').check();await box.locator('[value=safety]').check();assert.equal(await box.locator(':checked').count(),2);await p.evaluate(()=>closeModal());
    }
-   await p.locator('[data-module=incident]').click();await p.waitForFunction(()=>currentView!=='platform');await p.locator('[data-platform-home]').click();await card.first().waitFor();
-   await p.locator('.hub-support-card .platform-card').click();await p.getByRole('button',{name:'통합 히스토리',exact:true}).click();await p.locator('.activity-history').waitFor();await noOverflow(p);
-   let warned=false;p.once('dialog',async d=>{warned=true;await d.dismiss()});await p.locator('[data-platform-home]').click();await card.first().waitFor();assert.equal(warned,false,'history returns without prompting');
+   await p.locator('[data-module=incident]').click();await p.waitForFunction(()=>currentView!=='platform');await p.locator('[data-worktab=home]').click();await card.first().waitFor();
+   await p.locator('.hub-support-card .platform-card').click();await p.locator('[data-platform-history-feed]').click();await p.locator('.activity-history').waitFor();await noOverflow(p);
+   let warned=false;p.once('dialog',async d=>{warned=true;await d.dismiss()});await p.locator('[data-worktab=home]').click();await card.first().waitFor();assert.equal(warned,false,'history returns without prompting');
    await c.close();
   }
   console.log('PASS platform role menus, ordering, navigation, duties, shared history and viewport',engine.name(),width);

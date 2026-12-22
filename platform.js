@@ -358,7 +358,7 @@
     function drawOtherSettings(grid){
       grid.replaceChildren();
       draw(grid,config.modules.filter(m=>!homeModules.has(m.key)),false);
-      draw(grid,config.services.filter(m=>m.key==='system'),true);
+      draw(grid,config.services.filter(m=>['system','approvals'].includes(m.key)),true);
     }
     function cards(){
       const grid=document.createElement('div');grid.className='platform-grid';area.replaceChildren(grid);services.replaceChildren();
@@ -370,7 +370,7 @@
         supportRow.append(tools);bindGrip(tools.firstElementChild,supportRow,{key:'support'},grid);
         tools.firstElementChild.title='눌러서 순서 선택, 끌어서 순서 변경';
       }
-      draw(services,config.services.filter(m=>m.key!=='system'),true);
+      draw(services,config.services.filter(m=>!['system','approvals'].includes(m.key)),true);
       const rows=new Map(Array.from(grid.children,r=>[r.dataset.key,r]));
       for(const key of homeOrder()){const row=rows.get(key);if(row){row.hidden=config.omitted?.includes(key)===true;grid.append(row);}}
       const board=dashboard.addShortcut(grid,'boardAll');
