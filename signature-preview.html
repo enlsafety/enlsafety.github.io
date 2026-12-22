@@ -7,7 +7,7 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
 <title>전자서명 미리보기 | 이앤엘</title>
-<link rel="stylesheet" href="signature-choice.css?v=4813-r273">
+<link rel="stylesheet" href="signature-choice.css?v=4813-r273&amp;personalInk=4813-r281">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#edf5fb;color:#14324e;font:16px/1.5 system-ui,sans-serif;word-break:keep-all}
 main{width:min(100%,590px);margin:auto;background:white;padding:max(18px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));min-height:100vh}
@@ -26,15 +26,15 @@ h2{margin:0;font-size:15px;color:#1b5587}#result{background:white;border-radius:
 <body>
 <main>
 <header><img src="assets/app-icons/enl-r254/pwa-icon-192.png" alt="이앤엘"><h1>전자서명 미리보기</h1></header>
-<p>연습용 화면입니다. 서명은 저장되거나 전송되지 않습니다.</p>
+<p>연습용 화면입니다. 1번 자필서명은 이름을 바꾸거나 새로고침하면 지워지며 서버에 전달되지 않습니다.</p>
 <label>이름<input id="name" value="홍길동" maxlength="16" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></label>
 <div id="picker"></div>
 <section><h2 id="title" aria-live="polite">선택한 서명</h2><div id="result"></div></section>
 <details style="margin-top:18px;color:#49647b;font-size:13px"><summary>서명 글꼴 출처</summary>
-<p>02 온글잎 바닷바람 · 보이저엑스와 Hyeju Yoon<br>03 울산중구전용서체 · 울산광역시 중구<br>04 대구동성로 Regular · 대구광역시 중구청, 공공누리 제1유형</p></details>
+<p>02 온글잎 바닷바람 · 보이저엑스와 Hyeju Yoon<br>03 정자체<br>04 대구동성로 Regular · 대구광역시 중구청, 공공누리 제1유형</p></details>
 </main>
 <script src="signature-model.js?v=4813-r277"></script>
-<script src="signature-choice.js?v=4813-r277"></script>
+<script src="signature-choice.js?v=4813-r277&amp;personalInk=4813-r281"></script>
 <script src="approval-sheet-v486.js?v=4813-r270&amp;pen=4813-r274"></script>
 <script>
 'use strict';
@@ -44,13 +44,20 @@ if(sample&&/^[가-힣a-zA-Z ]{1,16}$/.test(sample))input.value=sample;
 if(location.hash)history.replaceState(null,'',location.pathname);
 function show(){
  host.replaceChildren();const ink=[];
+ let template=null;
+ const practice=async b=>{
+  if(b.op==='save')template={revision:'demo',ink:b.ink};
+  if(b.op==='delete')template=null;
+  return {template};
+ };
+ practice.practice=true;
  const choice=enlPen.pad(host,input.value,ink,()=>{
   const active=host.querySelector('.enl-pen-options button[aria-pressed=true]');
   title.textContent=active?'선택한 서명 · '+active.textContent:choice.choosing?'원하는 필체를 선택하세요':'직접 쓴 서명';
   result.replaceChildren(enlPen.preview(ink));
- });
+ },'연습용',practice);
  host.querySelector('.enl-pen-tabs button:nth-child(2)').click();
- host.querySelector('[data-style="1"]')?.click();
+ host.querySelector('[data-style="2"]')?.click();
 }
 input.oninput=show;
 input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)input.blur()};

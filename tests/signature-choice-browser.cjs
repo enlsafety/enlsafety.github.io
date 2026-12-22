@@ -5,7 +5,7 @@ require('../signature-model.js');
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_EXE,args:['--no-sandbox']});
  try{
-  for(const [width,style] of [[390,2],[1440,0],[320,1],[820,3],[1440,4]]){
+  for(const [width,style] of [[390,2],[1440,0],[320,3],[820,3],[1440,4]]){
    const {c,p}=await tab(browser,width,'safety');
    const errors=[];p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(5000);
    const result=await p.evaluate(()=>{
@@ -39,8 +39,8 @@ require('../signature-model.js');
     await p.mouse.move(x+30,y+30);await p.mouse.down();await p.mouse.move(x+188,y+52,{steps:12});await p.mouse.up();
    }
    await p.check('.sig-check input');await p.click('.sig-submit');await p.waitForSelector('[data-finish]');
-   const b=calls.find(x=>x.action==='signature_submit');assert.equal(b.signatureStyle,style);
-   assert.ok(ENLSignature.matches(person,style,b.ink));assert.deepEqual(errors,[]);
+   const b=calls.find(x=>x.action==='signature_submit');assert.equal(b.signatureStyle,[0,0,2,1,4][style]);
+   assert.ok(ENLSignature.matches(person,b.signatureStyle,b.ink));assert.deepEqual(errors,[]);
    await c.close();console.log('PASS incident approval and cause',width,style);
   }
  }finally{await browser.close()}

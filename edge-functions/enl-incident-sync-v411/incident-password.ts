@@ -69,9 +69,49 @@ async function signFiles(files:any[],env:any){
   return {name:f.name,kind:f.kind,format:f.format,url};
  }));
 }
+// A reusable sample is optional and never creates a signature or consent.
+async function personalInk(tx:any,b:any,key:string,name:string){
+ const reply=(row:any)=>({template:row?{ink:row.ink,revision:row.revision}:null});
+ if(b.op==='load'){
+  const [row]=await tx`select ink,revision from private.enl_signature_templates where account_key=${key} and signer=${name}`;
+  return reply(row);
+ }
+ if(!['save','delete'].includes(b.op)||b.confirm!==true||!(b.revision===null||typeof b.revision==='string'&&/^[0-9a-f-]{36}$/.test(b.revision)))badPW('signature_confirm',400);
+ if(b.op==='delete'){
+  const [row]=await tx`delete from private.enl_signature_templates where account_key=${key} and signer=${name} and revision::text=${b.revision} returning revision`;
+  if(!row)badPW('signature_template_conflict',409);
+  return reply(null);
+ }
+ if(!validInk(b.ink)||(globalThis as any).ENLSignature.isOutline(b.ink))badPW('signature_confirm',400);
+ const [row]=b.revision===null
+  ?await tx`insert into private.enl_signature_templates(account_key,signer,ink) values(${key},${name},${tx.json(b.ink)}::jsonb)
+     on conflict(account_key) do update set signer=excluded.signer,ink=excluded.ink,revision=gen_random_uuid(),updated_at=now()
+     where enl_signature_templates.signer<>excluded.signer returning ink,revision`
+  :await tx`update private.enl_signature_templates set ink=${tx.json(b.ink)}::jsonb,revision=gen_random_uuid(),updated_at=now()
+    where account_key=${key} and signer=${name} and revision::text=${b.revision} returning ink,revision`;
+ if(!row)badPW('signature_template_conflict',409);
+ return reply(row);
+}
+async function sessionInk(tx:any,b:any){
+ const a=b.actor;
+ if(!hexPW(b.deviceSession)||!a||typeof a.id!=='string'||!a.id||!['worker','field','safety','executive','manager','final'].includes(a.role))badPW();
+ const site=a.role==='worker'||a.role==='field',key=(a.role==='worker'?'worker:':site?'site:':'hq:')+a.id;
+ const [session]=await tx`select 1 from private.enl_device_sessions where token_hash=${await hashPW(b.deviceSession)}
+   and account_key=${key} and expires_at>clock_timestamp() for share`;
+ if(!session)badPW();
+ const [u]=site
+  ?await tx`select p.name from public.enl_site_personnel p join public.enl_site_master m on p.site_id=m.site_id and m.active
+    where p.personnel_id::text=${a.id} and p.active and p.site_id=${a.siteId||''} and p.access_role=${a.role} for share of p`
+  :await tx`select name from public.enl_hq_users where user_id=${a.id} and active
+    and (case when role='final' then 'manager' else role end)=${a.role==='final'?'manager':a.role} for share`;
+ if(!u||u.name!==a.name)badPW();
+ return personalInk(tx,b,key,u.name);
+}
+
 export async function passwordFlow(sql:any,b:any,env:any,closing:any,executive:any,json:any){
  const accessing=b.action==='signature_access',change=b.action==='signature_change';
  const answer=await sql.begin(async(t:any)=>{
+  if(b.action==='signature_template')return sessionInk(t,b);
   let grant:any,jobId:string,viaLink=false;
   if(accessing){
    if(!hexPW(b.proof))badPW();
@@ -135,6 +175,9 @@ export async function passwordFlow(sql:any,b:any,env:any,closing:any,executive:a
   if(!source?.original)badPW();
   const digest=await hashPW(source.original);
   if(grant&&grant.source_hash!==digest)badPW();
+  // A valid, document-bound sign grant may manage only its signer's sample.
+  // Preview and template changes must not consume the single-use submit grant.
+  if(b.action==='signature_template_grant')return personalInk(t,b,k,user.name);
   if(grant)await t`delete from private.enl_signature_grants where digest=${grant.digest}`;
   if(change){
    if(!hexPW(b.nextProof)||b.nextProof===user.proof||b.nextProof===await hashPW(current.phone.slice(-4)))badPW('signature_new_password',400);

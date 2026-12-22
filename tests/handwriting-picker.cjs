@@ -11,7 +11,9 @@ const origin='https://safety.enlife.co.kr';
  ]){
   const p=await b.newPage({viewport:{width,height:780},deviceScaleFactor:width<450?2:1,hasTouch:width<900,serviceWorkers:'block'});
   p.setDefaultTimeout(4500);
-  const errors=[],posts=[];
+  const errors=[],posts=[],codes=[0,0,2,1,4];
+  let template=null;
+  p.on('dialog',d=>d.accept());
   p.on('pageerror',e=>errors.push(e.message));
   await p.route('**/*',r=>{
    const path=new URL(r.request().url()).pathname.slice(1);
@@ -19,6 +21,12 @@ const origin='https://safety.enlife.co.kr';
    if(/^(incident-sign\.(html|js|css)|signature-model\.js|signature-choice\.(js|css)|approval-sheet-v486\.js)$/.test(path))return r.fulfill({path});
    if(path!=='functions/v1/enl-incident-sync-v411')return r.abort();
    const req=r.request().postDataJSON();
+   if(req.action==='signature_template_grant'){
+    assert.equal(req.grant,'qa');
+    if(req.op==='save')template={revision:'qa-v1',ink:req.ink};
+    if(req.op==='delete')template=null;
+    return r.fulfill({json:{ok:true,template}});
+   }
    if(req.action==='signature_submit'){posts.push(req);return r.fulfill({json:{ok:true,finished:true}})}
    return r.fulfill({json:{ok:true,grant:'qa',stage:'executive',site:'검수용',person,termsId:'mock',document:{fields:[['사고 경위','모의 서명']],files:[]}}});
   });
@@ -29,7 +37,15 @@ const origin='https://safety.enlife.co.kr';
    const options=p.locator('.enl-pen-options'),pick=p.locator('.enl-pen-tabs button:nth-child(2)');
    await pick.click();
    assert.equal(await options.locator('button').count(),4);
-   assert.deepEqual(await options.locator('button').allTextContents(),['01  정자체','02  바닷바람','03  울산중구','04  대구동성로']);
+   const one=options.locator('[data-style="1"]');
+   await one.click();
+   const pad=p.locator('.sig-canvas');await pad.scrollIntoViewIfNeeded();const {x,y}=await pad.boundingBox();
+   await p.mouse.move(x+15,y+10);await p.mouse.down();await p.mouse.move(x+153,y+60,{steps:15});await p.mouse.up();
+   await p.click('.enl-pen-save');await one.locator('canvas').waitFor();
+   assert.ok(ENLSignature.validInk(template.ink));
+   assert.equal(posts.length,0);
+   await p.selectOption('select','reject');await pick.click();await one.locator('canvas').waitFor();
+   assert.deepEqual(await options.locator('button').allTextContents(),['01  내가 만든 자필서명','02  바닷바람','03  정자체','04  대구동성로']);
    assert.ok(await p.isDisabled('.sig-submit'));
    for(let s=1;s<=4;s++){
     const button=p.locator('[data-style="'+s+'"]');
@@ -40,25 +56,25 @@ const origin='https://safety.enlife.co.kr';
      ref.width=1000;ref.height=460;
      return c.width===1000&&c.height===460&&ENLApprovalSheet.paintInk(ref,ink)&&c.toDataURL()===ref.toDataURL()
        &&ENLApprovalSheet.inkImage(ink).length>512&&btn.scrollWidth<=btn.clientWidth+1;
-    },ENLSignature.generate(person,s)));
+    },s===1?template.ink:ENLSignature.generate(person,codes[s])));
    }
    if(process.env.SAVE_QA)await p.locator('.enl-pen').screenshot({path:'/tmp/hand-'+width+'.png'});
-   await p.selectOption('select','reject');assert.ok(await p.isDisabled('.sig-submit'));
+   await p.selectOption('select','approve');assert.ok(await p.isDisabled('.sig-submit'));
    await p.selectOption('select','approve');await pick.click();await p.click('[data-style="'+style+'"]');
    await p.check('[type=checkbox]');await p.click('.sig-submit');await p.getByText(/창을 닫으셔도/).waitFor();
-   assert.equal(posts.length,1);assert.equal(posts[0].signatureStyle,style);
-   assert.ok(ENLSignature.matches(person,style,posts[0].ink));
+   assert.equal(posts.length,1);assert.equal(posts[0].signatureStyle,codes[style]);if(style===1)assert.deepEqual(posts[0].ink,template.ink);
+   assert.ok(ENLSignature.matches(person,codes[style],posts[0].ink));
    await p.goto(origin+'/mock');
    const strokes=await p.evaluate(name=>{
     const host=document.querySelector('#mock'),ink=[];
     const pad=enlPen.pad(host,name,ink,()=>{}),result=[];
     host.querySelector('.enl-pen-tabs button:nth-child(2)').click();
-    for(const button of host.querySelectorAll('[data-style]')){
+    for(const button of host.querySelectorAll('[data-style]:not([data-style="1"])')){
      button.click();result.push([pad.style,structuredClone(ink)]);
     }
     pad.reset();return {result,cleared:ink.length===0&&pad.style===0};
    },person);
-   assert.ok(strokes.cleared);assert.equal(strokes.result.length,4);
+   assert.ok(strokes.cleared);assert.equal(strokes.result.length,3);
    for(const [s,a] of strokes.result)assert.ok(ENLSignature.matches(person,s,a));
    assert.deepEqual(errors,[]);console.log('PASS',width,style,app?'app':'link','and worker/risk pad');
   }catch(e){console.error(errors,(await p.locator('body').innerText()).slice(0,300));throw e}finally{await p.close()}

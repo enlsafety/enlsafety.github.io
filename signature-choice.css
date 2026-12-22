@@ -13,3 +13,15 @@
 .enl-pen canvas{pointer-events:none}
 canvas.enl-pen-canvas{touch-action:none;background:white;outline:1px solid #7899b1;border-radius:9px;margin:10px 0}
 @media print{.enl-pen,.enl-pen-manual{display:none!important}}
+.enl-pen-tools,.sig-writing .sig-edit{display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:center}
+.enl-pen-tools button,.sig-writing .sig-edit button{flex:1 0 auto;min-height:42px;margin:0;border:1px solid #b3c9db;border-radius:9px;background:white;color:#174d78;font:600 14px/1.3 system-ui,sans-serif;padding:7px 9px;cursor:pointer}
+.enl-pen-tools .enl-pen-save,.sig-writing .sig-edit .enl-pen-save{background:#165a8f;color:white;border-color:#165a8f}
+.enl-pen-tools .enl-pen-delete,.sig-writing .sig-edit .enl-pen-delete{color:#9f3038}
+.enl-pen-tools button[hidden],.sig-writing .sig-edit button[hidden]{display:none!important}
+.enl-pen-status{color:#245881;text-align:center;font-size:14px;line-height:1.35;margin-top:5px}
+.enl-pen-status:empty{display:none}
+.enl-pen .enl-pen-options .enl-pen-new{display:grid;place-items:center;width:100%;aspect-ratio:1000/460;margin:auto;color:#1566a4;font-size:14px;font-weight:600}
+.enl-pen .enl-pen-options [data-style="1"]{font-size:clamp(12px,3.55vw,15px);white-space:normal;word-break:keep-all}
+.enl-pen .enl-pen-options button[aria-pressed=true]::after{bottom:auto;top:8px}
+.enl-pen .enl-pen-options button:disabled{opacity:.68;cursor:default}
+.sig-large .sig-writing .sig-edit :is(.enl-pen-save,.enl-pen-delete){display:none}

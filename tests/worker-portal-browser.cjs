@@ -17,6 +17,7 @@ const {tab,noOverflow}=require('./field-entry-table-browser.cjs');
     if(b.action==='lookup')return reply({options:[{kind:'site',accountKey:'site:qa-worker',siteId,affiliationLabel:site_name,accessRole:'worker',requiresPassword:true,workerOnly:true,passwordOnly:true,name}]});
     if(b.action==='login_site')return reply({person,deviceSession:'a'.repeat(64),expiresAt:new Date(Date.now()+900000).toISOString(),passwordPolicy:{initial:true}});
     if(b.action==='password_change_self')return reply({deviceSession:'b'.repeat(64),expiresAt:new Date(Date.now()+900000).toISOString(),passwordPolicy:{initial:false}});
+    if(b.action==='signature_template'){assert.ok(b.deviceSession);return reply({template:null})}
     if(b.action==='worker_list')return reply({person,rows});
     if(b.action==='worker_sign'){Object.assign(rows[0],{signed_at:now,signed_name:name});return reply(rows[0])}
     if(b.action==='sign_targets')return reply({sites:[{site_id:siteId,site_name}],site:siteId,people:[{id:'qa-worker',name}],requests:[]});
@@ -62,7 +63,7 @@ const {tab,noOverflow}=require('./field-entry-table-browser.cjs');
      assert.equal(await p.locator('[name=signature]').count(),0);
      assert.equal(await p.locator('[data-enroll]').count(),0);
      const form=p.locator('#workerPortal details[open] form');
-     await form.getByText('이름 서명 4종').click();
+     await form.getByText('서명 선택 4종').click();
      assert.equal(await form.locator('[data-style]').count(),4);
      await noOverflow(p);
      await form.locator('[data-style="3"]').click();
@@ -77,7 +78,7 @@ const {tab,noOverflow}=require('./field-entry-table-browser.cjs');
      await p.waitForFunction(()=>!document.querySelector('#workerPortal details[open]'));
      const sent=calls.find(b=>b.action==='worker_sign');
      assert.ok(sent.deviceSession&&sent.ink.length&&sent.consent&&!sent.passkeyTicket);
-     assert.equal(sent.signatureStyle,draw?0:3);
+     assert.equal(sent.signatureStyle,draw?0:1);
      await p.evaluate(()=>{currentView='incidents';renderShell(currentUser());renderCurrentView(currentUser())});
      await p.waitForSelector('#workerPortal');await p.reload();await p.waitForSelector('#workerPortal summary');
      await p.click('[data-account]');await p.click('[data-password]');await p.waitForSelector('dialog[open] #enl420Current');

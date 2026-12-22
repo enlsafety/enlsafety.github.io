@@ -245,3 +245,21 @@ dialog.rf-sign-entry::backdrop{background:rgba(23,25,29,.76)}
  #app .rf-sign-entry .rf-rule-consent{line-height:1.35;word-break:normal}
 }
 @media print{#app dialog.rf-sign-entry[open],.rf-sign-actions{display:none!important}}
+#app .rf-sign-entry .enl-pen-tools{flex:0 0 auto;flex-direction:column}
+#app .rf-sign-entry .enl-pen-tools button{width:100%;margin:0;white-space:nowrap}
+#app .rf-sign-entry .enl-pen-tools .enl-pen-save{background:#165a8f;color:white;border-color:#165a8f}
+#app .rf-sign-entry .enl-pen-tools .enl-pen-delete{color:#9f3038}
+#app .rf-sign-entry .enl-pen-tools button[hidden]{display:none}
+#app .rf-sign-entry .enl-pen-options .enl-pen-new{max-width:184px}
+#app .rf-sign-entry .enl-pen-options [data-style="1"]{font-size:clamp(12px,3.5vw,14px);white-space:normal;word-break:keep-all}
+@media(max-width:620px),(max-height:520px){
+ #app .rf-sign-entry .enl-pen-tools{flex-flow:row wrap;width:100%}
+ #app .rf-sign-entry .enl-pen-tools button{width:auto;font-size:13px;padding:5px;min-height:38px}
+ #app .rf-sign-entry .enl-pen-options .enl-pen-new{max-width:min(160px,19dvh);font-size:13px;white-space:nowrap}
+}
+@media(max-height:690px){#app .rf-sign-entry .enl-pen-options .enl-pen-new{max-width:16dvh;font-size:12px}}
+@media(max-width:620px) and (max-height:620px){#app .rf-sign-entry .enl-pen-options .enl-pen-new{max-width:14dvh}}
+@media(orientation:landscape) and (max-height:520px) and (min-width:530px){
+ #app .rf-sign-entry .enl-pen-options .enl-pen-new{max-width:25dvh}
+ #app .rf-sign-entry .enl-pen-options [data-style="1"]{font-size:12px}
+}

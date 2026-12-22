@@ -40,7 +40,7 @@ function runtime(publicActions:string[]){
    const a=b.actor;
    if(!a?.id||!['worker','field','manager','final','executive','safety'].includes(a.role)||!validToken(b.deviceSession))
      return finish(reject(403,'device_session_required'));
-   if(a.role==='worker'&&!['worker_list','worker_sign','device_logout','password_change_self','password_schedule'].includes(b.action))
+   if(a.role==='worker'&&!['worker_list','worker_sign','signature_template','device_logout','password_change_self','password_schedule'].includes(b.action))
      return finish(reject(403,'forbidden'));
    const key=(a.role==='worker'?'worker:':a.role==='field'?'site:':'hq:')+a.id;
    try{
@@ -54,7 +54,7 @@ function runtime(publicActions:string[]){
  }};
 }
 export const restricted=runtime([]);
-export const incident=runtime(['health','signature_access','signature_change','signature_submit']);
+export const incident=runtime(['health','signature_access','signature_change','signature_submit','signature_template_grant']);
 export const hasHealth=runtime(['health']);
 export const directory=runtime(['site_directory']);
 export const push=runtime(['health','dispatch']);

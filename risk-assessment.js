@@ -311,7 +311,7 @@
       d.append(head,preview,pad,terms,note,actions);parent.append(d);
       if(!applied||applied.signatureStyle){
         pad.querySelector('.enl-pen-tabs button:last-child').click();
-        if(applied)pad.querySelector('[data-style="'+applied.signatureStyle+'"]')?.click();
+        if(applied)pad.choice.selectStyle(applied.signatureStyle);
         if(!pad.querySelector('[data-style]'))pad.querySelector('.enl-pen-tabs button').click();
       }
       pad.querySelector('.enl-pen-tabs [aria-pressed=true]').autofocus=true;

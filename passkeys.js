@@ -145,7 +145,7 @@
    const line=(label,value)=>'<div><b>'+label+'</b>　'+esc(value)+'</div>';
    article.innerHTML='<small>이앤엘　/　전자서명 증빙　·　'+tag+'</small><h3>'+esc(title)+'</h3>'+
     line('서명자',r.signer+' · '+r.affiliation)+line('서명 시각',stamp(r.consumed_at))+line('문서 번호',b.id)+
-    (r.evidence?.signatureStyle!=null?line('서명 방식',r.evidence.signatureStyle?'이름 서명 '+r.evidence.signatureStyle+'번':'직접 서명'):'')+
+    (r.evidence?.signatureStyle!=null?line('서명 방식',['자필서명','정자체','바닷바람','울산중구','대구동성로'][r.evidence.signatureStyle]||'이름 서명'):'')+
     line(r.evidence?.method==='device_session'?'로그인 세션 확인':r.evidence?.method==='password'?'통합앱 비밀번호 확인':'패스키 확인',stamp(r.verified_at))+(r.terms_text?line('전자서명 이용 동의',r.version+' · '+stamp(r.received_at))+(r.first_document?line('최초 서명 문서',r.first_document):'')+(r.first_signature?'<b>이 문서에 서명하면서 최초 동의함</b>':'')+'<section class="pk-terms-copy">'+esc(r.terms_text)+'</section>':line('기존 동의서',r.version+' · '+String(r.signed_on).slice(0,10)+' · 등록자 '+r.collector_name))+
     line('동의 기록 번호',r.consent_id)+line('문서 SHA-256',b.digest)+line('동의 내용 SHA-256',r.fingerprint)+
     '<h4>'+(x?'결재 정보 요약 · 원문은 검증 기록에 포함':'서명 문서 내용')+'</h4><section>'+esc(details)+'</section>'+

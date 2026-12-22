@@ -20,7 +20,7 @@
  }
  // Keep the live canvas in CSS pixels. Map the entire sheet uniformly to
  // the existing 1000 × 460 evidence format, including after rotation.
- function bindPad(root,openLayer,name){
+ function bindPad(root,openLayer,name,grant){
   let chosen=null;
   const find=s=>root.querySelector(s),area=find('.sig-writing'),pad=find('.sig-canvas'),undo=find('[data-undo]'),
     erase=find('[data-erase]'),expand=find('[data-enlarge]'),submit=find('.sig-submit'),status=find('.sig-ink');
@@ -119,7 +119,8 @@
    expand.hidden=true;panel.append(area);size();
   };
   update();
-  const picker=window.enlPen.picker(area,name,ink=>{chosen=ink.length?ink:null;reset()});
+  const picker=window.enlPen.picker(area,name,ink=>{chosen=ink.length?ink:null;reset()},
+   encoded,params=>request({action:'signature_template_grant',grant,...params}));
   return {encoded,reset:picker.reset,get style(){return picker.style},destroy(){resize.disconnect();cancelAnimationFrame(frame);source=null;lines.length=0}};
  }
  const clean=v=>String(v??'').trim();
@@ -374,7 +375,7 @@
    if(reason)reason.value=options.note??data.note??'';
    if(exec&&options.decision==='reject')select.value='reject';
    q('[data-original]').onclick=()=>original(snapshot);
-   const pen=bindPad(root,openLayer,data.person);dispose=pen.destroy;
+   const pen=bindPad(root,openLayer,data.person,data.grant);dispose=pen.destroy;
    links(root,snapshot.document.files);
    const decision=()=>select?.value||'sign';
    if(exec){

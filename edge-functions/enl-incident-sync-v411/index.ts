@@ -304,7 +304,7 @@ Deno.serve(async(req:Request)=>{
   const dbUrl=Deno.env.get("SUPABASE_DB_URL")||"";if(!dbUrl)return json({ok:false,message:"server_not_configured"},500);
   const now=new Date().toISOString(),sql=postgres(dbUrl,{prepare:false,max:4,connect_timeout:5,idle_timeout:2});
   try{
-    if(['signature_access','signature_change','signature_submit'].includes(action)){
+    if(['signature_access','signature_change','signature_submit','signature_template_grant','signature_template'].includes(action)){
       try{return await passwordFlow(sql,body,Deno.env,applyClosing,applyExecutive,json)}
       catch(e:any){
         if(e?.httpStatus&&String(e.message).startsWith('signature_'))return json({ok:false,message:e.message},e.httpStatus);

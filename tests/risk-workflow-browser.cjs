@@ -11,10 +11,20 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),setu
  await p.route('**/risk-rule-2027.svg',r=>r.fulfill({path:'risk-rule-2027.svg',contentType:'image/svg+xml'}));
  await p.goto('http://localhost/');
  await p.exposeFunction('ask',invoke);
+ const templates=new Map();
+ await p.route('**/functions/v1/enl-incident-sync-v411',r=>{
+  const b=r.request().postDataJSON(),id=b.actor.id;
+  assert.equal(b.action,'signature_template');
+  if(b.op==='save')templates.set(id,{revision:'qa',ink:b.ink});
+  if(b.op==='delete')templates.delete(id);
+  return r.fulfill({json:{ok:true,template:templates.get(id)||null}});
+ });
  for(const path of ['style.css','safety-ui.css','platform-dashboard.css','organization.css','document-photo-viewer.css','risk-assessment.css','signature-choice.css'])await p.addStyleTag({path});
  for(const path of ['document-photo-viewer.js','attachment-drop-v4813.js','risk-flow.js','risk-paper-templates.js','risk-paper.js','risk-editor.js','signature-model.js','signature-choice.js','risk-assessment.js'])await p.addScriptTag({path});
  async function mount(role){
   await p.evaluate(async role=>{
+   window.enlCurrentActor=()=>({id:role,name:({field:'QA 현장',executive:'QA 경영',safety:'QA 안전'})[role],role});
+   window.enlDeviceAuth={validFor:()=>true,active:()=>({token:'qa'})};
    window.tool?.leave();const main=document.querySelector('main');main.replaceChildren();
    window.tool=enlRiskAssessment(main,{role,name:({field:'QA 현장',executive:'QA 경영',safety:'QA 안전'})[role]},data=>ask(role,data),()=>true);
    tool.catalog({state:'live',enabled:true});await tool.open('qa-site');
@@ -107,7 +117,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),setu
     const rect=el=>el.getBoundingClientRect();
     return {overflow:d.scrollWidth-d.clientWidth,scroll:d.scrollHeight-d.clientHeight,
      covered:document.elementFromPoint(1,1)===d,backdrop:getComputedStyle(d,'::backdrop').backgroundColor,
-     all:[d.querySelector('.rf-sign-preview svg'),...d.querySelectorAll('[data-style],.rf-sign-buttons button')].every(el=>rect(el).top>=0&&rect(el).bottom<=innerHeight+1&&rect(el).width>0)};
+     all:[d.querySelector('.rf-sign-preview svg'),...Array.from(d.querySelectorAll('[data-style],.rf-sign-buttons button,.enl-pen-manual button,.enl-pen-canvas')).filter(el=>el.offsetWidth>0)].every(el=>rect(el).top>=0&&rect(el).bottom<=innerHeight+1&&rect(el).width>0)};
    });
    assert.ok(result.overflow<=2&&result.scroll<=2&&result.covered&&result.all,role+' '+width+' '+JSON.stringify(result));
    assert.match(result.backdrop,/rgba\(23, 25, 29, 0\.76\)/);
@@ -116,7 +126,19 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),setu
  async function draw(role){
   await p.locator('.rf-sign-cell').click();
   await modal.waitFor();
-  await modal.locator('[data-style="1"]').click();
+  const first=modal.locator('[data-style="1"]');
+  if(!templates.has(({author:'safety',chief:'field',approval:'executive'})[role])){
+   await first.click();
+   const pad=modal.locator('.rf-rule-ink'),r=await pad.boundingBox();
+   await p.mouse.move(r.x+10,r.y+10);await p.mouse.down();await p.mouse.move(r.x+112,r.y+68,{steps:10});await p.mouse.up();
+   const raw=await inkOf(sample(role));
+   await btn('자필서명 저장').click();await first.locator('canvas').waitFor();
+   assert.deepEqual(await inkOf(sample(role)),raw);
+   await btn('취소').click();
+   assert.deepEqual(await inkOf(actual(role)),[]);
+   await p.locator('.rf-sign-actions .rf-sign-open').click();
+  }
+  await first.locator('canvas').waitFor();await first.click();
   await btn('서명 적용').click();
   assert.match(await modal.locator('.rf-sign-error').innerText(),/동의/);
   await modal.locator('.rf-rule-consent input').check();
@@ -130,7 +152,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),setu
   }
   await sizeCheck(role);
   if(role!=='approval'){
-   await btn('직접 서명').click();await p.setViewportSize({width:390,height:844});
+   await btn('직접 서명').click();await sizeCheck(role);await p.setViewportSize({width:390,height:844});
    const pad=modal.locator('.rf-rule-ink');const r=await pad.boundingBox();
    await p.mouse.move(r.x+14,r.y+14);await p.mouse.down();await p.mouse.move(r.x+98,r.y+65,{steps:14});
    await p.waitForFunction(()=>document.querySelector('.rf-sign-entry [data-mark] polyline')?.getAttribute('points').length>18);
@@ -139,7 +161,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),setu
   const checked=await inkOf(sample(role));assert.ok(checked.length);
   await btn('서명 적용').click();await modal.waitFor({state:'detached'});
   assert.deepEqual(await inkOf(actual(role)),checked);
-  await p.locator('.rf-sign-actions .rf-sign-open').click();await btn('이름 서명 4종').click();
+  await p.locator('.rf-sign-actions .rf-sign-open').click();await btn('서명 선택 4종').click();
   await modal.locator('[data-style="2"]').click();await p.keyboard.press('Escape');
   assert.deepEqual(await inkOf(actual(role)),checked,'cancel preserves applied ink');
  }
