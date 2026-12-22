@@ -29,7 +29,7 @@ const origin='https://safety.enlife.co.kr';
    const options=p.locator('.enl-pen-options'),pick=p.locator('.enl-pen-tabs button:nth-child(2)');
    await pick.click();
    assert.equal(await options.locator('button').count(),4);
-   assert.deepEqual(await options.locator('button').allTextContents(),['01  정자체','02  흘림체','03  붓펜체','04  사인체']);
+   assert.deepEqual(await options.locator('button').allTextContents(),['01  정자체','02  궁서체','03  붓펜체','04  고딕체']);
    assert.ok(await p.isDisabled('.sig-submit'));
    for(let s=1;s<=4;s++){
     const button=p.locator('[data-style="'+s+'"]');
