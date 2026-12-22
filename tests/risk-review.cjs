@@ -6,9 +6,12 @@ const assert=require('node:assert/strict'),setup=require('./risk-setup.cjs'),{ra
  const call=async(role,action,p={},status=200)=>{const result=await f.call(role,{action:'platform_risk_'+action,...key,...p});assert.equal(result.status,status,role+' '+action+' '+JSON.stringify(result.body).slice(0,150));return result.body};
  const data=await call('field','open'),c=setup.fill(data.document.content);
  const body={revision:0,content:c,state:'submit'};
- await call('safety','rule_submit',{revision:0,body:{method:'QA',roles:'QA',when:'QA',people:'QA',share:'QA',archive:'QA'}});
+ const proof={ink:[[10,10,110,110]],consent:(await call('safety','rule_list')).inkConsent};
+ const saved=await call('safety','rule_save',{revision:0,...proof,body:{method:'QA',roles:'QA',when:'QA',people:'QA',share:'QA',archive:'QA'}});
+ await call('safety','rule_submit',{revision:0,draftToken:saved.token});
  await call('manager','rule_approve',{revision:1},403);const {rules,consent}=await call('executive','rule_list'),documentHash=rules[0].document_hash;
- await call('executive','rule_approve',{revision:1,documentHash,paid:true});
+ await call('executive','rule_approve',{revision:1,documentHash,...proof});
+ await call('safety','rule_release',{revision:1,documentHash,paid:true,expectedReady:0});
  await call('field','rule_ack',{revision:1,detail:'QA',ink:[[1,4,34,190,147,170]],documentHash,consent});
  assert.equal((await call('field','open')).ack.revision,1);
  for(const k of ['notice','rep','workers','findings','judgment','proof','share']){

@@ -261,11 +261,11 @@
       open.classList.toggle('has-ink',!!value);
       open.textContent=value?'':'서명';
       open.setAttribute('aria-label',caption+(value?' 서명 수정':' 서명란'));
-      top.textContent=bottom.textContent=caption+(value?' 서명 수정':' 전자서명'+(role==='chief'?'':' (선택)'));
+      top.textContent=bottom.textContent=caption+(value?' 서명 수정':' 전자서명');
       remove.hidden=!value;
       state.textContent=value?'서명 적용됨 · 아직 제출되지 않았습니다.':'';
     }
-    set(null);
+    set(role==='author'&&meta.savedProof?.ink?meta.savedProof:null);
     function edit(){
       if(dialog?.open)return;
       // Stage a private copy. Only Apply can replace the signed payload.
@@ -327,7 +327,7 @@
     }
     return {
       signed(){
-        if(!applied&&role==='chief'){edit();return null}
+        if(!applied&&role!=='author'){edit();return null}
         return applied||{};
       },
       forPrint(){return applied?{...meta,[role]:mark(applied.ink),stamp:meta.stamp+' · 서명 미제출'}:meta},
@@ -381,13 +381,28 @@
     if(role)signature=ruleSignature(parent,sheet,toolbar,meta,role,consent);
     return {validate,inputs:sheet.inputs,signed:signature?.signed,toolbar};
   }
-  function ruleEditor(wrap,last,status,onChange,submit,consent,documentMeta){
+  function ruleEditor(wrap,last,status,dirty,act,consent,documentMeta,draft){
     const editor=$('div',null,'rf-reg-editor');
     wrap.append(editor);
-    function fill(values){
+    let token=draft?.token||null;
+    function fill(values,restored=null){
+      const note=$('div',null,'rf-save-note');
+      note.setAttribute('role','status');
+      const request=button('사장님께 전자서명 요청',()=>{
+        if(!request.disabled&&token)act(['submit','사장님께 저장한 실시규정 전자서명을 요청'],{draftToken:token});
+      },'org-primary');
+      function saved(at,signed){
+        request.disabled=!signed;
+        note.textContent=at?koreaTime(at)+' 저장 완료 · '+(signed?'작성자 서명 포함 · 요청 전':'작성자 서명 후 다시 저장하세요.'):'서명을 적용하고 실시규정을 저장하면 사장님께 요청할 수 있습니다.';
+      }
+      function onChange(){
+        dirty();request.disabled=true;
+        note.textContent='저장하지 않은 변경사항이 있습니다. 서명과 본문을 확인하고 저장하세요.';
+      }
+      saved(restored?.saved_at,!!restored?.author_proof?.ink);
       editor.replaceChildren();
       const legacy=!values;
-      const v=values||{...last.body};
+      const v=values||{...(restored||last).body};
       const inputs=new Map();
       let form;
       if(legacy){
@@ -396,14 +411,14 @@
           area.oninput=()=>{v[key]=area.value;onChange()};label.append(area);editor.append(label);inputs.set(key,area);
         }
       }else{
-        form=ruleSheet(editor,v,{...documentMeta,stamp:'2027. 1. 1. 기준 개정안  |  승인 후 적용',dirty:onChange},onChange,'author',consent);
+        form=ruleSheet(editor,v,{...documentMeta,savedProof:restored?.author_proof,stamp:'2027. 1. 1. 기준 개정안  |  현장 배포 후 적용',dirty:onChange},onChange,'author',consent);
         for(const item of form.inputs)inputs.set(...item);
       }
       const load=button('2027년 개정안 불러오기',()=>{
         if(!confirm('현재 입력 내용이 2027년 공통 개정안으로 바뀝니다. 불러올까요?'))return;
         fill(ruleDefaults());onChange();
       });
-      editor.append(load,button('사장 승인 요청',()=>{
+      const save=button('실시규정 저장',async()=>{
         if(form&&!form.validate())return;
         const missing=[...inputs.values()].find(x=>!x.value.trim());
         if(missing){status.textContent='비어 있는 항목을 작성해 주세요.';missing.focus();return}
@@ -412,10 +427,16 @@
         if(Object.values(body).some(v=>v.length>4000)||(!legacy&&methodKeys.some(k=>decodeRules(body)?.[k]!==values[k]))){
           status.textContent='항목 제목이 중복되거나 입력 가능한 분량을 초과했습니다.';status.scrollIntoView({block:'center'});return;
         }
-        const proof=form?form.signed():{};if(proof)submit(body,proof);
-      },'org-primary'));
+        const proof=form?form.signed():{};
+        const result=await act(['save'],{draftToken:token,body,...proof});
+        if(result?.token){
+          token=result.token;saved(result.saved_at,!!proof.ink);
+        }
+      },'rf-save-draft');
+      const bar=$('div',null,'rf-rule-steps');
+      bar.append(note,save,request);editor.append(bar,load);
     }
-    fill(last?decodeRules(last.body):ruleDefaults());
+    fill(draft?decodeRules(draft.body):last?decodeRules(last.body):ruleDefaults(),draft);
   }
   const commonSite={site_name:'본사 공통',site_id:null,common:true};
   const koreaTime=value=>new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'});
@@ -446,8 +467,8 @@
     const names={folder:'평가 폴더 확인',missing:'현장소장 미등록',multiple:'소장 중복 등록',account:'계정 확인',phone:'휴대폰 번호 확인',
       queued:'발송 대기',sending:'발송 중',accepted:'발송 접수',failed:'발송 실패',blocked:'템플릿 확인',cancelled:'발송 취소',changed:'담당자 변경',unknown:'접수 여부 확인 필요'};
     const eligible=rows.filter(s=>s.eligibility==='ready').length;
-    box.append($('summary',active?'제'+active.revision+'판 적용 · 서명 '+signed+' / '+rows.length+'곳':'승인 시 자동 발송 가능 '+eligible+' / '+rows.length+'곳'),
-      $('p','전 사업장에 승인 즉시 적용됩니다. 발송 접수는 카카오톡 수신이나 서명 완료를 뜻하지 않습니다.'),button('현황 새로고침',refresh));
+    box.append($('summary',active?'제'+active.revision+'판 적용 · 서명 '+signed+' / '+rows.length+'곳':'현장 배포 시 발송 가능 '+eligible+' / '+rows.length+'곳'),
+      $('p','안전관리자가 현장 배포를 완료한 뒤 적용됩니다. 발송 접수는 카카오톡 수신이나 서명 완료를 뜻하지 않습니다.'),button('현황 새로고침',refresh));
     for(const row of rows){
       const line=$('div',null,'rf-rule-site');
       const done=!!row.confirmed_at,ready=row.eligibility==='ready';
@@ -562,42 +583,62 @@
        canSuspend:()=>!busy&&!signing(),destroy:()=>signing()?.close()
       };
       const {rules,acks,chief,president}=data,last=rules[0],active=rules.find(r=>r.decision==='approve');
+      const waiting=last?.decision==='awaiting_release';
       const status=message('');wrap.append(status);
       const roster=data.roster||[],ready=roster.filter(s=>s.eligibility==='ready').length;
       const act=async(op,more={})=>{
        if(busy||seq!==sequence||!sameUser())return;
        if(op[0]==='retry'&&dirty&&!canLeave())return;
-       const promptText=op[0]==='approve'?'제'+last.revision+'판을 전자결재할까요? 승인 즉시 전 사업장에 적용되며 현장소장에게 유료 알림톡이 자동 발송됩니다. 현재 발송 가능 '+ready+'곳, 정보 확인 필요 '+(roster.length-ready)+'곳입니다.':'현재 계정으로 '+op[1]+'할까요?';
-       if(!confirm(promptText))return;
+       const promptText=op[0]==='approve'?'제'+last.revision+'판에 전자서명하고 승인할까요? 승인 후 안전관리자가 배포할 때까지 현장에는 공개되지 않습니다.':
+        op[0]==='release'?'제'+last.revision+'판을 전 사업장에 공개하고 현장소장에게 유료 서명 요청 알림톡 '+ready+'건을 발송할까요?'+(ready<roster.length?' 발송 제외 '+(roster.length-ready)+'곳은 정보 보완 후 개별 요청할 수 있습니다.':''):
+        '현재 계정으로 '+op[1]+'할까요?';
+       if(op[0]!=='save'&&!confirm(promptText))return;
+       status.textContent='';
        busy=true;wrap.inert=true;
        try{
-        await api({siteId:site.site_id,common:!!site.common,action:'platform_risk_rule_'+op[0],revision:last?.revision||0,...more});
+        const result=await api({siteId:site.site_id,common:!!site.common,action:'platform_risk_rule_'+op[0],revision:last?.revision||0,...more});
+        if(op[0]==='save'){dirty=false;return result}
         dirty=false;listedAt=0;busy=false;if(seq===sequence&&sameUser()){chooseType(site,kind);readList(true).catch(()=>{})}
        }catch{status.textContent='처리하지 못했습니다. 최신 규정과 권한을 확인해 주세요. 서명은 너무 짧으면 등록되지 않습니다.';status.scrollIntoView({block:'center'})}
        finally{busy=false;wrap.inert=false}
       };
+      if(waiting){
+       const panel=$('section',null,'rf-rule-steps rf-release');
+       const missing=roster.filter(r=>r.eligibility!=='ready');
+       panel.append($('strong','제'+last.revision+'판 · 사장 승인 완료 · 현장 배포 대기'),
+         $('div','배포 전에는 새 규정이 현장에 공개되지 않으며 서명 요청도 발송되지 않습니다.'));
+       if(admin&&last.own){
+        panel.append($('div','발송 가능 '+ready+' / '+roster.length+'곳'+(missing.length?' · 발송 제외 '+missing.map(r=>r.site_name).join(', '):'')));
+        panel.append(button('현장 배포 및 현장소장 서명 요청',()=>act(['release'],{paid:true,expectedReady:ready,documentHash:last.document_hash}),'org-primary'));
+       }
+       wrap.append(panel);
+      }else if(last&&!last.decision){
+       wrap.append(message(president?'전자서명 후 공통규정을 승인해 주세요. 현장 배포는 안전관리자가 진행합니다.':'사장님께 전자서명 요청 완료 · 승인 대기 중'));
+      }else if(active&&admin&&active.released_at){
+       wrap.append(message('제'+active.revision+'판 현장 배포 완료 · '+koreaTime(active.released_at)+' · '+active.released_by));
+      }
       const first=rules.filter(r=>r.decision==='approve').at(-1);
       const siteLabel=site.common?'이앤엘 전 사업장':site.site_name;
       const firstDate=first?.body.method.startsWith(launchHeader)?launchDate:shortDay(first?.reviewed_at);
       const draftMeta={signer:user.name,site:siteLabel,initial:!first,first:firstDate||launchDate,updated:first?'':launchDate};
       const change=()=>{dirty=true};
       if(!last&&!admin){
-        wrap.append(message('승인된 공통규정이 없습니다. 사장 승인 후 본문이 표시됩니다.'));
+        wrap.append(message('아직 배포된 공통규정이 없습니다. 안전관리자가 배포하면 본문이 표시됩니다.'));
         const blank=makeRulePages({},{...draftMeta,stamp:'미승인 · 빈 양식'});
         wrap.append(...blank.pages);
       }
       for(const r of rules){
        const box=$('details',null,'rf-box rf-rule-copy'),ack=acks.find(a=>a.revision===r.revision);
        box.open=r===active||r===last;
-       const approved=r.decision==='approve',stamp='제'+r.revision+'판 · '+(approved?r===active?'시행 중':'구판':r.decision==='return'?'반려':'사장 승인 대기');
+       const held=r.decision==='awaiting_release',approved=r.decision==='approve',stamp='제'+r.revision+'판 · '+(held?'현장 배포 대기':approved?r===active?'시행 중':'구판':r.decision==='return'?'반려':'사장 승인 대기');
        box.append($('summary',stamp+' · '+r.author));
        const role=!r.decision&&president?'approval':!ack&&r===active&&chief&&site.active!==false?'chief':null;
        const launch=r.body.method.startsWith(launchHeader);
        const meta={signer:user.name,stamp,dirty:change,site:siteLabel,
         first:launch?launchDate:first&&first.revision<=r.revision?firstDate:'',
-        updated:launch?launchDate:approved&&first!==r?shortDay(r.reviewed_at):'',
+        updated:launch?launchDate:(approved||held)&&first!==r?shortDay(r.reviewed_at):'',
         author:{name:r.author,role:'안전관리자',kind:'전자상신',ink:r.author_ink},
-        approval:approved?{name:r.reviewer,role:'사장',kind:'전자결재',ink:r.approval_ink}:null,
+        approval:approved||held?{name:r.reviewer,role:'사장',kind:'전자결재',ink:r.approval_ink}:null,
         chief:ack?{name:ack.actor,role:'현장확인',kind:'확인 완료',ink:ack.ink}:null};
        const values=decodeRules(r.body);
        let form;
@@ -606,10 +647,10 @@
        }else{
         for(const [k,v] of Object.entries(F.rules))box.append($('strong',v),$('p',r.body[k]));
        }
-       box.append(message(koreaTime(r.created_at)+(r.reviewer?' / '+r.reviewer+(approved?' 전자결재 ':' 반려 ')+koreaTime(r.reviewed_at):'')+(r.note?' / '+r.note:'')));
-       if(!r.decision&&president)box.append(message('승인하면 전 사업장에 적용하고 현장소장에게 서명 요청 알림톡을 자동 발송합니다.'),
+       box.append(message(koreaTime(r.created_at)+(r.reviewer?' / '+r.reviewer+(approved||held?' 전자결재 ':' 반려 ')+koreaTime(r.reviewed_at):'')+(r.note?' / '+r.note:'')));
+       if(!r.decision&&president)box.append(message('승인 후 안전관리자의 현장 배포를 기다립니다.'),
         button('공통규정 승인',()=>{
-          const proof=form?form.signed():{};if(proof)act(['approve','전 사업장 공통규정 승인'],{paid:true,documentHash:r.document_hash,...proof});
+          const proof=form?form.signed():{};if(proof)act(['approve','전 사업장 공통규정 승인'],{documentHash:r.document_hash,...proof});
         },'org-primary'),
         button('반려',()=>{const note=prompt('반려 사유');if(note?.trim())act(['return','반려'],{note})}));
        if(ack){
@@ -628,16 +669,16 @@
        }else if(r===active&&!site.common)box.append(message(site.site_name+' · 현장소장 서명 대기'));
        wrap.append(box);
       }
-      if(admin&&(!last||last.decision)){
+      if(admin&&!waiting&&(!last||last.decision)){
        const target=last?$('details',null,'rf-rule-revise'):wrap;
-       if(last){target.append($('summary','공통규정 개정하기'));wrap.append(target)}
-       ruleEditor(target,last,status,change,(body,proof)=>act(['submit','전 사업장 공통규정 상신'],{body,...proof}),data.inkConsent,draftMeta);
+       if(last){target.open=!!data.draft;target.append($('summary',data.draft?'저장한 개정안 이어서 작성':'공통규정 개정하기'));wrap.append(target)}
+       ruleEditor(target,last,status,change,act,data.inkConsent,draftMeta,data.draft);
       }
       if(admin||president){
-       showRuleStatus(wrap,roster,active,admin,act,()=>chooseType(site,'rules'),row=>{
+       showRuleStatus(wrap,roster,active,admin&&!waiting,act,()=>chooseType(site,'rules'),row=>{
         const target=sites.find(s=>s.site_id===row.site_id);if(target)chooseType(target,'rules');
        });
-       wrap.append(message('본사 공통규정은 사장 전자결재 즉시 전 사업장에 적용됩니다. 현장소장 서명은 사업장별로 기록합니다.'));
+       wrap.append(message('작성자 서명 및 저장 → 사장 전자서명 요청 → 사장 승인 → 안전관리자 현장 배포 → 사업장별 현장소장 서명'));
       }
 
       return;

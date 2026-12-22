@@ -71,6 +71,21 @@ async function signFiles(files:any[],env:any){
 }
 // A reusable sample is optional and never creates a signature or consent.
 async function personalInk(tx:any,b:any,key:string,name:string){
+ // Resolve the live membership on every request. Only the sample is shared.
+ const writer=key,writerName=name;
+ if(key.startsWith('site:')){
+  const members=await tx`select * from private.enl_ink_members(${key},${name}) order by member`;
+  if(members.length>1){
+   await tx`select pg_advisory_xact_lock(hashtextextended(${members[0].member},281))`;
+   const rows=await tx`select s.account_key,s.signer from private.enl_signature_templates s
+    join private.enl_ink_members(${key},${name}) m on s.account_key=m.member and s.signer=m.member_name`;
+   if(rows.length>1)badPW('signature_template_conflict',409);
+   if(rows.length){
+    if(b.op==='save'&&b.revision===null)badPW('signature_template_conflict',409);
+    key=rows[0].account_key;name=rows[0].signer;
+   }
+  }
+ }
  const reply=(row:any)=>({template:row?{ink:row.ink,revision:row.revision}:null});
  if(b.op==='load'){
   const [row]=await tx`select ink,revision from private.enl_signature_templates where account_key=${key} and signer=${name}`;
@@ -87,7 +102,7 @@ async function personalInk(tx:any,b:any,key:string,name:string){
   ?await tx`insert into private.enl_signature_templates(account_key,signer,ink) values(${key},${name},${tx.json(b.ink)}::jsonb)
      on conflict(account_key) do update set signer=excluded.signer,ink=excluded.ink,revision=gen_random_uuid(),updated_at=now()
      where enl_signature_templates.signer<>excluded.signer returning ink,revision`
-  :await tx`update private.enl_signature_templates set ink=${tx.json(b.ink)}::jsonb,revision=gen_random_uuid(),updated_at=now()
+  :await tx`update private.enl_signature_templates set account_key=${writer},signer=${writerName},ink=${tx.json(b.ink)}::jsonb,revision=gen_random_uuid(),updated_at=now()
     where account_key=${key} and signer=${name} and revision::text=${b.revision} returning ink,revision`;
  if(!row)badPW('signature_template_conflict',409);
  return reply(row);

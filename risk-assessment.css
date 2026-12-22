@@ -263,3 +263,9 @@ dialog.rf-sign-entry::backdrop{background:rgba(23,25,29,.76)}
  #app .rf-sign-entry .enl-pen-options .enl-pen-new{max-width:25dvh}
  #app .rf-sign-entry .enl-pen-options [data-style="1"]{font-size:12px}
 }
+.rf-rule-steps{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#f2f8ff;border:1px solid #bfd6e9;padding:14px;border-radius:12px;margin:14px 0;color:#1a466b;font-size:15px;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere}
+.rf-rule-steps :is(div,strong){width:100%}
+.rf-rule-steps strong{font-size:18px}
+#app .rf-rule-steps button{margin:0;white-space:normal;min-height:46px}
+#app .rf-rule-steps button:disabled{color:#51667b;background:#e2e9ef;border:1px solid #c5d2dd;cursor:default;opacity:1}
+@media(max-width:620px){#app .rf-rule-steps button{width:100%}}

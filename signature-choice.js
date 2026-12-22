@@ -95,7 +95,7 @@
     const question=deleting?'저장한 자필서명을 삭제할까요? 이미 제출한 문서의 서명은 유지됩니다.':
      saved?'1번에 저장된 자필서명을 지금 그린 서명으로 교체할까요?':
      '지금 그린 서명을 내 계정에 저장할까요? 다음부터 1번에서 선택할 수 있습니다.';
-    if(!store.practice&&!confirm(question))return;
+    if(!store.practice&&!confirm(question+'\n겸임으로 연결된 사업장에서는 같은 저장본을 사용합니다.'))return;
     const result=await store({op,confirm:true,revision:saved?.revision||null,...(ink?{ink}:{})});
     if(!deleting&&(!result.template?.revision||!model.validInk(result.template.ink)))throw Error('save');
     saved=result.template||null;loaded=true;
