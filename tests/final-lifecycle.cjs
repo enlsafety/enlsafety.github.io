@@ -83,17 +83,19 @@ async function fixture({hubNotices=false,fetchMock}={}){
   const result=await db.query('insert into enl_incident_shared(incident_id,site_id,payload,created_at,updated_at) values($1,$2,$3,now(),now()) returning payload',[record.id,record.siteId,JSON.stringify(record)]);
   return result.rows[0].payload;
  }
- vm.runInContext('{'+stripTypeScriptTypes(read('edge-functions/enl-incident-notify/index.ts').replace(/^import .*;\r?\n/gm,'').split('Deno.serve(')[0])+';globalThis.dispatchRules=dispatchRules;globalThis.dispatch=dispatch;globalThis.template=template;}',ctx);
- return {db,call,raw,actors,seedLegacy,sql,dispatchRules:ctx.dispatchRules,dispatch:ctx.dispatch,template:ctx.template};
+ vm.runInContext('{'+stripTypeScriptTypes(read('edge-functions/enl-incident-notify/index.ts').replace(/^import .*;\r?\n/gm,'').split('Deno.serve(')[0])+';globalThis.dispatchReminder=dispatchReminder;globalThis.dispatchRules=dispatchRules;globalThis.dispatch=dispatch;globalThis.template=template;}',ctx);
+ return {db,call,raw,actors,seedLegacy,sql,dispatchReminder:ctx.dispatchReminder,dispatchRules:ctx.dispatchRules,dispatch:ctx.dispatch,template:ctx.template};
 }
-async function run(){const sent=[];
+async function run(){const sent=[],reminders=[];
  const f=await fixture({fetchMock:async(url,opts)=>{
    if(url==='https://api.solapi.com/kakao/v2/templates/isolated')return Response.json({templateId:'isolated',channelId:'isolated',status:'APPROVED',buttons:[{linkMo:'https://safety.enlife.co.kr/?sign=#{서명토큰}'}],content:'#{성명} #{사업장명} #{실시일} #{요청자}'});
    assert.equal(url,'https://api.solapi.com/messages/v4/send-many/detail');
    const [m]=JSON.parse(opts.body).messages;
    assert.ok(m.type==='ATA'&&m.kakaoOptions.disableSms===true);
    const link=m.kakaoOptions.variables['#{서명토큰}'];
-   assert.match(link,/^inc_[a-f0-9-]{36}$/);assert.ok(!sent.includes(link));sent.push(link);
+   assert.match(link,/^inc_[a-f0-9-]{36}$/);if(m.kakaoOptions.variables['#{서명대상}']?.includes('재안내')){
+    assert.ok(sent.includes(link));reminders.push(link);
+   }else{assert.ok(!sent.includes(link));sent.push(link)}
    return Response.json({groupInfo:{groupId:'QA'},failedMessageList:[]});
  }});
  const spec=await f.template('SIGN');assert.ok(spec.usable);
@@ -149,6 +151,7 @@ async function run(){const sent=[];
  create function net.http_post(url text,headers jsonb,body jsonb,timeout_milliseconds int) returns int language sql as 'select 1';
  create function cron.schedule(text,text,text) returns int language sql as 'select 1';`);
  await f.db.exec(read('supabase/migrations/20261217102400_enl_incident_talk_delivery.sql'));
+ await f.db.exec(read('supabase/migrations/20261222074200_incident_receipts_reminders.sql'));
  await f.db.exec(`insert into private.enl_talk_contacts(user_id,person,email,phone,updated_by) select user_id,name,email,'0102010000'||row_number() over(), 'QA' from enl_hq_users where role in ('safety','executive') and user_id<>'exec3';`);
  async function start(sub){
    const b={action:'talk_preview',incidentId:i.id,expectedVersion:i._syncVersion};
@@ -363,6 +366,24 @@ async function run(){const sent=[];
  check(i.status==='approved'&&i.corrective.reviewedBy==='QA 안전','preserve safety review when clerk signs last');
  check(await count("select count(*)::int n from private.enl_talk_jobs where state='queued' and stage='executive'")===4,'four executive notices');
  check(await count("select count(*)::int n from private.enl_talk_jobs where state='queued' and stage='president'")===0,'president must wait');await deliver(4);
+ {
+  const req={action:'talk_log',incidentId:i.id,expectedVersion:i._syncVersion};
+  const before=await f.call('safety',req);assert.equal(before.status,200);
+  assert.equal(before.body.jobs.some(j=>j.canRemind),false);
+  await f.db.query("update private.enl_talk_jobs set receipt_code='4000' where cycle=$1 and state='accepted'",[i.officialRecord.signRequest.cycle]);
+  const rows=(await f.call('safety',req)).body.jobs;
+  const target=rows.find(j=>j.recipient==='QA1');
+  assert.ok(target.canRemind);assert.ok(rows.filter(j=>j.stage!=='executive').every(j=>!j.canRemind));
+  const send={...req,action:'talk_remind',job:target.id,recipient:target.recipient,count:1,confirmPaid:true};
+  for(const role of ['field','manager','executive'])assert.equal((await f.call(role,send)).status,403);
+  assert.equal((await f.call('safety',{...send,confirmPaid:false})).status,403);
+  assert.equal((await f.call('safety',{...send,recipient:'QA2'})).status,409);
+  const first=await f.call('safety',send);assert.equal(first.status,200,JSON.stringify(first.body));
+  assert.equal((await f.call('safety',send)).status,409);
+  const notice=(await f.db.query("select id from private.enl_talk_reminders")).rows[0];
+  assert.equal((await f.dispatchReminder(f.sql,notice.id,{...spec,variables:[...spec.variables,'서명대상']})).state,'accepted');
+  assert.equal(reminders.length,1);assert.equal((await f.call('safety',send)).status,409);
+ }
  { const version=i._syncVersion;
  for(let g=1;g<=4;g++){
   const id='exec'+g,k='hq:'+id;
@@ -376,6 +397,8 @@ async function run(){const sent=[];
   await confirmFixture(id);
   const res=await f.call(id,{action:'executive_decide',incidentId:i.id,decision:'approve',expectedVersion:version,approvalRound:i.executiveApproval.round,deviceSession:id,passkeyTicket:id});
   assert.equal(res.status,200,JSON.stringify(res.body));i=res.body.incident;
+  const afterLog=await f.call('safety',{action:'talk_log',incidentId:i.id,expectedVersion:i._syncVersion});
+  assert.equal(afterLog.body.jobs.find(j=>j.recipient==='QA'+g).canRemind,false);
   check(await count("select count(*)::int n from private.enl_talk_jobs where state='queued' and stage='president'")===(g===4?1:0),'president exactly once after 4');if(g===4)await deliver(1);
  }
  }

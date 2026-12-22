@@ -58,11 +58,38 @@ export async function talkAction(sql:any,p:any,b:any,now:string,json:any,audit:a
   const [row]=await t`select site_id,payload,private.enl_closing_step(payload,${k}) as path from public.enl_incident_active where incident_id=${b.incidentId} for update`;
   const i=row?.payload;
   if(!i||i.siteId!==row.site_id||i.id!==b.incidentId||i.bulkInvalidation?.active||i._syncVersion!==b.expectedVersion)failTalk('enl_sync_conflict_version');
-  if(op==='talk_log'){
-   const jobs=await t`select j.recipient,j.stage,j.state,j.queued_at,j.attempted_at,private.enl_talk_current(i.payload,j) pending
+  if(op==='talk_log'||op==='talk_remind'){
+   const jobs=await t`select j.id,j.recipient,j.stage,j.state,j.queued_at,j.attempted_at,j.receipt_code,
+     j.actor_key=${k} as self,private.enl_talk_current(i.payload,j) pending,
+     j.queued_at<=now()-interval '7 days'+interval '10 minutes' as expiring,
+     v.first_viewed_at viewed_at,r.state reminder,r.requested_at reminded_at,
+     r.requested_at>now()-interval '24 hours' recent,
+     (encode(sha256(convert_to(private.enl_talk_phone(j.actor_key,j.recipient,i.site_id,j.stage),'UTF8')),'hex')=j.phone_hash
+       and not exists(select 1 from private.enl_incident_approval_exclusions x where 'hq:'||x.user_id=j.actor_key)) contact_ok
     from private.enl_talk_jobs j join public.enl_incident_active i on i.incident_id=j.incident
+    left join public.enl_document_views v on v.incident_id=j.incident and v.document_type='incident_report'
+     and j.actor_key='hq:'||v.viewer_id and v.viewer_name=j.recipient and v.viewer_role='executive'
+    left join lateral (select state,requested_at from private.enl_talk_reminders where job=j.id order by requested_at desc limit 1) r on true
     where j.incident=${i.id} and j.cycle::text=i.payload#>>'{officialRecord,signRequest,cycle}' order by j.queued_at nulls last,j.stage,j.recipient`;
-   return json({ok:true,jobs});
+   const canRemind=(j:any)=>!!(j.pending&&!j.self&&j.state==='accepted'&&j.receipt_code==='4000'&&j.contact_ok&&!j.expiring&&!j.recent);
+   if(op==='talk_log'){
+    const checking=jobs.filter((j:any)=>j.state==='accepted'&&j.receipt_code!=='4000'&&(!j.receipt_code||['2000','3000','1000'].includes(j.receipt_code)));
+    if(checking.length&&b.lookup!==false)await t`select private.enl_talk_receipt(j.id) from private.enl_talk_jobs j
+      where j.incident=${i.id} and j.cycle::text=${i.officialRecord.signRequest.cycle} and j.state='accepted'
+      and (receipt_code is null or receipt_code in ('1000','2000','3000'))`;
+    return json({ok:true,checking:!!checking.length,jobs:jobs.map((j:any)=>({...j,canRemind:canRemind(j)}))});
+   }
+   if(b.confirmPaid!==true||b.count!==1)failTalk('talk_confirm',403);
+   const selected=jobs.find((j:any)=>j.id===b.job&&j.recipient===b.recipient);
+   if(!selected||!canRemind(selected))failTalk('talk_changed');
+   // The enclosing incident row lock serializes concurrent clicks and sign decisions.
+   const [notice]=await t`insert into private.enl_talk_reminders(job,requested_by,state) values(${selected.id},${p.id},'sending') returning id`;
+   const ticket=(crypto.randomUUID()+crypto.randomUUID()).replace(/-/g,'');
+   await t`insert into private.enl_talk_wake_keys(digest) values(sha256(convert_to(${'remind:'+notice.id+':'+ticket},'UTF8')))`;
+   await t`select net.http_post(url:='https://wjelumpbjklfrdjxbesj.supabase.co/functions/v1/enl-incident-notify',
+     headers:=jsonb_build_object('Content-Type','application/json','x-reminder-key',${ticket}::text,'x-reminder-id',${notice.id}::text),
+     body:='{}'::jsonb,timeout_milliseconds:=40000)`;
+   return json({ok:true,queued:true});
   }
   if(!row.path?.waiting||!row.path.ready||!row.path.hasChief)failTalk('talk_not_ready');
   const plan=await roster(t,i,p,b.clerk);

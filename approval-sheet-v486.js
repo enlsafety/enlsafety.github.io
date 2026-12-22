@@ -55,19 +55,23 @@
   }
  }
  const css=`
+ .incident-writer{display:inline-block;vertical-align:middle;box-sizing:border-box;margin:2px 0 2px 7px;padding:2px 7px;border:1px solid currentColor;border-radius:5px;font:700 13px/1.4 system-ui,sans-serif;word-break:keep-all;letter-spacing:normal;white-space:normal;print-color-adjust:exact}
+ .incident-writer.safety{background:#e1efff;color:#104e94}
+ .incident-writer.field{background:#dcf6e9;color:#116344}
+ th .incident-writer{margin:4px 0 0;display:block;width:fit-content;font-size:12px;padding:2px 5px}
  .enl-approval486{margin:12px 0 18px;min-width:0;max-width:100%;box-sizing:border-box;break-inside:avoid}
  .enl-approval486-line,.enl-approval486-prep,.enl-approval486-decisions{display:flex;align-items:stretch;gap:6px;min-width:0}
  .enl-approval486-line{flex-wrap:wrap;row-gap:8px}
  .enl-approval486-prep{flex:3 1 16rem}
  .enl-approval486-decisions{flex:var(--decision-cols) 1 calc(var(--decision-cols) * 5rem)}
- .enl-approval486-label{flex:0 0 22px;display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;letter-spacing:3px;background:#f0f2f4;border:1px solid #ccd3dc;font-size:12px;color:#42576b}
- .enl-approval486-group{flex:var(--approval-cols) 1 0;min-width:0;border:1px solid #ccd3dc;background:#fff}
- .enl-approval486-group[data-approval-group="executives"]{border-color:#aebdca;box-shadow:0 0 0 1px #eff3f6}
+ .enl-approval486-label{flex:0 0 22px;display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;letter-spacing:3px;background:#f0f2f4;border:2px solid #54718b;font-size:12px;color:#42576b}
+ .enl-approval486-group{flex:var(--approval-cols) 1 0;min-width:0;border:2px solid #54718b;background:#fff}
+ .enl-approval486-group[data-approval-group="executives"]{border-color:#3b5871;box-shadow:0 0 0 1px #3b5871}
  .enl-approval486 table{table-layout:fixed;border-collapse:collapse;width:100%;min-width:0;margin:0}
- .enl-approval486 table+table{border-top:1px solid #ccd3dc}
- .enl-approval486 th,.enl-approval486 td{border:0;border-right:1px solid #d4dae2;text-align:center;padding:4px 2px;vertical-align:top;font-size:12px;line-height:1.4;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+ .enl-approval486 table+table{border-top:2px solid #54718b}
+ .enl-approval486 th,.enl-approval486 td{border:0;border-right:2px solid #617e96;text-align:center;padding:4px 2px;vertical-align:top;font-size:12px;line-height:1.4;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
  .enl-approval486 tr>*:last-child{border-right:0}
- .enl-approval486 th{background:#f0f2f4;border-bottom:1px solid #ccd3dc;color:#40576d;font-weight:500}
+ .enl-approval486 th{background:#f0f2f4;border-bottom:2px solid #54718b;color:#243f59;font-weight:700}
  .enl-approval486 td{color:#1b3d5e}
  /* Reserve the same identity, ink and timestamp tracks in every signing state. */
  .enl-approval486-line{--person:44px;--ink:68px;--stamp:32px}
@@ -112,7 +116,7 @@
  @container (max-width:420px){
   .enl-approval486-line [data-approval-group="executives"] table:has(td:nth-child(4)){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
   .enl-approval486-line [data-approval-group="executives"] table:has(td:nth-child(4)) :is(thead,tbody,tr){display:contents}
-  .enl-approval486-line [data-approval-group="executives"] table:has(td:nth-child(4)) th:nth-child(n+3){grid-row:3;border-top:1px solid #ccd3dc}
+  .enl-approval486-line [data-approval-group="executives"] table:has(td:nth-child(4)) th:nth-child(n+3){grid-row:3;border-top:2px solid #54718b}
   .enl-approval486-line [data-approval-group="executives"] table:has(td:nth-child(4)) td:nth-child(n+3){grid-row:4}
   .enl-approval486-line [data-approval-group="executives"] table:has(td:nth-child(4)) tr>*:nth-child(2){border-right:0}
  }

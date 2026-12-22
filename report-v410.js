@@ -95,7 +95,12 @@
   }
   const reportValue=v=>esc(v===0?'0':v||'미입력');
   const reportRow=(label,v)=>`<div class="report410-record-row"><b>${esc(label)}</b><div>${reportValue(v)}</div></div>`;
-  const reportStage=(stage,title,html,highlight='')=>`<section class="report410-stage ${highlight?`report410-active-${highlight}`:''}" data-report-stage="${stage}"><h3>${stage}. ${title}</h3>${html}</section>`;
+  function writer(kind){
+    if(kind==='plan')return '<span class="incident-writer safety">안전관리자 작성</span>';
+    if(kind==='result')return '<span class="incident-writer field">현장 작성</span>';
+    return '';
+  }
+  const reportStage=(stage,title,html,highlight='')=>`<section class="report410-stage ${highlight?`report410-active-${highlight}`:''}" data-report-stage="${stage}"><h3>${stage}. ${title}${writer(stage==='C'?'plan':stage==='D'?'result':'')}</h3>${html}</section>`;
   const reportFiles=(scope,files)=>(files||[]).length?`<div class="report410-files" data-report-files="${esc(scope)}">${window.enlAttachmentGalleryHtml?.(files)||files.map(f=>reportValue(f.name||'첨부자료')).join('<br>')}</div>`:'';
   function briefReportText(value,isCause){
     const raw=String(value||'').trim();
@@ -136,9 +141,9 @@
     let preventionHtml='';
     const clean=v=>{const text=String(v??'').trim();return ['-','미입력','미기재'].includes(text)?'':text};
     const join=(values,separator=' / ')=>[...new Set(values.map(clean).filter(Boolean))].join(separator);
-    function row(label,value,emphasis=false,original=''){
+    function row(label,value,emphasis=false,original='',source=''){
       const detail=clean(original)&&clean(original)!==clean(value)?'<details class="inc411-brief-original"><summary>원문 보기</summary><div>'+esc(clean(original))+'</div></details>':'';
-      if(clean(value))rows.push(`<tr${/비용|예상비|진료비|견적/.test(label)?' class="inc411-cost-fact"':emphasis?' class="inc411-key-fact"':''}><th scope="row">${esc(label)}</th><td>${esc(clean(value))}${detail}</td></tr>`);
+      if(clean(value))rows.push(`<tr${/비용|예상비|진료비|견적/.test(label)?' class="inc411-cost-fact"':emphasis?' class="inc411-key-fact"':''}><th scope="row">${esc(label)}${writer(source)}</th><td>${esc(clean(value))}${detail}</td></tr>`);
     }
     const parts=occurredParts(i),dateOnly=unknownTime(i)||/^\d{4}-\d{2}-\d{2}$/.test(i.occurredAt||'')||!parts.time;
     const date=clean(i.occurredDate||i.historicalTransfer?.occurredDate||parts.date);
@@ -168,7 +173,7 @@
       const review=join([c.reviewNote,join([c.reviewedBy,occurredParts({occurredAt:c.reviewedAt}).date])],'\n');
       if(separatePrevention){
         const fact=(label,value)=>clean(value)?'<p class="approval-followup-fact"><b>'+esc(label)+'</b> '+esc(clean(value))+'</p>':'';
-        const block=(kind,title,body,extra)=>'<section class="approval-followup" data-approval-followup="'+kind+'"><h3>'+title+'</h3><div class="approval-followup-body"><p class="approval-followup-text">'+esc(clean(body)||'등록된 내용이 없습니다.')+'</p>'+extra+'</div></section>';
+        const block=(kind,title,body,extra)=>'<section class="approval-followup" data-approval-followup="'+kind+'"><h3>'+title+writer(clean(body)&&(kind!=='plan'||clean(c.planDetail))?kind:'')+'</h3><div class="approval-followup-body"><p class="approval-followup-text">'+esc(clean(body)||'등록된 내용이 없습니다.')+'</p>'+extra+'</div></section>';
         preventionHtml=block('plan','재발방지계획',plan,
           (!clean(c.planDetail)&&clean(plan)?fact('출처','최초 사고보고에 기재된 예방대책'):'')+
           fact('담당자',c.ownerName)+fact('완료 목표일',c.dueDate))+
@@ -177,8 +182,8 @@
             fact('안전관리자 확인',review)+
             (c.afterPhotos?.length?'<h4>조치 증빙</h4>'+reportFiles('action',c.afterPhotos):''));
       }else{
-        row('재발방지 계획',briefReportText(plan,false),false,plan);
-        row('현장 조치 결과',c.actionDetail,true);
+        row('재발방지 계획',briefReportText(plan,false),false,plan,clean(c.planDetail)?'plan':'');
+        row('현장 조치 결과',c.actionDetail,true,'','result');
         row('조치 담당 / 완료일',join([c.actionOwner,c.actionCompletedDate||c.completedDate]));
         row('조치 확인',review);
       }
@@ -226,8 +231,8 @@
       reportRow('사고원인 분석',window.ENLIncidentCause.current(i))+(window.ENLIncidentCause.legacy(i)?'<details class="report410-legacy-cause"'+(presentation==='screen'?'':' open')+'><summary>기존 계획의 원인 기록 (전환 전)</summary>'+reportRow('보존된 기존 내용',window.ENLIncidentCause.legacy(i))+'</details>':'')+
       reportRow('분석 담당 / 일시',[d.causeAnalyzedBy,d.causeAnalyzedAt&&fmt(d.causeAnalyzedAt)].filter(Boolean).join(' · '))+
       reportRow('검토의견',i.safetyNote)+reportRow('사고보고 승인',[i.approvedBy,i.approvedAt&&fmt(i.approvedAt)].filter(Boolean).join(' · ')));
-    if(c.planDetail||c.planAt)add('C','안전관리자 재발방지계획',reportRow('재발방지계획',c.planDetail)+reportRow('조치 담당자 / 완료예정일',[c.ownerName,c.dueDate].filter(Boolean).join(' · '))+reportRow('계획 수립',[c.planBy,c.planAt&&fmt(c.planAt)].filter(Boolean).join(' · ')));
-    if(c.actionDetail||c.submittedAt)add('D','현장 재발방지조치 및 증빙',reportRow('실제 조치내용',c.actionDetail)+reportRow('시행일 / 완료일',[c.actionDate,c.actionCompletedDate||c.completedDate].filter(Boolean).join(' / '))+reportRow('조치 담당자',c.actionOwner)+reportRow('추가 확인사항',c.additionalNotes)+reportRow('제출자 / 일시',[c.submittedBy,c.submittedAt&&fmt(c.submittedAt)].filter(Boolean).join(' · '))+reportFiles('action',c.afterPhotos));
+    if(c.planDetail||c.planAt)add('C','재발방지계획',reportRow('재발방지계획',c.planDetail)+reportRow('조치 담당자 / 완료예정일',[c.ownerName,c.dueDate].filter(Boolean).join(' · '))+reportRow('계획 수립',[c.planBy,c.planAt&&fmt(c.planAt)].filter(Boolean).join(' · ')));
+    if(c.actionDetail||c.submittedAt)add('D','현장 조치 결과 및 증빙',reportRow('실제 조치내용',c.actionDetail)+reportRow('시행일 / 완료일',[c.actionDate,c.actionCompletedDate||c.completedDate].filter(Boolean).join(' / '))+reportRow('조치 담당자',c.actionOwner)+reportRow('추가 확인사항',c.additionalNotes)+reportRow('제출자 / 일시',[c.submittedBy,c.submittedAt&&fmt(c.submittedAt)].filter(Boolean).join(' · '))+reportFiles('action',c.afterPhotos));
     if(c.reviewNote||c.reviewedAt||i.closedAt)add('E','안전관리자 조치 확인',reportRow('처리 상태',i.status==='closed'?'종결':i.executiveApproval?.state==='pending'?'경영진 결재대기':c.status==='rejected'?'보완요청':'검토 중')+reportRow('확인 / 보완요청 의견',c.reviewNote)+reportRow('확인자 / 일시',[c.reviewedBy,c.reviewedAt&&fmt(c.reviewedAt)].filter(Boolean).join(' · '))+reportRow('종결 일시',i.closedAt&&fmt(i.closedAt)));
     return `<article class="report410-cumulative" data-report-id="${esc(i.id)}">${parts.join('')}</article>`;
   }

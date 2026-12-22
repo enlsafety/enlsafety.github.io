@@ -22,11 +22,14 @@ dialog.enl-sign-box{position:fixed;max-height:94vh;max-height:calc(100dvh - 22px
 .sig-person b{display:inline-block;background:#15639d;color:white;font-size:15px;padding:2px 9px;margin-right:8px;border-radius:6px}
 .sig-card,.sig-files,.sig-action,.sig-home{margin-top:20px}
 .sig-card h2,.sig-files h2,.sig-action h2{border-left:5px solid #177ac0;padding-left:9px;margin:0 0 10px}
-.sig-card dl{margin:0;padding:0;border-block:1px solid #d5e3ef}
-.sig-fact{display:grid;grid-template-columns:4.7em minmax(0,1fr);gap:6px;padding:10px 0}
-.sig-fact+.sig-fact{border-top:1px solid #e2ebf4}
-.sig-fact dt{font-size:16px;font-weight:750;color:#2b577c}
-.sig-fact dd{white-space:pre-line;margin:0;padding:0;line-height:1.5}
+.sig-card dl{margin:0;padding:0;border:2px solid #536f87}
+.sig-fact{display:grid;grid-template-columns:clamp(84px,27vw,122px) minmax(0,1fr);gap:0;padding:0}
+.sig-fact+.sig-fact{border-top:2px solid #70889e}
+.sig-source{display:block;width:fit-content;margin-top:5px;padding:2px 4px;font-size:12px;line-height:1.4;font-weight:750;word-break:keep-all;border-radius:5px;border:1px solid currentColor}
+.sig-source.safety{background:#e1efff;color:#104e94}
+.sig-source.field{background:#dcf6e9;color:#116344}
+.sig-fact dt{background:#edf4fa;border-right:2px solid #617e96;padding:9px 6px;word-break:keep-all;font-size:16px;font-weight:750;color:#2b577c}
+.sig-fact dd{white-space:pre-line;margin:0;padding:9px 8px;line-height:1.5}
 .sig-brief summary{cursor:pointer;list-style:none}
 .sig-brief summary::-webkit-details-marker{display:none}
 .sig-brief summary b{display:block;color:#0868aa;font-size:16px;padding:5px 0}

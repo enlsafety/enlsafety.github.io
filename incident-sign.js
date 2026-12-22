@@ -143,7 +143,9 @@
    const part=s.slice(0,n),end=part.lastIndexOf(' ');
    return '<details class="sig-brief"><summary><span>'+esc(part.slice(0,end>n*.64?end:n))+'…</span><b>더 보기</b></summary><p>'+esc(v)+'</p></details>';
   };
-  const row=(label,value,n=90)=>value?'<div class="sig-fact"><dt>'+esc(label)+'</dt><dd>'+(full?esc(value):brief(value,n))+'</dd></div>':'';
+  const role=label=>label==='재발방지 계획'&&get('재발방지 계획')?'<span class="sig-source safety">안전관리자 작성</span>':
+    ['조치 결과','조치 내용'].includes(label)?'<span class="sig-source field">현장 작성</span>':'';
+  const row=(label,value,n=90)=>value?'<div class="sig-fact"><dt>'+esc(label)+role(label)+'</dt><dd>'+(full?esc(value):brief(value,n))+'</dd></div>':'';
   const block=(label,body,cls='')=>body?'<section class="sig-card '+cls+'"><h2>'+label+'</h2><dl>'+body+'</dl></section>':'';
   const group=keys=>keys.map(k=>row(k,get(k))).join('');
   const date=when(get('발생 일시'),d.timeUnknown),type=[get('사고 구분'),get('사고 유형')].filter(Boolean).join(' · ');
@@ -161,7 +163,7 @@
   const action=get('조치 내용');
   return block('사고개요',meta+row('사고 경위',how,114)+row('피해 내용',damage,74)+group(['휴업 예상','진료비','복구 예상비']),'sig-primary')+
    block('원인 및 조치',row(causeLabel,get('사고원인 분석')||(d.investigating?'조사 중':''))+row('초동 조치',get('초동 조치'),65)+
-    row(action?'조치 결과':'재발방지 계획',action||(plan==='후속 단계에서 안전관리자가 별도 수립'?'':plan),106)+
+    row('재발방지 계획',plan==='후속 단계에서 안전관리자가 별도 수립'?'':plan,106)+row('조치 결과',action,106)+
     (action?row('완료일',get('완료일')):row('조치 기한',get('조치 기한'))));
  }
  function create(root,source,options={},finish=()=>{}){

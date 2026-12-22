@@ -129,9 +129,76 @@ async function dispatchRules(pool:any,spec:any){
  }));
  return jobs.length;
 }
+// A receipt ticket is scoped to a single existing job. It cannot authorize a send.
+async function lookupReceipt(pool:any,id:string){
+ const [j]=await pool`select group_id,phone_hash from private.enl_talk_jobs where id=${id}::uuid and state='accepted'`;
+ if(!/^G[A-Za-z0-9]{10,62}$/.test(j?.group_id||''))return {state:'unavailable'};
+ const results=await solapi('/messages/v4/groups/'+encodeURIComponent(j.group_id)+'/messages');
+ const messages:any[]=Object.values(results.messageList||{});
+ const m=messages[0];
+ if(messages.length!==1||m.groupId!==j.group_id||m.type!=='ATA'||m.replacement===true||
+    await hash(String(m.to||'').replace(/[^0-9]/g,''))!==j.phone_hash)return {state:'unverified'};
+ const code=String(m.statusCode||'');
+ if(!/^[0-9]{4}$/.test(code))return {state:'unavailable'};
+ const state=code==='4000'?'delivered':code==='2000'||code==='3000'||code==='1000'?'processing':
+   ['FAILED','FAIL','REJECTED'].includes(m.status)||/^[2-4]/.test(code)?'failed':'unconfirmed';
+ return {state,code};
+}
+// A reminder reuses the assigned link and expiry. It never advances the workflow.
+async function dispatchReminder(db:any,id:string,spec:any){
+ const [j]=await db`select j.token,j.recipient,j.stage,j.phone_hash,i.payload->>'occurredAt' as day,
+  m.site_name, h.name issuer,private.enl_talk_phone(j.actor_key,j.recipient,i.site_id,j.stage) phone
+  from private.enl_talk_reminders r join private.enl_talk_jobs j on j.id=r.job
+  join public.enl_incident_active i on i.incident_id=j.incident
+  join public.enl_site_master m on m.site_id=i.site_id and m.active
+  join public.enl_hq_users h on h.user_id=r.requested_by and h.active and h.role='safety'
+  where r.id=${id}::uuid and r.state='sending' and r.requested_at>clock_timestamp()-interval '3 minutes'
+   and j.queued_at>clock_timestamp()-interval '7 days'+interval '10 minutes'
+   and j.state='accepted' and j.receipt_code='4000' and private.enl_talk_current(i.payload,j)
+   and j.actor_key<>'hq:'||h.user_id and not exists(select 1 from private.enl_incident_approval_exclusions x where 'hq:'||x.user_id=j.actor_key)`;
+ let result='cancelled',group=null;
+ if(spec.usable&&j?.phone&&await hash(j.phone)===j.phone_hash){
+  const vals:Record<string,string>={'성명':j.recipient,'사업장명':j.site_name,'서명대상':'사고보고 결재 재안내 · '+phaseNames[j.stage],
+   '실시일':/^\d{4}-\d\d-\d\dT.*(Z|[+-]\d\d:\d\d)$/.test(j.day)&&Number.isFinite(Date.parse(j.day))?new Date(Date.parse(j.day)+32400000).toISOString().slice(0,10):String(j.day).slice(0,10),
+   '요청자':j.issuer,'서명토큰':'inc_'+j.token};
+  const variables=Object.fromEntries(spec.variables.map((key:string)=>['#{'+key+'}',vals[key]]));
+  result='unknown';
+  try{
+   const res=await solapi('/messages/v4/send-many/detail',{messages:[{type:'ATA',to:j.phone,
+    kakaoOptions:{pfId:env('SOLAPI_PFID'),templateId:env('SOLAPI_TEMPLATE_SIGN'),disableSms:true,variables}}]});
+   group=res.groupInfo?.groupId||null;
+   if(res.failedMessageList?.length)result='failed';
+   else if(group&&Array.isArray(res.failedMessageList))result='accepted';
+  }catch(e){if(/^provider_http_4(00|01|03|04|22)$/.test(e.message))result='failed'}
+ }
+ await db`update private.enl_talk_reminders set state=${result},group_id=${group} where id=${id}::uuid and state='sending'`;
+ return {state:result};
+}
 Deno.serve(async(req:Request)=>{
  const out=(data:any,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
  if(req.method!=='POST')return out({},405);
+ if(req.headers.has('x-receipt-key')){
+  const ticket=req.headers.get('x-receipt-key')||'',id=req.headers.get('x-receipt-job')||'';
+  if(!/^[a-f0-9]{64}$/.test(ticket)||!/^[a-f0-9-]{36}$/.test(id))return out({},403);
+  const db=postgres(env('SUPABASE_DB_URL'),{prepare:false,max:1,connect_timeout:5,idle_timeout:2});
+  try{
+   if(!(await db`delete from private.enl_talk_wake_keys where digest=sha256(convert_to(${'receipt:'+id+':'+ticket},'UTF8')) and expires_at>now() returning 1`).length)return out({},403);
+   const result=await lookupReceipt(db,id);
+   if(result.code)await db`update private.enl_talk_jobs set receipt_code=${result.code},receipt_at=now() where id=${id}::uuid and state='accepted' and receipt_code is distinct from '4000'`;
+   return out(result);
+  }catch(err){return out({state:'unavailable',reason:/^provider_http_\d+$/.test(err.message)?err.message:'lookup'},502)}
+  finally{await db.end({timeout:1})}
+ }
+ if(req.headers.has('x-reminder-key')){
+  const ticket=req.headers.get('x-reminder-key')||'',id=req.headers.get('x-reminder-id')||'';
+  if(!/^[a-f0-9]{64}$/.test(ticket)||!/^[a-f0-9-]{36}$/.test(id))return out({},403);
+  const db=postgres(env('SUPABASE_DB_URL'),{prepare:false,max:1,connect_timeout:5,idle_timeout:2});
+  try{
+   if(!(await db`delete from private.enl_talk_wake_keys where digest=sha256(convert_to(${'remind:'+id+':'+ticket},'UTF8')) and expires_at>now() returning 1`).length)return out({},403);
+   return out(await dispatchReminder(db,id,await template('SIGN')));
+  }catch{return out({state:'unknown'},500)}
+  finally{await db.end({timeout:1})}
+ }
  const secret=req.headers.get('x-dispatch-key')||'';
  if(!/^[0-9a-f]{64}$/.test(secret))return out({},403);
  const sql=postgres(env('SUPABASE_DB_URL'),{prepare:false,max:3,connect_timeout:5,idle_timeout:2});

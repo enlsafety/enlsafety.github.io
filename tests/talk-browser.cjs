@@ -44,6 +44,10 @@ const origin='https://safety.enlife.co.kr';
       if(!window.__success)throw Error('mock request failed');
       return {incident:{...i,_syncVersion:6,officialRecord:{siteSigns:[],signRequest:{version:6,cycle:'mock-only',author:'site:1',chief:'site:2'}}}};
      }
+     if(body.action==='talk_log')return {jobs:[
+      {id:'qa-one',stage:'executive',recipient:'검수임원',state:'accepted',receipt_code:'4000',pending:true,viewed_at:'2026-12-20',canRemind:!window.__reminder,reminder:window.__reminder?'accepted':null},
+      {stage:'president',recipient:'검수사장',state:'waiting'}]};
+     if(body.action==='talk_remind'){window.__reminder=body;window.__count=(window.__count||0)+1;return {ok:true,queued:true}}
      return orig(body);
     };
     },20);
@@ -107,6 +111,17 @@ const origin='https://safety.enlife.co.kr';
    await open.click();
    await dialog.locator('[data-talk-start]').click();
    await p.locator('[data-executive-record] .talk-panel summary').waitFor();
+   const panel=p.locator('[data-executive-record] .talk-panel');
+   await panel.locator('summary').click();
+   const remind=panel.getByText('서명 재안내',{exact:true});
+   await remind.waitFor();
+   assert.equal(await remind.count(),1);
+   assert.match(await panel.textContent(),/발송 완료 · 서명 대기.*보고서 최초 조회.*순서 대기/);
+   assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+   await remind.evaluate(el=>{el.click();el.click()});
+   await panel.getByText(/재안내 · 솔라피 접수/).waitFor();
+   assert.equal(await remind.count(),0);
+   assert.deepEqual(await p.evaluate(()=>[__count,__reminder.job,__reminder.recipient,__reminder.confirmPaid,__reminder.count]),[1,'qa-one','검수임원',true,1]);
    assert.equal(await p.locator('#prev429Approve:visible').count(),0);
    assert.equal(await p.evaluate(()=>window.__accepted),'local-proof');
    assert.equal(await p.evaluate(()=>__calls.length),2);

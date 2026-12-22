@@ -58,21 +58,64 @@
  const duties={author:'작성',both:'작성·확인',chief:'확인',safety:'검토',executive:'경영진',president:'최종결재'};
  const states={waiting:'순서 대기',queued:'발송 대기',sending:'요청 중',accepted:'솔라피 접수',failed:'접수 실패',unknown:'접수 여부 확인 필요',blocked:'발송 보류',invalid:'연락처 확인',cancelled:'요청 종료'};
  function talkLog(box,i){
-  const view=document.createElement('details');
+  const view=document.createElement('details'),viewer=actor();
   view.className='talk-panel';
-  view.innerHTML='<summary>서명 알림톡 발송 현황</summary><div role="status"></div><button type="button" class="secondary">새로고침</button><small>솔라피 접수는 휴대폰 수신 완료를 보장하지 않습니다.</small>';
+  view.innerHTML='<summary>서명 알림톡 발송 현황</summary><small>보고서 조회와 카카오톡 읽음은 별개입니다. 미서명자에게 같은 요청을 24시간에 한 번만 재안내할 수 있습니다.</small><div class="talk-list"></div><p role="status"></p><button type="button" class="secondary">새로고침</button>';
   box.append(view);
-  const output=view.querySelector('div'),b=view.querySelector('button');
-  async function load(){
-   if(b.disabled)return;
-   b.disabled=true;
+  const output=view.querySelector('.talk-list'),b=view.querySelector('button'),msg=view.querySelector('[role=status]');
+  const active=()=>view.isConnected&&currentUser()?.role==='safety'&&actor().id===viewer.id;
+  const request=(action,fields)=>window.enlIncidentApi({action,actor:viewer,incidentId:i.id,expectedVersion:i._syncVersion,...fields});
+  let timer;
+  function display(j){
+   const status=j.state!=='accepted'?states[j.state]:j.receipt_code==='4000'?'발송 완료':
+    !j.receipt_code||['1000','2000','3000'].includes(j.receipt_code)?'솔라피 접수 · 결과 확인 중':'발송 실패 ('+j.receipt_code+')';
+   const row=document.createElement('div'),lines=[];
+   row.className='talk-person';
+   if(j.attempted_at)lines.push('발송 요청 '+time(j.attempted_at));
+   if(j.viewed_at)lines.push((new Date(j.viewed_at)<new Date(j.queued_at)?'요청 전 ':'')+'보고서 최초 조회 '+time(j.viewed_at));
+   else if(['executive','president'].includes(j.stage)&&j.queued_at)lines.push('보고서 조회 기록 없음');
+   if(j.reminder)lines.push('재안내 · '+(states[j.reminder]||'상태 확인 필요')+' '+time(j.reminded_at));
+   if(j.pending&&!j.self){
+    if(j.expiring)lines.push('서명 링크 만료 또는 만료 임박');
+    else if(j.recent)lines.push('재안내 요청 후 24시간 이내');
+    else if(j.contact_ok===false)lines.push('수신 대상 및 연락처 확인 필요');
+   }
+   row.innerHTML='<span>'+e(duties[j.stage])+' · '+e(j.recipient)+'</span><strong>'+e(status)+(j.pending?' · 서명 대기':'')+'</strong>'+lines.map(x=>'<small>'+e(x)+'</small>').join('');
+   if(j.canRemind&&j.pending){
+    const send=document.createElement('button');
+    send.type='button';send.textContent='서명 재안내';
+    send.onclick=async()=>{
+     if(!active()||!view.open||b.disabled||!send.isConnected)return;
+     if(!confirm((siteById(i.siteId)?.name||'해당 사업장')+' 사고보고서\n'+j.recipient+' 님에게 서명 재안내 알림톡 1건을 유료 발송하시겠습니까?'))return;
+     clearTimeout(timer);send.disabled=b.disabled=true;msg.textContent='재안내 요청 중입니다.';
+     try{
+      await request('talk_remind',{job:j.id,recipient:j.recipient,confirmPaid:true,count:1});
+      if(!active())return;
+      msg.textContent='재안내를 요청했습니다. 발송 현황을 확인하세요.';
+     }catch(err){
+      if(!active())return;
+      msg.textContent=error(err)+' 재안내 내역을 확인하세요.';
+     }finally{b.disabled=false}
+     if(active()&&view.open)load(false);
+    };
+    row.append(send);
+   }
+   return row;
+  }
+  async function load(lookup=true,left=3){
+   if(!active()||!view.open||b.disabled)return;
+   clearTimeout(timer);b.disabled=true;
+   if(lookup)msg.textContent='';
    try{
-    const {jobs}=await window.enlIncidentApi({action:'talk_log',actor:actor(),incidentId:i.id,expectedVersion:i._syncVersion});
-    output.innerHTML=jobs.map(j=>'<div class="talk-person"><span>'+duties[j.stage]+' · '+e(j.recipient)+'</span><strong>'+e(states[j.state])+'</strong></div>').join('');
+    const {jobs,checking}=await request('talk_log',{lookup});
+    if(!active())return;
+    output.replaceChildren(...jobs.map(display));
+    if(!jobs.length)output.textContent='발송 내역이 없습니다.';
+    if(view.open&&left&&(checking||jobs.some(j=>j.reminder==='sending')))timer=setTimeout(()=>load(false,left-1),2500);
    }catch{output.textContent='사고를 다시 열어 최신 발송 내역을 확인하세요.'}
    finally{b.disabled=false}
   }
-  b.onclick=load;view.ontoggle=()=>{if(view.open)load()};
+  b.onclick=()=>load();view.ontoggle=()=>{if(view.open)load();else clearTimeout(timer)};
  }
  function startTalk(box,i,msg,review,button,note){
   if(!review){
@@ -256,7 +299,7 @@
    const reads=await window.enlIncidentReaderList?.(i.id,{force:true}).catch(()=>null);
    if(viewer.id!==currentUser()?.id||viewer.role!==currentUser()?.role)throw new Error('로그인 계정이 변경되었습니다.');
    const report=window.enlCumulativeReportHtml(record);
-   win.document.open();win.document.write('<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+e(r.documentNumber||'기존 종결 사고기록')+'</title><style>@page{size:A4;margin:14mm}*{box-sizing:border-box}body{font:14px/1.6 Arial,"Malgun Gothic",sans-serif;color:#182f42;margin:20px;overflow-wrap:anywhere}h1{font-size:24px}h3{font-size:17px;background:#eaf3fa;padding:8px}.report410-record-row{display:grid;grid-template-columns:145px 1fr;border-bottom:1px solid #d9e2e9;padding:7px;white-space:pre-wrap}.report410-record-row b{padding-right:12px}.report410-stage{margin:18px 0}.report410-section{margin:12px 0}.report410-section-head{font-weight:bold;padding:5px 0;border-bottom:2px solid #a8baca;break-after:avoid}.report410-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.report410-wide{grid-column:1/-1}.lbl,.report410-check{display:block;margin:6px 0;break-inside:avoid}.lbl>span,.report410-check>span{display:block;font-size:12px;font-weight:bold;color:#486275}.report410-read-value{white-space:pre-wrap;padding:4px 0;border-bottom:1px solid #d9e2e9;min-height:25px}.report410-record-row{break-inside:avoid}.report410-cost-value,.inc411-cost-fact th,.inc411-cost-fact td{font-weight:700}small{font-size:12px}@media screen and (max-width:500px){body{margin:12px}.report410-grid{display:block}.report410-record-row{grid-template-columns:105px 1fr}}img{max-width:100%;max-height:220mm;object-fit:contain}table{width:100%;border-collapse:collapse}th,td{border:1px solid #b8c8d5;padding:8px;text-align:left}tr,img{break-inside:avoid}button{padding:12px;margin:4px;cursor:pointer}.attach-open411,.attach-remove411,iframe{display:none}.attach-grid411{display:block}.attach-card411{margin:10px 0}.attach-file411{border:1px solid #ddd;padding:8px}@media print{body{margin:0}.print-tools{display:none}h3{break-after:avoid}a{color:inherit}}'+(window.ENLApprovalSheet?.css||'')+'</style></head><body><div class="print-tools"><button id="print" disabled>사진 불러오는 중</button><p>인쇄 대상에서 PDF 저장을 선택하세요. PDF 첨부파일은 원본 파일을 별도로 확인해 주세요.</p></div>'+signatures(record,reads)+'<h1>이앤엘 사고 종결보고서</h1><p>문서번호: '+e(r.documentNumber||'기존 종결기록 (자동채번 시행 전)')+'<br>종결일시: '+e(time(record.closedAt))+'</p>'+report+'<p>이 문서는 '+(r.archived?'최종 결재 당시 보존된 기록':'기존 종결 기록')+'을 출력한 것입니다.</p></body></html>');win.document.close();win.document.getElementById('print').onclick=()=>win.print();
+   win.document.open();win.document.write('<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+e(r.documentNumber||'기존 종결 사고기록')+'</title><style>@page{size:A4;margin:14mm}*{box-sizing:border-box}body{font:14px/1.6 Arial,"Malgun Gothic",sans-serif;color:#182f42;margin:20px;overflow-wrap:anywhere}h1{font-size:24px}h3{font-size:17px;background:#eaf3fa;padding:8px}.report410-record-row{display:grid;grid-template-columns:145px 1fr;border-bottom:2px solid #70889e;padding:7px;white-space:pre-wrap}.report410-record-row b{padding-right:12px}.report410-stage{margin:18px 0}.report410-section{margin:12px 0}.report410-section-head{font-weight:bold;padding:5px 0;border-bottom:2px solid #54718b;break-after:avoid}.report410-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.report410-wide{grid-column:1/-1}.lbl,.report410-check{display:block;margin:6px 0;break-inside:avoid}.lbl>span,.report410-check>span{display:block;font-size:12px;font-weight:bold;color:#486275}.report410-read-value{white-space:pre-wrap;padding:4px 0;border-bottom:2px solid #70889e;min-height:25px}.report410-record-row{break-inside:avoid}.report410-cost-value,.inc411-cost-fact th,.inc411-cost-fact td{font-weight:700}small{font-size:12px}@media screen and (max-width:500px){body{margin:12px}.report410-grid{display:block}.report410-record-row{grid-template-columns:105px 1fr}}img{max-width:100%;max-height:220mm;object-fit:contain}table{width:100%;border-collapse:collapse}th,td{border:2px solid #54718b;padding:8px;text-align:left}tr,img{break-inside:avoid}button{padding:12px;margin:4px;cursor:pointer}.attach-open411,.attach-remove411,iframe{display:none}.attach-grid411{display:block}.attach-card411{margin:10px 0}.attach-file411{border:1px solid #ddd;padding:8px}@media print{body{margin:0}.print-tools{display:none}h3{break-after:avoid}a{color:inherit}}'+(window.ENLApprovalSheet?.css||'')+'</style></head><body><div class="print-tools"><button id="print" disabled>사진 불러오는 중</button><p>인쇄 대상에서 PDF 저장을 선택하세요. PDF 첨부파일은 원본 파일을 별도로 확인해 주세요.</p></div>'+signatures(record,reads)+'<h1>이앤엘 사고 종결보고서</h1><p>문서번호: '+e(r.documentNumber||'기존 종결기록 (자동채번 시행 전)')+'<br>종결일시: '+e(time(record.closedAt))+'</p>'+report+'<p>이 문서는 '+(r.archived?'최종 결재 당시 보존된 기록':'기존 종결 기록')+'을 출력한 것입니다.</p></body></html>');win.document.close();win.document.getElementById('print').onclick=()=>win.print();
    try{window.ENLApprovalSheet.fillInk(win.document,r.ink)}
    catch{win.document.body.textContent='전자서명을 불러오지 못해 인쇄를 보류했습니다. 이 창을 닫고 보고서를 다시 열어 주세요.';return}
    const all=[...(record.photos||[]),...(record.supplement?.attachments||[]),...(record.corrective?.afterPhotos||[])];
@@ -395,7 +438,11 @@
  [data-executive-record] .talk-panel{margin:12px 0;padding:12px;background:#f6faff;border:1px solid #c4dbed;border-radius:12px;color:#193c5c;font-size:14px;line-height:1.55;overflow-wrap:anywhere;scroll-margin:80px}
  .talk-panel summary{font-weight:750;color:#145486;cursor:pointer;padding:6px 0;margin:0}
  .talk-panel .talk-person{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;border-bottom:1px solid #d8e4ef;padding:8px 0}
- .talk-panel strong{font-size:13px;white-space:nowrap}
+ .talk-panel strong{font-size:13px;white-space:normal}
+ [data-executive-record] .talk-panel .talk-person{border-bottom:2px solid #70889e;padding:10px 0}
+ [data-executive-record] .talk-panel .talk-person small{width:100%;font-size:13px;color:#41556a}
+ [data-executive-record] .talk-panel .talk-person button{width:auto;padding:8px 14px;border-radius:8px;color:white;background:#11578e;border:0;cursor:pointer}
+ [data-executive-record] .talk-panel .talk-person button:disabled{opacity:.6}
  [data-executive-record] .talk-panel button{max-width:100%;width:100%;box-sizing:border-box;margin:6px 0;min-height:44px;font-size:16px}
  .talk-panel [role=status]:last-child{color:#9c321d}
  .talk-panel small{display:block}
