@@ -167,7 +167,7 @@
   const modal=root.tagName==='DIALOG';
   root.classList.add('enl-sign-box');
   const q=s=>root.querySelector(s);
-  let busy=false,expires,changed=false,signed=false;
+  let busy=false,expires,changed=false,signed=false,transferShown=false;
   const alive=()=>root.isConnected&&(!modal||root.open);
   function clear(){clearTimeout(expires);release();root.replaceChildren()}
   if(modal){
@@ -337,6 +337,23 @@
    q('[data-original]').onclick=()=>original(snapshot);
    q('[data-finish]').onclick=exitSign;
   }
+  function showTransferNotice(doc){
+   if(transferShown||doc.previouslyApprovedTransfer!==true)return;
+   const at=when(Object.fromEntries(doc.fields)['발생 일시'],doc.timeUnknown);
+   const {panel,close}=openLayer('기결재 사고 이관 안내','sig-transfer',()=>{},'확인');
+   const dialog=panel.closest('dialog'),ok=dialog.querySelector('button');
+   dialog.setAttribute('aria-describedby','sig-transfer-description');
+   panel.id='sig-transfer-description';
+   panel.innerHTML='<h2>과거에 발생했던 사고내용입니다.</h2>'+
+    '<p>이미 결재가 완료된 사고보고서를 통합앱으로 이관한 건입니다.</p>'+
+    (at?'<div>사고 발생일시 <b>'+esc(at)+'</b></div>':'');
+   panel.append(ok);
+   ok.focus({preventScroll:true});
+   dialog.addEventListener('keydown',e=>{
+    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close()}
+   });
+   transferShown=true;
+  }
   function review(data){
    const exec=['executive','president'].includes(data.stage);
    const duty={author:data.substitute?'작성 (소장 대행)':'작성',chief:'확인',safety:'검토',executive:'경영진 결재',president:'최종결재'}[data.stage];
@@ -364,6 +381,7 @@
     const label=()=>{submit.textContent=decision()==='reject'?'반려 서명 완료':'승인 서명 완료';submit.classList.toggle('reject',decision()==='reject')};
     select.onchange=()=>{pen.reset();check.checked=false;label()};label();
    }
+   showTransferNotice(data.document);
    submit.onclick=()=>{
     if(!check.checked){check.focus();return warn('내용을 확인한 뒤 서명 동의란에 체크해 주세요.')}
     if(decision()==='reject'&&!reason.value.trim()){reason.focus();return warn('반려 사유를 입력해 주세요.')}

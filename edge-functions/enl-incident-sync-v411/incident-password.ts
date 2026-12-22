@@ -128,7 +128,10 @@ export async function passwordFlow(sql:any,b:any,env:any,closing:any,executive:a
    await t`update private.enl_signature_limits set failures=0,blocked_until=null where account_key=${k}`;
   }
   const version=grant?.source_version??d._syncVersion;
-  const [source]=await t`select private.enl_talk_document(payload,${String(version)})::text as original from public.enl_incident_active where incident_id=${d.id}`;
+  const [source]=await t`select private.enl_talk_document(payload,${String(version)})::text as original,
+    exists(select 1 from private.enl_preapproved_transfers x where x.incident_id=a.incident_id)
+    and (a.payload#>>'{bulkInvalidation,active}') is distinct from 'true' as preapproved
+    from public.enl_incident_active a where a.incident_id=${d.id}`;
   if(!source?.original)badPW();
   const digest=await hashPW(source.original);
   if(grant&&grant.source_hash!==digest)badPW();
@@ -159,7 +162,7 @@ export async function passwordFlow(sql:any,b:any,env:any,closing:any,executive:a
     hqUpload=!!audit;
    }
    return {grant:ticket,stage,substitute:!!current.route?.substitute,site:current.site_name,person:actor.name,position:actor.position,
-    terms:prior?null:terms,termsId:fingerprint,document:signDocument(report,hqUpload),
+    terms:prior?null:terms,termsId:fingerprint,document:{...signDocument(report,hqUpload),previouslyApprovedTransfer:source.preapproved===true},
     note:stage==='safety'?d.officialRecord.signRequest.approvalNote||'':''};
   }
   if(!(globalThis as any).ENLSignature.matches(user.name,b.signatureStyle,b.ink)||b.confirm!==true||b.termsId!==fingerprint||(!prior&&b.consent!==true))badPW('signature_confirm',400);

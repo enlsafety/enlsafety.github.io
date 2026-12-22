@@ -35,25 +35,6 @@
  }
  document.addEventListener('pointerover',prefetchReads,{passive:true});
  document.addEventListener('focusin',prefetchReads);
- function needsTransferNotice(i){
-  const historical=!!i.pastReport||i.historicalImport?.enabled===true||['historical_manual','historical_transfer'].includes(i.recordMode)||i.historicalTransfer?.mode==='historical_transfer';
-  const c=i.corrective||{},plan=!!(String(c.planDetail||'').trim()||c.planAt);
-  const action=!!c.submittedAt||!!String(c.actionDetail||'').trim()&&['submitted','rejected','approved','in_progress','completed'].includes(c.status);
-  return historical&&!i.bulkInvalidation?.active&&!(plan&&action);
- }
- function showTransferNotice(modal,i){
-  const existing=modal.querySelector('[data-transfer-notice]');
-  if(!needsTransferNotice(i)){existing?.close();existing?.remove();return;}
-  if(modal.dataset.transferNoticeSeen===String(i.id))return;
-  modal.dataset.transferNoticeSeen=String(i.id);
-  const notice=document.createElement('dialog');notice.dataset.transferNotice='';notice.className='enl-transfer-notice';
-  notice.setAttribute('aria-labelledby','enlTransferNoticeTitle');
-  notice.innerHTML='<h3 id="enlTransferNoticeTitle">과거사고 이관 안내</h3><p>이 사고는 기 결재 완료 후 이관된 사고내용입니다.</p><button type="button" class="primary">확인</button>';
-  const previous=document.activeElement,dismiss=()=>{notice.close();notice.remove();if(previous?.isConnected)previous.focus();};
-  notice.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();dismiss();}},true);
-  notice.addEventListener('cancel',event=>{event.preventDefault();dismiss();});notice.querySelector('button').onclick=dismiss;
-  modal.appendChild(notice);notice.showModal();
- }
  function recallControl(i){
   const container=document.createElement('details');
   container.innerHTML='<summary>결재 회수</summary><form data-approval-recall><p>재발방지조치 확인 단계로 돌아갑니다. 재상신하면 경영진이 새로 결재합니다.</p><label>회수 사유 <input name="reason" required maxlength="1000" autocomplete="off"></label><button type="submit" class="secondary">결재 회수하기</button><p role="status"></p></form>';
@@ -373,7 +354,6 @@
   const modal=document.querySelector('#modalRoot .modal');if(!modal)return;
   const id=modal.dataset.incidentView||modal.dataset.cumulativeIncident||modal.dataset.wf440Incident||modal.querySelector('[data-lifecycle-final]')?.dataset.lifecycleFinal;
   const i=(data.incidents||[]).find(x=>String(x.id)===String(id));if(!i)return;
-  showTransferNotice(modal,i);
   const sig=i.id+':'+i._syncVersion+':'+u.id;
   if(modal.dataset.executiveSignature===sig){
    // Comments and revision history can mount after the report.
@@ -451,10 +431,6 @@
  
  [data-executive-record] details:has([data-approval-recall])>summary{cursor:pointer;font-weight:700;padding:12px 0;color:#254d73}
  [data-approval-recall] label{display:block}[data-approval-recall] input{display:block;box-sizing:border-box;width:100%;min-height:42px}
- .enl-transfer-notice{box-sizing:border-box;width:min(420px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;padding:24px;border:1px solid #b8ccdc;border-radius:16px;box-shadow:0 18px 60px #173b6640;color:#173b66;background:#fff}
- .enl-transfer-notice::backdrop{background:#173b6659}.enl-transfer-notice h3{margin:0 0 14px;font-size:18px}.enl-transfer-notice p{margin:0 0 20px;font-size:16px;line-height:1.7;word-break:keep-all}.enl-transfer-notice button{width:100%;min-height:44px}
- @media print{.enl-transfer-notice{display:none}}
-
  #view [data-exec-mark]{--exec-accent:#626b75;--exec-line:#a3acb4;--exec-bg:#f7f8fa;border:2px solid var(--exec-line);background:var(--exec-bg)}
  #view [data-exec-mark="required"]{--exec-accent:#b4232c;--exec-line:#b4232c;--exec-bg:#fff8f8}
  #view [data-exec-mark="signed"],#view [data-exec-mark="completed"]{--exec-accent:#187548;--exec-line:#a8cdb9;--exec-bg:#f5fbf7}
