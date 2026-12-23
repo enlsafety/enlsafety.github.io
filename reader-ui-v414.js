@@ -1,6 +1,8 @@
 /* E&L Accident Report App v4.1.4 - manager/executive read-only navigation */
 (function(){
   'use strict';
+  // The shared app shell owns all HQ routes. Only older shells need this fallback.
+  if(typeof window.enlRenderHqHome==='function')return;
   const VERSION='4.4.37-hq-dashboard1';
   const roleNorm=v=>String(v||'')==='final'?'manager':String(v||'');
   const isReader=u=>['manager','executive'].includes(roleNorm(u?.role));

@@ -398,7 +398,7 @@
     stats.querySelector('.wf440-reader-pending')?.remove();
     if(!arr.length)return;
     const box=document.createElement('section');box.className='wf440-reader-pending';
-    const work=new Map(isSafety(u)?arr.map(i=>[String(i.id),window.enlSafetyWork?.(i).report]).filter(([,task])=>task):[]);
+    const work=new Map(arr.map(i=>[String(i.id),window.enlSafetyWork?.(i).report]).filter(([,task])=>task));
     box.innerHTML=`<h3>즉시보고 · 보완 진행 중 ${arr.length}건</h3>${work.size?`<span class="task-chip">표시된 사고 중 검토 필요 ${work.size}건</span>`:''}<div class="wf440-reader-pending-list">${arr.map(i=>`<button type="button" class="${work.has(String(i.id))?'task-required':''}" data-wf440-reader-open="${ex(i.id)}"><b>${ex(siteName(i.siteId))} · ${ex(work.get(String(i.id))||stateLabel(i))}</b><small>${ex(String(i.occurredAt||'').slice(0,16).replace('T',' '))} · ${ex(i.eventType||'사고')}</small></button>`).join('')}</div>`;stats.insertBefore(box,stats.children[1]||null);
     box.querySelectorAll('[data-wf440-reader-open]').forEach(b=>b.onclick=()=>window.enlOpenIncidentReview?.(b.dataset.wf440ReaderOpen,isSafety(u),u));
   }

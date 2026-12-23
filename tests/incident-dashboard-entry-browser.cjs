@@ -29,10 +29,19 @@ async function verify(engine,mobile) {
    const sections=await p.locator('.stats426-head,.analysis-dashboard-context,.analysis-dashboard-cost,[data-analysis-month-card]').evaluateAll(els=>els.map(el=>({name:el.textContent,top:el.getBoundingClientRect().top})));
    assert.equal(sections.length,4);
    assert.ok(sections.every((s,i)=>!i||s.top>sections[i-1].top),'dashboard, summary, costs, monthly sections in order');
-   for(const view of ['home','incidents','closed','stats']){
+   const navKeys=['stats','home','report','incidents','actions','approval-wait','closed','analysis'];
+   const menu=p.locator('.shell411-nav');
+   const keys=()=>menu.locator('button').evaluateAll(nodes=>nodes.map(b=>b.hasAttribute('data-lifecycle-closed')?'closed':b.dataset.shellView));
+   const expected={home:'.shell411-stat',incidents:'.shell411-filter-head',actions:'#prev429Status','approval-wait':'.shell411-filter-head',closed:'[data-closed-site]',analysis:'[data-analysis-year]',stats:'.stats426-head'};
+   for(const view of Object.keys(expected)){
+    assert.deepEqual(await keys(),navKeys);
+    assert.equal(await menu.locator('[data-shell-view=report]').isDisabled(),role!=='safety');
     await p.locator(view==='closed'?'[data-lifecycle-closed]':'[data-shell-view="'+view+'"]').click();
     await p.waitForFunction(view=>currentView===view,view);
     await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    await p.locator('#view '+expected[view]).first().waitFor();
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),role+' '+view+' fits screen');
+    if(role!=='safety')assert.equal(await p.locator('#prev429PlanForm,#prev429ReviewForm,#unifiedReportForm,[data-goal-form]').count(),0);
     assert.equal(await p.locator('[data-executive-queue]').count(),0,'no personal approval block on '+view);
     assert.equal(await p.getByRole('heading',{name:/내 결재|경영진 결재현황/}).count(),0);
    }

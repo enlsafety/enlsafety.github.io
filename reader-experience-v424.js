@@ -81,8 +81,8 @@
   window.enlReaderAttention=readerAttention;
   function readerIncidentBadges(u){
     const {pending,unread,queues,total}=readerAttention(u);
-    for(const row of document.querySelectorAll('#view :is(button[data-inc-id],button[data-safety-inc],button[data-reader-open],button[data-stats-inc],button[data-lifecycle-open],button[data-analysis-incident])')){
-      const d=row.dataset,id=d.incId||d.safetyInc||d.readerOpen||d.statsInc||d.lifecycleOpen||d.analysisIncident;
+    for(const row of document.querySelectorAll('#view :is(button[data-inc-id],button[data-safety-inc],button[data-reader-open],button[data-stats-inc],button[data-lifecycle-open],button[data-analysis-incident],button[data-prev-open])')){
+      const d=row.dataset,id=d.incId||d.safetyInc||d.readerOpen||d.statsInc||d.lifecycleOpen||d.analysisIncident||d.prevOpen;
       row.toggleAttribute('data-unread-report',unread.has(id));
       dot(row,unread.has(id),'아직 열람하지 않은 사고보고');
     }
@@ -92,14 +92,14 @@
       dot(btn,false);
       navCount(btn,view==='stats'||view==='home'?total:queues.get(view),'미확인 또는 본인 결재 필요');
     }
-    for(const card of document.querySelectorAll('#view [data-stats-filter],#view [data-safety-status]')){
+    for(const card of document.querySelectorAll('#view [data-stats-filter]')){
       if(!card.readerReportIds)continue;
       const count=card.readerReportIds.reduce((n,id)=>n+Number(pending.has(id)),0);
       navCount(card.querySelector(':scope > span:first-of-type')||card,count,'미확인 또는 본인 결재 필요');
     }
   }
   function safetyHasPlan(i){
-    const c=i?.corrective||{};return !!String(c.planDetail||'').trim()||!!c.planAt;
+    const c=i?.corrective||{};return !!String(c.planDetail||'').trim()||!!c.planAt||['planned','in_progress','submitted','rejected','approved'].includes(c.status);
   }
   function safetyWork(i){
     if(!i||i.bulkInvalidation?.active||historicalClosed(i))return {};
@@ -174,7 +174,6 @@
 
   function refreshNav(){
     const u=currentUser?.();if(!u)return;normalizeNavActive();
-    document.querySelector('.shell411-nav')?.classList.toggle('reader-nav',isReader(u)&&(currentView!=='home'||roleNorm(u.role)==='manager'));
     if(isReader(u)){readerIncidentBadges(u);refreshReaderInquiry(u,false)}
     else if(roleNorm(u.role)==='safety')safetyActionBadges(u);
   }

@@ -858,14 +858,8 @@
 .platform-hub .hub-event-row .hub-event-status{order:3;flex:none;min-width:3.25em;text-align:center;font-size:12px;line-height:1.6;font-weight:600;color:#536373;background:#edf1f5;border-radius:4px}
 .platform-hub .hub-event-row .hub-event-status.is-complete{color:#146345;background:#e5f5eb}
 
-@media(max-width:900px), (pointer:coarse) and (max-height:540px){
- .safety-ui #app .main>.shell411-nav.reader-nav:not(:empty){grid-template-columns:repeat(auto-fit,minmax(min(100%,112px),1fr))!important}
- .safety-ui #app .main>.shell411-nav.reader-nav button{font-size:clamp(12px,1.65vw,13px);gap:4px;padding:6px 3px;overflow-wrap:anywhere}
- .safety-ui #app .main>.shell411-nav.reader-nav button:has(>.enl424-nav-count){padding-right:25px}
- .safety-ui #app .main>.shell411-nav.reader-nav .enl424-nav-count{top:-3px;right:-1px}
-}
 @media(max-width:600px){
- .safety-ui #app .main:has(>.reader-nav) .incident-overview .stats426-cards{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ .safety-ui #app .main .incident-overview .stats426-cards{grid-template-columns:repeat(2,minmax(0,1fr))!important}
 }
 
 /* Personal approval queue and the safety manager's consolidated notice. */

@@ -53,7 +53,7 @@ const {tab,noOverflow}=require('./field-entry-table-browser.cjs');
    for(const view of ['home','stats']){
     await p.click('[data-shell-view="'+view+'"]');
     const cards=p.locator('#view :is(.stats426-card[data-stats-filter],[data-safety-status])');
-    if(view==='home'&&exec){
+    if(view==='home'){
       assert.equal(await cards.locator('.enl424-nav-count').count(),0);
       assert.deepEqual(await cards.locator('.task-chip').allTextContents(),['처리 필요 1건','처리 필요 1건']);
       assert.ok(await p.locator('[data-shell-view=report]').isDisabled());
@@ -73,7 +73,7 @@ const {tab,noOverflow}=require('./field-entry-table-browser.cjs');
    }
    assert.equal(read.size,0);
    const open=async(id,menu)=>{
-    await p.click(menu);const row=p.locator('[data-inc-id="'+id+'"],[data-lifecycle-open="'+id+'"]').first();
+    await p.click(menu);const row=p.locator('[data-inc-id="'+id+'"],[data-prev-open="'+id+'"],[data-lifecycle-open="'+id+'"]').first();
     await row.click();await p.waitForSelector('#modalRoot .modal');
     await p.locator('#modalRoot [data-approval-sheet]').waitFor();
     assert.equal(await p.locator('[data-hq-readers],[data-reader-person]').count(),0);

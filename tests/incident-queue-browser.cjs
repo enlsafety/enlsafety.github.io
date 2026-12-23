@@ -61,8 +61,10 @@ async function checkPreventionFilter(p,items,role){
   assert.deepEqual(await ids(),['in_progress','unplanned','rejected']);
   await p.evaluate(()=>renderShell(currentUser()));
   assert.equal(await site.inputValue(),'s01');
-  if(role==='safety'){
+  {
     const status=p.locator('#prev429Status');
+    await status.selectOption('planned');
+    assert.deepEqual(await ids(),[]);
     await status.selectOption('in_progress');
     assert.deepEqual(await ids(),['in_progress']);
     await status.selectOption('');
@@ -86,6 +88,9 @@ async function check(browser,role,width){
       actionDetail:'1. 보행 통로를 구획했다.\n2. 입구에 안내 표지를 설치했다.',actionCompletedDate:'2026-10-30',
       afterPhotos:[{name:'조치 사진.png',mime:'image/png',dataUrl:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jWZkAAAAASUVORK5CYII='}]});
   }
+  if(role!=='safety')for(const i of dataset){
+    if(i.corrective&&i.corrective.status!=='approved')i.corrective={status:i.corrective.status};
+  }
   const {p,c}=await tab(browser,width,role,dataset);
   try{
     await p.waitForFunction(()=>data.incidents.some(i=>i.id==='historical'));
@@ -96,16 +101,22 @@ async function check(browser,role,width){
     assert.equal(await button('approval-wait').evaluate(n=>n.nextElementSibling.hasAttribute('data-lifecycle-closed')),true);
     for(const [key,expected] of Object.entries(queues)){
       await button(key).click();
-      const sel=key==='closed'?'[data-lifecycle-open]':role==='safety'&&key==='actions'?'[data-prev-card]':'[data-inc-id]';
+      const sel=key==='closed'?'[data-lifecycle-open]':key==='actions'?'[data-prev-card]':'[data-inc-id]';
       const items=p.locator('#view '+sel);
       await items.first().waitFor({state:'attached'});
       assert.deepEqual((await items.evaluateAll(ns=>ns.map(n=>n.dataset.incId||n.dataset.prevCard||n.dataset.lifecycleOpen))).sort(),[...expected].sort(),role+' '+key);
-      if(key==='actions')await checkPreventionFilter(p,items,role);
+      if(key==='actions'){
+        await checkPreventionFilter(p,items,role);
+        assert.equal(await items.locator('.task-chip').count(),3);
+        const plan=items.filter({has:p.locator('[data-prev-open="planned"]')});
+        assert.equal(await plan.locator('.prev429-plan span').innerText(),role==='safety'?'검수 계획':'열람 제한');
+        assert.ok(await plan.locator('.prev429-flow span:nth-child(2).done').count());
+      }
       await noOverflow(p);
       if(key==='actions'||key==='approval-wait'){
-        await (key==='actions'&&role==='safety'?p.locator('[data-prev-open="unplanned"]'):items.first()).click();
+        await (key==='actions'?p.locator('[data-prev-open="unplanned"]'):items.first()).click();
         const modal=p.locator('#modalRoot .modal');await modal.waitFor();
-        if(role==='manager')assert.equal(await modal.locator('#prev429PlanForm, #prev429ReviewForm').count(),0);
+        if(role!=='safety')assert.equal(await modal.locator('#prev429PlanForm, #prev429ReviewForm').count(),0);
         if(key==='approval-wait'){
           await modal.locator('[data-executive-record]').waitFor();
           const summary=modal.locator('[data-incident-summary]').first();

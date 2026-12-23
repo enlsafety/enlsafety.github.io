@@ -165,8 +165,10 @@
     `;document.head.appendChild(s);
   }
 
+  // Readers receive the workflow state without the unpublished plan body.
+  const planRecorded=c=>hasPlan(c)||['planned','in_progress','submitted','rejected','approved'].includes(c?.status);
   function flowHtml(i){
-    const c=i?.corrective||{},accepted=reportAccepted(i),plan=hasPlan(c),fieldDone=['submitted','rejected','approved'].includes(String(c.status||'')),closed=isFinalized(i);
+    const c=i?.corrective||{},accepted=reportAccepted(i),plan=planRecorded(c),fieldDone=['submitted','rejected','approved'].includes(String(c.status||'')),closed=isFinalized(i);
     const steps=[['접수완료',accepted],['재발방지계획',plan],['재발방지조치 등록',fieldDone],['작성 · 확인 · 검토',String(c.status||'')==='approved'],['경영진 결재',i.executiveApproval?.state==='approved'],['종결',closed]];
     let currentFound=false;
     return `<div class="prev429-flow">${steps.map(([label,done])=>{let cls=done?'done':'';if(!done&&!currentFound){cls='on';currentFound=true}return `<span class="${cls}">${ex(label)}</span>`}).join('')}</div>`;
@@ -196,7 +198,7 @@
   }
 
   function eligibleForAction(u){
-    let arr=[...(data?.incidents||[])].filter(reportAccepted);if(isField(u)){arr=arr.filter(i=>sameSite(i,u));if(!isSiteManager(u))arr=arr.filter(i=>isAuthor(i,u))}if(isReader(u))arr=arr.filter(i=>String(i.corrective?.status||'')==='approved');return arr.sort(isSafety(u)?window.enlPreventionList.newestOccurrence:(a,b)=>new Date(b.occurredAt||0)-new Date(a.occurredAt||0));
+    let arr=[...(data?.incidents||[])].filter(reportAccepted);if(isField(u)){arr=arr.filter(i=>sameSite(i,u));if(!isSiteManager(u))arr=arr.filter(i=>isAuthor(i,u))}return arr.sort(isSafety(u)||isReader(u)?window.enlPreventionList.newestOccurrence:(a,b)=>new Date(b.occurredAt||0)-new Date(a.occurredAt||0));
   }
 
   // Keep the home total identical to the field action list and its access scope.
@@ -205,21 +207,27 @@
   function cardHtml(i,u){
     const c=i?.corrective||{},q=quick(i),rejected=String(c.status||'')==='rejected',plan=hasPlan(c),action=text(c.actionDetail),safety=isSafety(u),field=isField(u),reader=isReader(u);let button='상세 확인',disabled=false;
     if(safety){if(isFinalized(i))button='종결 내용 확인';else if(c.status==='submitted')button=window.ENLApprovalSheet.nextLabel(i)+' · 조치결과 보기';else if(!plan)button='재발방지계획 등록';else if(c.status==='rejected')button='보완조치 대기';else button='재발방지계획 확인·수정'}
-    else if(field){if(!plan){button='안전관리자 계획 수립대기';disabled=true}else if(c.status==='submitted'){button=window.ENLApprovalSheet.nextLabel(i)+' · 조치결과 보기'}else if(c.status==='approved')button='확인완료 내용 보기';else if(c.status==='rejected')button='보완 후 다시 제출';else if(action)button='재발방지조치 수정·제출';else button='재발방지조치 등록'}else if(reader)button='재발방지조치 확인';
-    const work=safety?window.enlSafetyWork?.(i):null,needed=work?.plan||work?.review;
-    return `<article class="prev429-card ${needed?'task-required':''} ${rejected?'rejected':''}" data-prev-card="${ex(i.id)}"><div class="prev429-top"><div class="prev429-meta">${typeof categoryBadge==='function'?categoryBadge(i.category):''}${typeof statusBadge==='function'?statusBadge(i.status):''}${preventionBadge(i)}</div><span>${ex(q.when||'')}</span></div><h3>${ex(q.site||siteName(i.siteId))} · ${ex(q.headline||i.eventType||'사고')}</h3>${overview(i)}${flowHtml(i)}${rejected&&c.reviewNote?`<div class="prev429-reject"><b>안전관리자 보완요청</b><br>${ex(c.reviewNote)}</div>`:''}${!plan&&field?'<div class="prev429-wait">안전관리자가 사고 접수 후 재발방지계획을 수립하면 현장에서 조치내용을 등록할 수 있습니다.</div>':''}<div class="prev429-grid"><div><b>원인 분석</b><span>${ex(window.ENLIncidentCause.text(i))}</span></div><div><b>담당 / 완료목표</b><span>${ex(c.ownerName||'미지정')} · ${ex(c.dueDate||'미지정')}</span></div><div class="prev429-plan"><b>안전관리자 재발방지계획</b><span>${ex(c.planDetail||'미등록')}</span></div><div class="prev429-action"><b>현장 재발방지조치</b><span>${ex(c.actionDetail||'미등록')}</span></div></div><div class="prev429-actions">${needed?'<span class="task-chip">처리 필요</span>':''}<button type="button" class="primary" data-prev-open="${ex(i.id)}" ${disabled?'disabled':''}>${ex(button)}</button></div></article>`;
+    else if(field){if(!plan){button='안전관리자 계획 수립대기';disabled=true}else if(c.status==='submitted'){button=window.ENLApprovalSheet.nextLabel(i)+' · 조치결과 보기'}else if(c.status==='approved')button='확인완료 내용 보기';else if(c.status==='rejected')button='보완 후 다시 제출';else if(action)button='재발방지조치 수정·제출';else button='재발방지조치 등록'}else if(reader)button='사고보고서 보기';
+    const work=safety||reader?window.enlSafetyWork?.(i):null,needed=work?.plan||work?.review;
+    const restricted=reader&&c.status!=='approved'&&planRecorded(c);
+    const owner=restricted?'열람 제한':(c.ownerName||'미지정')+' · '+(c.dueDate||'미지정');
+    return `<article class="prev429-card ${needed?'task-required':''} ${rejected?'rejected':''}" data-prev-card="${ex(i.id)}"><div class="prev429-top"><div class="prev429-meta">${typeof categoryBadge==='function'?categoryBadge(i.category):''}${typeof statusBadge==='function'?statusBadge(i.status):''}${preventionBadge(i)}</div><span>${ex(q.when||'')}</span></div><h3>${ex(q.site||siteName(i.siteId))} · ${ex(q.headline||i.eventType||'사고')}</h3>${overview(i)}${flowHtml(i)}${rejected&&!restricted&&c.reviewNote?`<div class="prev429-reject"><b>안전관리자 보완요청</b><br>${ex(c.reviewNote)}</div>`:''}${!plan&&field?'<div class="prev429-wait">안전관리자가 사고 접수 후 재발방지계획을 수립하면 현장에서 조치내용을 등록할 수 있습니다.</div>':''}<div class="prev429-grid"><div><b>원인 분석</b><span>${ex(window.ENLIncidentCause.text(i))}</span></div><div><b>담당 / 완료목표</b><span>${ex(owner)}</span></div><div class="prev429-plan"><b>안전관리자 재발방지계획</b><span>${ex(restricted?'열람 제한':c.planDetail||'미등록')}</span></div><div class="prev429-action"><b>현장 재발방지조치</b><span>${ex(restricted?'열람 제한':c.actionDetail||'미등록')}</span></div></div><div class="prev429-actions">${needed?'<span class="task-chip">처리 필요</span>':''}<button type="button" class="primary" data-prev-open="${ex(i.id)}" ${disabled?'disabled':''}>${ex(button)}</button></div></article>`;
   }
 
-  function filterMatches(i,status){const c=i?.corrective||{},s=String(c.status||'');if(!status)return true;if(status==='plan_missing')return !hasPlan(c);if(status==='planned')return hasPlan(c)&&(!s||s==='planned');return s===status}
+  function filterMatches(i,status){const c=i?.corrective||{},s=String(c.status||'');if(!status)return true;if(status==='plan_missing')return !planRecorded(c);if(status==='planned')return planRecorded(c)&&(!s||s==='planned');return s===status}
 
   function renderUnifiedActions429(root,u){
-    ensureCss();const reader=isReader(u),safety=isSafety(u),eligible=eligibleForAction(u),base=safety?eligible.filter(i=>window.enlIncidentQueue(i)==='actions'):eligible,preset={...actionFilter};const heading=preset.title||(reader?'확인완료 재발방지조치':safety?'재발방지계획 및 조치':'재발방지조치'),description=reader?'안전관리자가 최종 확인한 재발방지조치만 조회합니다.':safety?'사고보고가 승인된 건의 계획을 수립하고 현장 조치를 검토합니다.':'안전관리자가 수립한 재발방지계획에 따라 조치하고 결과를 등록합니다.';
-    root.innerHTML=`<section class="panel"><div class="section-head"><div><div class="ey">RECURRENCE PREVENTION</div><h2>${ex(heading)}</h2><p>${ex(description)}</p></div></div>${reader?'':`<div class="toolbar"><div class="left">${isField(u)?'':window.enlPreventionList.siteSelect(base,preset.siteId)}<select id="prev429Status" aria-label="세부 진행상태"><option value="" ${!preset.status?'selected':''}>전체 세부 상태</option><option value="plan_missing" ${preset.status==='plan_missing'?'selected':''}>계획 수립대기</option><option value="planned" ${preset.status==='planned'?'selected':''}>재발방지조치 대기</option><option value="in_progress" ${preset.status==='in_progress'?'selected':''}>현장 작성중</option><option value="submitted" ${preset.status==='submitted'?'selected':''}>안전관리자 확인대기</option><option value="rejected" ${preset.status==='rejected'?'selected':''}>보완요청</option>${safety?'':`<option value="approved" ${preset.status==='approved'?'selected':''}>확인완료</option>`}</select></div></div>`}${safety?'<div data-prevention-stages></div><p role="status" data-prevention-count></p>':''}<div id="prev429List" class="prev429-list"></div></section>`;
+    ensureCss();
+    const hq=isSafety(u)||isReader(u),eligible=eligibleForAction(u);
+    const base=hq?eligible.filter(i=>window.enlIncidentQueue(i)==='actions'):eligible,preset={...actionFilter};
+    const heading=preset.title||(hq?'재발방지계획 및 조치':'재발방지조치');
+    const description=hq?'사고보고가 승인된 건의 계획과 현장 조치 진행상태를 확인합니다.':'안전관리자가 수립한 재발방지계획에 따라 조치하고 결과를 등록합니다.';
+    root.innerHTML=`<section class="panel"><div class="section-head"><div><div class="ey">RECURRENCE PREVENTION</div><h2>${ex(heading)}</h2><p>${ex(description)}</p></div></div><div class="toolbar"><div class="left">${isField(u)?'':window.enlPreventionList.siteSelect(base,preset.siteId)}<select id="prev429Status" aria-label="세부 진행상태"><option value="" ${!preset.status?'selected':''}>전체 세부 상태</option><option value="plan_missing" ${preset.status==='plan_missing'?'selected':''}>계획 수립대기</option><option value="planned" ${preset.status==='planned'?'selected':''}>재발방지조치 대기</option><option value="in_progress" ${preset.status==='in_progress'?'selected':''}>현장 작성중</option><option value="submitted" ${preset.status==='submitted'?'selected':''}>안전관리자 확인대기</option><option value="rejected" ${preset.status==='rejected'?'selected':''}>보완요청</option>${hq?'':`<option value="approved" ${preset.status==='approved'?'selected':''}>확인완료</option>`}</select></div></div>${hq?'<div data-prevention-stages></div><p role="status" data-prevention-count></p>':''}<div id="prev429List" class="prev429-list"></div></section>`;
     const siteSelect=root.querySelector('#prev429Site'),statusSelect=root.querySelector('#prev429Status');
     const stageGroup=root.querySelector('[data-prevention-stages]');
     let stage=preset.stage||'';
     const refresh=()=>{
-      const site=siteSelect?.value||'',status=reader?'approved':statusSelect?.value;
+      const site=siteSelect?.value||'',status=statusSelect?.value;
       const siteRows=site?base.filter(i=>String(i.siteId)===site):base;
       let rows=siteRows;
       if(stageGroup){
@@ -280,7 +288,7 @@
     finally{form.dataset.saving='0';buttons.forEach(b=>b.disabled=false);}
   }
   function openReadOnly(i,u){
-    if(u?.role==='executive'&&window.enlOpenIncidentReview)return window.enlOpenIncidentReview(i.id,false,u);
+    if(isReader(u)&&window.enlOpenIncidentReview)return window.enlOpenIncidentReview(i.id,false,u);
     openModal(modalHead(i,'사고 경위서')+(window.enlIncidentSummaryHtml?.(i,{includeOriginal:isSafety(u)||isField(u)})||overview(i))+historyHtml(i.corrective||{}));
     mountDocument(i,'[data-incident-summary]');
   }

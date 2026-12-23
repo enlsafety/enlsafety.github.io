@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>근로자 전자서명 미리보기 | 이앤엘</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eff5fa;color:#112e4b;font:16px/1.5 system-ui,sans-serif;word-break:keep-all}
+main{max-width:960px;margin:auto;padding:clamp(12px,4vw,48px) 18px calc(22px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;gap:10px;margin-bottom:22px}
+header img{width:38px;border-radius:9px}
+h1{font-size:19px;letter-spacing:-.05em;margin:0}header small{margin-left:auto;font-weight:650;color:#215886}
+article{display:grid;grid-template-columns:1fr minmax(320px,42%);gap:7%;align-items:start}
+section{position:sticky;top:30px;padding:24px 0}
+nav{display:flex;background:#dfeaf4;padding:4px;border-radius:13px;gap:4px}
+a,button{color:inherit;font:inherit;font-weight:700;cursor:pointer}
+a{text-decoration:none}
+nav a{text-align:center;padding:11px 2px;flex:1;color:#3e5972;border-radius:10px;font-size:15px}
+nav a[aria-current]{background:white;color:#0954a4;box-shadow:0 1px 5px #153c651c}
+#count{font-weight:750;font-size:14px;color:#1969ab;display:block;margin:32px 0 5px;font-variant-numeric:tabular-nums}
+h2{font-size:clamp(23px,2.7vw,30px);letter-spacing:-.05em;margin:0}
+p{margin:9px 0 14px;font-size:18px;color:#38536c;line-height:1.65}
+strong{color:#ad1f2a}
+.controls{display:flex;gap:8px;margin:20px 0 14px}
+button,.practice{display:block;border:1px solid #adc3d6;border-radius:11px;text-align:center;padding:13px;background:#fff;min-height:48px}
+button:disabled{color:#798a9a;background:transparent;cursor:default}
+#next{flex:1;background:#105ea6;color:white;border-color:#105ea6}
+aside{color:#526b80;font-size:14px}
+figure{margin:0;background:#fff;box-shadow:0 8px 24px #18385d16;border:1px solid #cfdeeb;border-radius:18px;overflow:hidden}
+figure img{display:block;width:100%;height:auto}
+figure button{width:100%;padding:0;border:0;border-radius:0}
+.practice{margin-top:16px;color:#155d99}
+[hidden]{display:none}
+@media(max-width:730px){
+ main{max-width:470px;padding:14px 12px calc(82px + env(safe-area-inset-bottom))}
+ header{margin:0 0 12px;gap:7px}header img{width:30px}h1{font-size:16px}header small{font-size:12px}
+ article{display:block}section{position:static;padding:0 0 12px}
+ #count{margin:14px 0 2px;font-size:13px}p{font-size:16px;margin:4px 0 6px;line-height:1.5}
+ aside{font-size:13px}nav a{font-size:14px}
+ .controls{position:fixed;inset:auto 0 0;max-width:470px;margin:auto;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:#eff5faf7;box-shadow:0 -3px 14px #18385d11;z-index:1}
+}
+</style>
+</head>
+<body>
+<main>
+<header><img src="assets/app-icons/enl-r254/pwa-icon-192.png" alt="이앤엘"><h1>근로자 전자서명</h1><small>화면 미리보기</small></header>
+<article>
+<section>
+<nav aria-label="로그인 상태"><a href="?mode=first">최초 로그인</a><a href="?mode=changed">비밀번호 변경 후</a></nav>
+<div aria-live="polite" aria-atomic="true"><span id="count"></span><h2></h2><p></p></div>
+<div class="controls"><button id="prev">이전</button><button id="next"></button></div>
+<aside>가상 계정으로 촬영한 예시입니다. 비밀번호 입력이나 실제 서명 제출은 지원하지 않습니다.</aside>
+<a class="practice" href="signature-preview.html" hidden>서명 방식 연습하기</a>
+</section>
+<figure><button id="screen" aria-label="화면을 눌러 다음 단계 보기"><img alt=""></button></figure>
+</article>
+<noscript>미리보기를 보려면 브라우저에서 자바스크립트를 켜 주세요.</noscript>
+</main>
+<script>
+'use strict';
+const changed=new URLSearchParams(location.search).get('mode')==='changed';
+const first=['first','초기 비밀번호로 로그인','이름과 소속을 확인하고 <strong>휴대폰 번호 뒤 4자리</strong>를 입력하세요. 일반 근로자는 최초 이메일 인증을 생략합니다.','비밀번호 변경 화면 보기'];
+const change=['change','새 비밀번호 설정','새 비밀번호를 두 번 입력한 뒤 <b>변경하고 로그인</b>을 누르세요. 변경을 마쳐야 요청받은 문서가 열립니다.','서명 화면 보기'];
+const returning=['return','변경한 비밀번호로 로그인','로그인 화면의 초기 비밀번호 안내는 공통으로 표시됩니다. <b>직접 설정한 비밀번호</b>를 입력하면 변경 절차 없이 서명 문서가 열립니다.','서명 화면 보기'];
+const steps=[...(changed?[returning]:[first,change]),
+ ['sign','요청받은 문서 확인','알림톡에서 요청받은 위험성평가 문서가 열립니다. 내용을 읽고 직접 서명하거나 <b>서명 선택 4종</b>을 누르세요.','서명 선택 화면 보기'],
+ ['style','서명 선택 및 동의','서명을 선택한 다음 동의란을 체크하고 <b>서명 완료</b>를 누르면 제출됩니다. 이 예시에서는 제출되지 않습니다.','처음부터 다시 보기']];
+const q=s=>document.querySelector(s);
+document.querySelectorAll('nav a')[Number(changed)].setAttribute('aria-current','page');
+let index=0;
+function render(i){
+ index=i;
+ const [src,title,body,next]=steps[i];
+ q('#count').textContent='알림톡 전자서명  ·  '+(i+1)+' / '+steps.length;
+ q('h2').textContent=title;q('p').innerHTML=body;
+ q('figure img').alt=title+' 화면 예시';
+ q('figure img').src='assets/sign-guide-r293/'+src+'.webp';
+ q('#prev').disabled=!i;q('#next').textContent=next;
+ q('#screen').setAttribute('aria-label',next);
+ q('.practice').hidden=i!==steps.length-1;
+ window.scrollTo(0,0);
+}
+q('#next').onclick=q('#screen').onclick=()=>render((index+1)%steps.length);
+q('#prev').onclick=()=>render(Math.max(index-1,0));
+render(0);
+</script>
+</body>
+</html>

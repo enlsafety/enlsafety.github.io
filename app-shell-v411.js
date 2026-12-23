@@ -32,7 +32,7 @@
     return 'unknown';
   }
   // Shared workflow indicators are independent of the signed-in user's unread count.
-  const showsWorkflow=u=>['safety','executive'].includes(roleNorm(u?.role));
+  const showsWorkflow=u=>['safety','manager','executive'].includes(roleNorm(u?.role));
   function stageCards(rows,u){
     const counts={},tasks={};
     let previousClosures=0;
@@ -111,12 +111,10 @@
       }).join('')+'</div>';
   }
   window.enlPreventionList={newestOccurrence,siteSelect:preventionSiteSelect,stageOf,stageButtons:preventionStageButtons};
-  let readerPreventionSite='',readerPreventionStage='';
   function navItems(u){
     if(isField(u))return [];
     const role=roleNorm(u.role),items=[['home','사고현황']];
-    if(['safety','manager','executive'].includes(role))items.push(['analysis','종합분석 및 계획']);
-    if(showsWorkflow(u))items.push(['report','사고 등록',role!=='safety']);
+    if(showsWorkflow(u))items.push(['analysis','종합분석 및 계획'],['report','사고 등록',role!=='safety']);
     return [...items,['incidents','승인 전 사고'],['actions','재발방지계획 및 조치'],['approval-wait','결재 대기']];
   }
   function navHtml(u){const items=navItems(u);
@@ -173,7 +171,7 @@
     }
     window.enlMountSiteSwitch?.(u,menu);
     document.getElementById('settingsBtn411')?.addEventListener('click',()=>window.enlOpenSystemAdmin(u));
-    document.querySelectorAll('[data-shell-view]').forEach(b=>b.onclick=()=>{listReturn=null;const next=b.dataset.shellView;if(next==='history')window.enlRequestHistory?.();if(next==='report'){if(role==='safety')openSafetyReport(u);return}if(next==='actions'){readerPreventionSite='';readerPreventionStage='';window.enlResetActionFilter?.()}currentView=next;if(['safety','manager','executive'].includes(role)&&currentView==='incidents')safetyListFilter={queue:'incidents',title:'승인 전 사고'};try{enlPlatformSection=currentView==='home'?'hub':'incident';localStorage.setItem(ENL_PLATFORM_SECTION_KEY,enlPlatformSection)}catch(e){}renderShell(u)});
+    document.querySelectorAll('[data-shell-view]').forEach(b=>b.onclick=()=>{listReturn=null;const next=b.dataset.shellView;if(next==='history')window.enlRequestHistory?.();if(next==='report'){if(role==='safety')openSafetyReport(u);return}if(next==='actions'){window.enlResetActionFilter?.()}currentView=next;if(['safety','manager','executive'].includes(role)&&currentView==='incidents')safetyListFilter={queue:'incidents',title:'승인 전 사고'};try{enlPlatformSection=currentView==='home'?'hub':'incident';localStorage.setItem(ENL_PLATFORM_SECTION_KEY,enlPlatformSection)}catch(e){}renderShell(u)});
     document.querySelector('[data-platform-home]').onclick=()=>window.enlReturnToPlatform(u);
     const brand=document.querySelector('.topbar .brand');if(brand&&isField(u)){brand.style.cursor='pointer';brand.onclick=()=>window.enlFieldHome?.(u)}
   }
@@ -185,22 +183,11 @@
     return dashboardIncidents(u).filter(i=>(!filter.queue||incidentQueue(i)===filter.queue)&&(!filter.siteId||String(i.siteId)===String(filter.siteId))&&
       (!filter.category||filter.category==='all'||categoryOf(i)===filter.category)&&
       (!filter.stage||filter.stage==='all'||stageOf(i)===filter.stage))
-      .sort(filter.queue==='actions'?newestOccurrence:(a,b)=>new Date(b.occurredAt||0)-new Date(a.occurredAt||0));
+      .sort((a,b)=>new Date(b.occurredAt||0)-new Date(a.occurredAt||0));
   }
   async function openSafetyReview(id,u){let i=(data.incidents||[]).find(x=>String(x.id)===String(id));if(!i&&typeof window.enlIncidentPullNow==='function'){try{await window.enlIncidentPullNow()}catch(e){}i=(data.incidents||[]).find(x=>String(x.id)===String(id))}if(!i)return alert('해당 사고자료를 서버에서 찾지 못했습니다.');if(typeof window.enlOpenIncidentReview==='function')return window.enlOpenIncidentReview(i.id,roleNorm(u.role)==='safety',u);if(typeof openIncidentModal==='function')return openIncidentModal(i.id,roleNorm(u.role)==='safety',u);alert('사고 검토 화면을 불러오지 못했습니다.')}
-  function renderSafetyList(root,u,filter=safetyListFilter){const siteRows=filteredSafetyIncidents(filter,u),arr=filter.preventionStage?siteRows.filter(i=>stageOf(i)===filter.preventionStage):siteRows,title=filter.title||'전체 사고목록',sub=filter.siteId?`${siteName(filter.siteId)}에서 등록된 사고입니다.`:'';const prevention=filter.queue==='actions';
-    const controls=prevention?preventionSiteSelect(dashboardIncidents(u).filter(i=>incidentQueue(i)==='actions'),filter.siteId):'';
-    const need=u.role==='safety'?arr.filter(i=>window.enlSafetyWork?.(i).report).length:0;root.innerHTML=`<section class="panel"><div class="shell411-filter-head"><div><div class="ey">INCIDENT LIST</div><h2>${escx(title)}</h2><p>${sub?escx(sub)+' · ':''}${arr.length}건${prevention?' | 발생일 최신순':''}</p>${need?`<strong class="task-chip">이 목록에서 검토할 사고 ${need}건</strong>`:''}</div><button type="button" id="backSafetyHome411"${listReturn?' data-list-origin':''}>← 사고현황</button></div>${controls?`<div class="toolbar">${controls}</div>`:''}${prevention?preventionStageButtons(siteRows,filter.preventionStage||''):''}${typeof window.enlIncidentTable==='function'?window.enlIncidentTable(arr,roleNorm(u.role)==='safety',u):'<div class="empty">사고목록을 불러오지 못했습니다.</div>'}</section>`;
-    if(prevention)root.querySelector('#prev429Site').onchange=event=>{
-      readerPreventionSite=event.target.value;
-      renderSafetyList(root,u,{...filter,siteId:readerPreventionSite});
-      root.querySelector('#prev429Site').focus({preventScroll:true});
-    };
-    if(prevention)root.querySelectorAll('[data-prevention-stage]').forEach(button=>button.onclick=()=>{
-      readerPreventionStage=button.dataset.preventionStage;
-      renderSafetyList(root,u,{...filter,preventionStage:readerPreventionStage});
-      root.querySelector('[data-prevention-stage][aria-pressed="true"]').focus({preventScroll:true});
-    });
+  function renderSafetyList(root,u,filter=safetyListFilter){const arr=filteredSafetyIncidents(filter,u),title=filter.title||'전체 사고목록',sub=filter.siteId?`${siteName(filter.siteId)}에서 등록된 사고입니다.`:'';
+    const need=showsWorkflow(u)?arr.filter(i=>window.enlSafetyWork?.(i).report).length:0;root.innerHTML=`<section class="panel"><div class="shell411-filter-head"><div><div class="ey">INCIDENT LIST</div><h2>${escx(title)}</h2><p>${sub?escx(sub)+' · ':''}${arr.length}건</p>${need?`<strong class="task-chip">이 목록에서 검토할 사고 ${need}건</strong>`:''}</div><button type="button" id="backSafetyHome411"${listReturn?' data-list-origin':''}>← 사고현황</button></div>${typeof window.enlIncidentTable==='function'?window.enlIncidentTable(arr,roleNorm(u.role)==='safety',u):'<div class="empty">사고목록을 불러오지 못했습니다.</div>'}</section>`;
     document.getElementById('backSafetyHome411').onclick=()=>restoreSiteOrigin(u);root.querySelectorAll('[data-inc-id]').forEach(r=>r.onclick=()=>{
       if(u.role==='safety'&&['plan_missing','action_progress','action_review'].includes(filter.stage)&&typeof window.openUnifiedCorrectiveModal==='function')return window.openUnifiedCorrectiveModal(r.dataset.incId,u);
       return openSafetyReview(r.dataset.incId,u);
@@ -276,12 +263,6 @@
     const buttons=categories.map(key=>`<button type="button" data-overview-category="${key}" aria-pressed="${category===key}">${categoryNames[key]}</button>`).join('');
     const sites=[...(window.ENLContracts?window.ENLContracts.list().map(x=>({...x,id:x.site_id,name:x.site_name||x.name})):data.sites||[])].filter(x=>x.id!=='site-hq').sort((a,b)=>Number(!!window.ENLContracts?.closed(a.id))-Number(!!window.ENLContracts?.closed(b.id))||String(a.name).localeCompare(String(b.name),'ko')),recent=[...rows].sort((a,b)=>new Date(b.occurredAt||0)-new Date(a.occurredAt||0)),ready=typeof window.enlIncidentServerReady==='function'?window.enlIncidentServerReady():true;
     root.innerHTML=`<section class="shell411-safety-home"><section class="panel"><div class="shell411-head"><div><div class="ey">ALL SITES</div><h2>전체 사업장 사고현황</h2><p>사고보고와 사고조치의 진행상태를 함께 확인합니다.</p>${ready?'':'<div class="shell411-sync">서버의 최신 사고자료를 확인하고 있습니다…</div>'}</div><div class="shell411-head-actions"><button type="button" class="primary" id="safetyAll411">${prefix||'전체 '}사고 보기</button></div></div></section><div class="overview-categories" role="group" aria-label="사고 유형">${buttons}</div><div class="shell411-stat">${stageCards(rows,u)}</div><section class="panel"><div class="section-head"><div><h2>최근 사고보고</h2><p>사고보고 상태와 사고조치 상태를 함께 표시합니다.</p></div></div>${recentHtml(recent,u)}</section>${siteOverviewHtml(sites,rows,ready)}</section>`;
-    if(!showsWorkflow(u)){
-      for(const card of root.querySelectorAll('[data-safety-status]')){
-        const stage=card.dataset.safetyStatus;
-        card.readerReportIds=rows.filter(i=>stage==='all'||stageOf(i)===stage).map(i=>i.id);
-      }
-    }
     if(previous)applyHomeState(previous);window.enlRefreshHistoryCount?.();
     root.querySelectorAll('[data-overview-category]').forEach(button=>button.onclick=()=>{
       category=button.dataset.overviewCategory;
@@ -316,8 +297,8 @@
       window.enlRenderIncidentStats(root,u);return root;
     }
     if(!isField(u)&&currentView==='approval-wait')return renderSafetyList(root,u,{queue:'approval-wait',title:'결재 대기'});
-    if(['manager','executive'].includes(roleNorm(u.role))&&currentView==='actions')return renderSafetyList(root,u,{queue:'actions',title:'재발방지계획 및 조치',siteId:readerPreventionSite,preventionStage:readerPreventionStage});
-    const role=roleNorm(u.role);if(currentView==='system-admin'||currentView==='more'){if(role==='safety'){currentView='system-admin';window.enlRenderSystemAdmin?.(root,u)}else{currentView='platform';window.enlPlatformHome?.(root,u)}return root}if(currentView==='platform'&&window.enlPlatformHome){window.enlPlatformHome(root,u);return root}if(currentView==='notice-center'&&window.enlNoticeCenter){window.enlNoticeCenter(root);return root}if(['history','common-history'].includes(currentView)&&window.enlHistoryAvailable?.(u)){window.enlRenderHistory(root,currentView==='common-history'?'common':'incident');return}if(currentView==='closed'&&!isField(u)&&window.enlRenderClosedView)return window.enlRenderClosedView(u);if(currentView==='inquiry'&&!isField(u)&&window.enlRenderSafetyInquiry)return window.enlRenderSafetyInquiry('');if(currentView==='followups'&&window.enlFollowupPermitted?.(u))return window.enlRenderHistoricalFollowups(root,u);if(isField(u)){if(currentView==='home'||!currentView)return window.enlRenderFieldHome?.(root,u);if(currentView==='report'){const r=window.renderUnifiedReport?.(root,u);window.enlAddFieldBack?.(root,u);return r}if(currentView==='incidents')return window.enlRenderFieldRecords?window.enlRenderFieldRecords(root,u):window.renderUnifiedIncidents?.(root,u);if(currentView==='actions')return window.enlRenderFieldActions?window.enlRenderFieldActions(root,u):window.renderUnifiedActions?.(root,u);if(currentView==='field-inquiry')return window.enlRenderFieldInquiry?.(root,u);currentView='home';return window.enlRenderFieldHome?.(root,u)}if(role==='safety'){if(currentView==='home'||currentView==='dashboard'||!currentView)return renderSafetyHome(root,u);if(currentView==='report')return window.renderUnifiedReport?.(root,u);if(currentView==='incidents')return renderSafetyList(root,u,safetyListFilter);if(currentView==='actions')return window.renderUnifiedActions?.(root,u);currentView='home';return renderSafetyHome(root,u)}if(currentView==='incidents')return renderSafetyList(root,u,safetyListFilter);if(currentView==='actions')return window.renderUnifiedActions?.(root,u);return renderSafetyHome(root,u)}
+    if(showsWorkflow(u)&&currentView==='actions')return window.renderUnifiedActions?.(root,u);
+    const role=roleNorm(u.role);if(currentView==='system-admin'||currentView==='more'){if(role==='safety'){currentView='system-admin';window.enlRenderSystemAdmin?.(root,u)}else{currentView='platform';window.enlPlatformHome?.(root,u)}return root}if(currentView==='platform'&&window.enlPlatformHome){window.enlPlatformHome(root,u);return root}if(currentView==='notice-center'&&window.enlNoticeCenter){window.enlNoticeCenter(root);return root}if(['history','common-history'].includes(currentView)&&window.enlHistoryAvailable?.(u)){window.enlRenderHistory(root,currentView==='common-history'?'common':'incident');return}if(currentView==='closed'&&!isField(u)&&window.enlRenderClosedView)return window.enlRenderClosedView(u);if(currentView==='inquiry'&&!isField(u)&&window.enlRenderSafetyInquiry)return window.enlRenderSafetyInquiry('');if(currentView==='followups'&&window.enlFollowupPermitted?.(u))return window.enlRenderHistoricalFollowups(root,u);if(isField(u)){if(currentView==='home'||!currentView)return window.enlRenderFieldHome?.(root,u);if(currentView==='report'){const r=window.renderUnifiedReport?.(root,u);window.enlAddFieldBack?.(root,u);return r}if(currentView==='incidents')return window.enlRenderFieldRecords?window.enlRenderFieldRecords(root,u):window.renderUnifiedIncidents?.(root,u);if(currentView==='actions')return window.enlRenderFieldActions?window.enlRenderFieldActions(root,u):window.renderUnifiedActions?.(root,u);if(currentView==='field-inquiry')return window.enlRenderFieldInquiry?.(root,u);currentView='home';return window.enlRenderFieldHome?.(root,u)}if(role==='safety'){if(currentView==='home'||currentView==='dashboard'||!currentView)return renderSafetyHome(root,u);if(currentView==='report')return window.renderUnifiedReport?.(root,u);if(currentView==='incidents')return renderSafetyList(root,u,safetyListFilter);currentView='home';return renderSafetyHome(root,u)}if(currentView==='incidents')return renderSafetyList(root,u,safetyListFilter);if(currentView==='actions')return window.renderUnifiedActions?.(root,u);return renderSafetyHome(root,u)}
 
   window.enlOpenSafetySiteIncidents=openSafetySiteIncidents;
   window.enlRenderHqHome=renderSafetyHome;

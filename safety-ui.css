@@ -275,8 +275,6 @@ body.safety-ui {background:var(--canvas);color:var(--ink)}
 .safety-ui #app .shell411-nav {overflow:visible!important}
 .safety-ui #app :is(.enl424-nav-count,.enl424-nav-dot,.field-six-new,.exec-required-badge) {z-index:8;pointer-events:none}
 .safety-ui #app .shell411-nav .enl424-nav-count {box-sizing:border-box;min-width:26px;height:26px;padding:0;border-radius:999px;font:800 10px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums}
-.safety-ui #app .shell411-nav.reader-nav {flex-wrap:wrap}
-.safety-ui #app .shell411-nav.reader-nav button:has(>.enl424-nav-count) {padding-right:23px}
 /* The title owns the unread count. The pictogram keeps its own space. */
 .safety-ui #app :is([data-stats-filter],[data-safety-status])>span:first-of-type:has(>.enl424-nav-count) {
   min-width:0;gap:7px;white-space:normal;word-break:keep-all;overflow-wrap:anywhere;
@@ -289,9 +287,6 @@ body.safety-ui {background:var(--canvas);color:var(--ink)}
 }
 @media(max-width:760px){
   .safety-ui #app :is([data-stats-filter],[data-safety-status])>span:first-of-type:has(>.enl424-nav-count){padding-right:25px;column-gap:5px}
-}
-@media(min-width:901px) and (max-width:1150px){
-  .safety-ui #app .shell411-nav.reader-nav button {font-size:14px;white-space:nowrap;flex-shrink:0;gap:5px}
 }
 .safety-ui #app .field-six-new {top:auto;bottom:8px;right:8px}
 .safety-ui #app .field-six-attention-btn small {padding-right:22px}
