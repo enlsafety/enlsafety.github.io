@@ -6,6 +6,75 @@ const bucket='enl-safety-briefs',limit=50*1024*1024;
 const uuid=(v:unknown)=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(v);
 const fail=(message:string,status=400):never=>{throw Object.assign(new Error(message),{briefStatus:status})};
 const required=['성명','사업장명','업무구분','요청사항','요청일자'];
+// Match the actual registered fields and button. Never fall back to a generic paid template.
+const templates:Record<string,string[]>={
+ alert:['발생일자','발생장소','사고개요'], video:['영상제목','위험요인','안전수칙','영상시간'],
+ ppe:['안내사항','검토사항'], work:['업무명','안내내용','요청사항','처리기한']
+};
+const buttonNames:Record<string,string>={alert:'사고사례확인',video:'안전영상시청',ppe:'안내자료확인',work:'업무바로가기'};
+const works=['risk','policy','organization','request'];
+function issue(t:any,k:string){
+ const b=t.buttons?.[0];
+ if(!t.imageId)return 'image';
+ if(!b||t.buttons.length!==1||b.buttonType!=='WL')return 'buttons';
+ // Use the registered on-site review wording, pinned by revision through confirmation.
+ const label=String(b.buttonName||'').replace(/\s/g,'');
+ if(k==='ppe'?!/^[가-힣]{1,22}(확인|검토|보기|열기|확인하기|검토하기|바로가기)$/.test(label):label!==buttonNames[k])return 'label';
+ if(b.linkMo!=='https://#{자료주소}')return 'mobile';
+ if(b.linkPc&&b.linkPc!==b.linkMo)return 'desktop';
+ if(t.quickReplies?.length||t.ad||/#\{/.test(t.extra||''))return 'extra';
+ return '';
+}
+async function inspectDistribution():Promise<Record<string,any>>{
+ const channel=env('SOLAPI_PFID'),list:any[]=[];
+ try{
+  let next='';
+  for(let page=0;page<5;page++){
+   const r=await solapi('/kakao/v2/templates/?channelId='+encodeURIComponent(channel)+'&limit=50'+(next?'&startKey='+encodeURIComponent(next):''));
+   list.push(...r.templateList);next=r.nextKey;if(!next)break;
+  }
+  if(next)throw Error('paging');
+ }catch{return Object.fromEntries(Object.keys(templates).map(k=>[k,{status:'unavailable'}]))}
+ return Object.fromEntries(await Promise.all(Object.entries(templates).map(async ([k,fields])=>{
+  const candidates=list.filter(t=>{
+   if(t.channelId!==channel||!t.templateId||t.isHidden||t.isDeleted)return false;
+   const keys=new Set((String(t.content).match(/#\{[^}]+\}/g)||[]).map(v=>v.slice(2,-1)));
+   return keys.size===fields.length+1&&['수신자명',...fields].every(name=>keys.has(name));
+  });
+  const matching=candidates.filter(t=>!issue(t,k));
+  const approved=matching.filter(t=>t.status==='APPROVED');
+  const item=approved.length===1?approved[0]:matching.find(t=>t.status==='PENDING'||t.status==='INSPECTING')||matching[0];
+  const status=approved.length>1?'ambiguous':!item?(candidates.length?'mismatch':'missing'):
+    item.status==='APPROVED'?'approved':item.status==='REJECTED'?'rejected':'pending';
+  const diagnostic=status==='mismatch'?issue(candidates[0],k):'';
+  if(!item||status==='ambiguous')return [k,{status,diagnostic}];
+  const b=item.buttons[0];
+  const revision=await hash(JSON.stringify([item.templateId,item.imageId,item.content,item.extra,b.buttonName,b.linkMo,b.linkPc]));
+  return [k,{status,revision,id:item.templateId,content:item.content,extra:item.extra,button:b.buttonName}];
+ })));
+}
+function distributionInput(b:any){
+ const {type,fields,work,second,template,revision}=b.distribution||{};
+ if(!Object.hasOwn(templates,type)||!fields||!template||
+   b.kind!==({alert:'safety',video:'video',ppe:'ppe',work:'safety'} as Record<string,string>)[type]||
+   (second!=null&&!(second==='pdf'&&b.media==='mp4'))||
+   (type==='work'?(!works.includes(work)||b.media!=null):!!work))fail('invalid');
+ const values:Record<string,string>={};
+ for(const key of templates[type]){
+  const v=fields[key];
+  if(typeof v!=='string'||!v.trim()||v.length>130||/[\r\n#{}]|https?:|www\./i.test(v))fail('invalid');
+  values[key]=v.trim();
+ }
+ return {type,fields:values,work,second,template,revision};
+}
+async function attachmentUrls(row:any){
+ const links=[];
+ for(const ext of [row.media,row.distribution?.second].filter(Boolean)){
+  links.push({media:ext,url:await signed(await pathFor(row.author,row.id,ext),false)});
+ }
+ return {item:{...row,author:undefined,url:links[0]?.url||null,links}};
+}
+
 async function inspectTemplate(){
  const id=env('SOLAPI_TEMPLATE_NOTICE');
  if(!id||!env('SOLAPI_API_KEY')||!env('SOLAPI_API_SECRET')||!env('SOLAPI_PFID'))return {ready:false,status:'missing'};
@@ -20,6 +89,7 @@ async function inspectTemplate(){
   return {ready,status:ready?'approved':t.status==='APPROVED'?'mismatch':'pending',keys,content:String(t.content||'')};
  }catch{return {ready:false,status:'unavailable'}}
 }
+let distributionAt=0,distributionHealth:ReturnType<typeof inspectDistribution>;
 let healthTime=0,health:ReturnType<typeof inspectTemplate>;
 async function configuration(){
  if(!health||healthTime<Date.now()-300000){healthTime=Date.now();health=inspectTemplate()}
@@ -58,7 +128,7 @@ async function roster(db:any=sql){
  }
  return Promise.all(rows.map(async r=>{
   const reason=!/^010\d{8}$/.test(r.phone)?'휴대폰 번호 확인 필요':conflicts.has(r.phone)?'다른 이름과 번호 중복':'';
-  const stamp=await hash(JSON.stringify([env('SUPABASE_SERVICE_ROLE_KEY'),r.account_key,r.name,r.affiliation,r.role,r.phone]));
+  const stamp=await hash(JSON.stringify([env('SUPABASE_SERVICE_ROLE_KEY'),r.account_key,r.name,r.affiliation,r.role,r.job,r.phone]));
   return {id:r.account_key,name:r.name,site:r.affiliation,role:r.role,job:r.job,reason,stamp,
    group:reason?null:await hash(env('SUPABASE_SERVICE_ROLE_KEY')+':phone:'+r.phone),phone:r.phone};
  }));
@@ -71,7 +141,12 @@ function message(t:any,p:any,k:string,title:string){
 }
 async function dispatch(id:string,people:any[],spec:any,kind:string,title:string){
  // The insert is the one-time claim. Unknown provider results are never retried automatically.
- const messages=people.map(p=>message(spec,p,kind,title));
+ const messages=people.map(p=>{
+  if(!spec.distribution)return message(spec,p,kind,title);
+  const vars={'수신자명':p.name,...spec.distribution.fields,'자료주소':'safety.enlife.co.kr/stable412.html?brief='+id};
+  return {type:'ATA',to:p.phone,kakaoOptions:{pfId:env('SOLAPI_PFID'),templateId:spec.id,disableSms:true,
+   variables:Object.fromEntries(Object.entries(vars).map(([key,v])=>['#{'+key+'}',v]))}};
+ });
  let result:any;
  try{result=await solapi('/messages/v4/send-many/detail',{messages})}catch(e){
   if(/^provider_http_4(00|01|03|04|22)$/.test(String((e as Error).message)))result={failedMessageList:messages};
@@ -89,10 +164,18 @@ async function send(a:any,b:any){
  if(!uuid(id)||!Object.hasOwn(kinds,kind)||!title||title.length>60||/[\r\n#{}]|https?:|www\./i.test(title)||!body||body.length>4000||
    (ext!==null&&!Object.hasOwn(media,ext))||(kind==='video'&&ext!=='mp4')||b.confirmPaid!==true||
    !Array.isArray(b.people)||!b.people.length||b.people.length>500)fail('invalid');
- const spec=await inspectTemplate();
- if(!spec.ready)fail('template',409);
+ const dist=b.distribution?distributionInput(b):null;
+ let spec:any;
+ if(dist){
+  const lookup=await inspectDistribution(),t=lookup[dist.type];
+  if(t?.status!=='approved'||t.id!==dist.template||t.revision!==dist.revision)fail('template',409);
+  spec={...t,distribution:dist};
+ }else{
+  spec=await inspectTemplate();
+  if(!spec.ready)fail('template',409);
+ }
  const created=await sql.begin(async (tx:any)=>{
-  if(ext){
+  for(const ext of [b.media,dist?.second].filter(Boolean)){
    const [file]=await tx`select 1 from storage.objects where bucket_id=${bucket} and name=${await pathFor(a.account_key,id,ext)}
     and metadata->>'mimetype'=${media[ext]} and (metadata->>'size')::bigint between 16 and ${limit}
     and created_at>now()-interval '2 hours'`;
@@ -105,8 +188,9 @@ async function send(a:any,b:any){
    return p;
   });
   if(new Set(people.map((p:any)=>p.phone)).size!==people.length)fail('duplicate',409);
-  const [record]=await tx`insert into private.enl_safety_briefs(id,author,author_name,kind,title,body,media)
-   values(${id},${a.account_key},${a.name},${kind},${title},${body},${ext}) on conflict do nothing returning id`;
+  if(dist?.type==='work'&&people.some((p:any)=>['worker','hq_worker'].includes(p.role)))fail('invalid');
+  const [record]=await tx`insert into private.enl_safety_briefs(id,author,author_name,kind,title,body,media,distribution)
+   values(${id},${a.account_key},${a.name},${kind},${title},${body},${ext},${dist?tx.json(dist):null}) on conflict do nothing returning id`;
   if(!record)fail('already',409);
   const recipients=people.map((p:any)=>({account_key:p.id,recipient:p.name,affiliation:p.site}));
   await tx`insert into private.enl_safety_brief_targets(brief_id,account_key,recipient,affiliation,state)
@@ -138,19 +222,23 @@ async function handle(b:any){
   const [row]=await sql`select count(*)::int pending from private.enl_safety_brief_targets where account_key=${key} and recipient=${a.name} and opened_at is null`;
   return row;
  }
- if(action==='brief_inbox')return {rows:await sql`select m.id,m.title,m.kind,m.media,m.author_name,m.created_at,t.opened_at
+ if(action==='brief_inbox')return {rows:await sql`select m.id,m.title,m.kind,m.distribution->>'type' as category,m.media,m.author_name,m.created_at,t.opened_at
     from private.enl_safety_brief_targets t join private.enl_safety_briefs m on m.id=t.brief_id
     where t.account_key=${key} and t.recipient=${a.name} order by m.created_at desc`};
  if(action==='brief_open'&&uuid(id)){
   const [row]=await sql`select m.* from private.enl_safety_briefs m join private.enl_safety_brief_targets t on t.brief_id=m.id
    where m.id=${id} and t.account_key=${key} and t.recipient=${a.name}`;
   if(!row)fail('forbidden',403);
-  const url=row.media?await signed(await pathFor(row.author,id,row.media),false):null;
+  const opened=await attachmentUrls(row);
   await sql`update private.enl_safety_brief_targets set opened_at=now() where brief_id=${id} and account_key=${key} and opened_at is null`;
-  return {item:{...row,author:undefined,url}};
+  return opened;
  }
  if(!admin)fail('forbidden',403);
  if(action==='brief_directory'){
+  if(b.distribution===true){
+   const [list,templates]=await Promise.all([roster(),inspectDistribution()]);
+   return {rows:list.map(({phone,...r})=>r),templates};
+  }
   const [list,spec]=await Promise.all([roster(),configuration()]);
   return {rows:list.map(({phone,...r})=>r),ready:spec.ready,status:spec.status,template:spec.ready?spec.content:''};
  }
@@ -160,7 +248,7 @@ async function handle(b:any){
   return {url:await signed(await pathFor(key,id,b.media),true)};
  }
  if(action==='brief_send')return await send(a,b);
- if(action==='brief_outbox')return {rows:await sql`select m.id,m.created_at,m.kind,m.title,m.media,count(*)::int total,
+ if(action==='brief_outbox')return {rows:await sql`select m.id,m.created_at,m.kind,m.distribution->>'type' as category,m.title,m.media,count(*)::int total,
     count(t.opened_at)::int opened,count(*) filter(where t.state='accepted')::int accepted,
     count(*) filter(where t.state='failed')::int failed
     from private.enl_safety_briefs m join private.enl_safety_brief_targets t on t.brief_id=m.id
@@ -169,7 +257,7 @@ async function handle(b:any){
   const [item]=await sql`select * from private.enl_safety_briefs where id=${id} and author=${key}`;
   if(!item)fail('forbidden',403);
   const rows=await sql`select recipient,affiliation,state,opened_at from private.enl_safety_brief_targets where brief_id=${id} order by affiliation,recipient`;
-  return {item:{...item,url:item.media?await signed(await pathFor(key,id,item.media),false):null},rows};
+  return {...await attachmentUrls(item),rows};
  }
  fail('invalid');
 }
@@ -181,6 +269,15 @@ return async (req:Request)=>{
  const reply=(body:any,status=200)=>new Response(JSON.stringify(body),{status,headers});
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
  if(req.method==='GET'&&new URL(req.url).pathname.endsWith('/health')){
+  // Aggregate availability only. Do not expose the channel, names, IDs, content or recipient data.
+  if(new URL(req.url).searchParams.get('distribution')==='1'){
+   if(!distributionHealth||distributionAt<Date.now()-300000){distributionAt=Date.now();distributionHealth=inspectDistribution()}
+   const summary:Record<string,number>={};
+   for(const {status,diagnostic} of Object.values(await distributionHealth)){
+    const key=diagnostic||status;summary[key]=(summary[key]||0)+1;
+   }
+   return reply({ready:summary.approved===4,summary});
+  }
   const {ready,status}=await configuration();
   return reply({ready,status});
  }

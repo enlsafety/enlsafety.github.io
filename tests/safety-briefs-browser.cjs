@@ -34,6 +34,40 @@ async function checkCounts(b){
   console.log('PASS retry after count failure and ignore stale count after reading');
  }finally{await p.close()}
 }
+async function directEntry(b,role){
+ const {p,c}=await tab(b,390,role,[]);
+ const id=crypto.randomUUID(),calls=[],errors=[];
+ p.on('pageerror',e=>errors.push(e.message));
+ try{
+  await p.route('**/functions/v1/**',async r=>{
+   const x=r.request().postDataJSON();
+   const ok=data=>r.fulfill({json:{ok:true,...data}});
+   if(x?.action==='platform_catalog')return ok({modules:['incident','risk'].map(key=>({key,state:'live',roles:[role],enabled:true,canEnter:true})),services:[],revision:1});
+   if(x?.action==='platform_risk_list'){
+    calls.push('risk');
+    return ok({sites:[{site_id:'s01',site_name:'검수',active:true,documentStates:{},pending:[]}],candidates:[]});
+   }
+   if(x?.action==='brief_open'){
+    calls.push(x.id);
+    const base=new URL(r.request().url()).origin+'/storage/v1/object/sign/';
+    return ok({item:{id,kind:'safety',title:'안내',body:'상세',created_at:'2026-12-23',
+     ...(role==='field'?{distribution:{type:'work',work:'risk'}}:{links:['mp4','pdf'].map(media=>({media,url:base+'test.'+media}))})}});
+   }
+   return r.fallback();
+  });
+  await p.goto(new URL('/stable412.html?brief='+id,p.url()).href);
+  if(role==='field')await p.locator('[data-list-workspace=risk]').first().waitFor();
+  else{
+   await p.locator('.sb-dialog article video').waitFor({state:'attached'});
+   assert.equal(await p.locator('.sb-dialog article a').count(),2);
+  }
+  assert.ok(!p.url().includes(id));
+  assert.equal(calls.filter(k=>k===id).length,1);assert.deepEqual(errors,[]);
+  console.log('PASS direct entry',role,calls);
+ }catch(e){console.log(calls,errors,(await p.locator('body').innerText()).slice(-280));throw e}
+ finally{await c.close()}
+}
+
 async function run(b,width,role){
  const {p,c}=await tab(b,width,role,[]);
  const rows=['이하늘','김가람','이하늘','정수림'].map((name,i)=>({id:'user'+i,group:'phone'+(i%2),stamp:'sample',
@@ -49,9 +83,9 @@ async function run(b,width,role){
    assert.ok(x.deviceSession&&x.actor.role===role);
    switch(x.action){
     case 'brief_count':return send({pending:opened?0:1});
-    case 'brief_directory':return send({rows,ready:true,template:'#{성명} 님, #{사업장명} · #{업무구분}\n#{요청사항}\n#{요청일자}'});
+    case 'brief_directory':return send({rows,templates:{ppe:{status:'approved',id:'mock',content:'#{수신자명} #{안내사항} #{검토사항}'}},template:'#{성명} 님, #{사업장명} · #{업무구분}\n#{요청사항}\n#{요청일자}'});
     case 'brief_upload':assert.equal(x.media,'pdf');return send({url:base+'upload/sign/sample'});
-    case 'brief_send':assert.ok(x.confirmPaid);assert.equal(x.people.length,2);assert.ok(x.people.every(r=>r.stamp&&!r.phone));sends++;return send({id:'demo'});
+    case 'brief_send':assert.ok(x.confirmPaid);assert.equal(x.distribution.fields.안내사항,item.title);assert.equal(x.people.length,2);assert.ok(x.people.every(r=>r.stamp&&!r.phone));sends++;return send({id:'demo'});
     case 'brief_inbox':case 'brief_outbox':return send({rows:[item]});
     case 'brief_report':
      if(width===320)return r.fulfill({status:503,json:{ok:false}});
@@ -77,22 +111,40 @@ async function run(b,width,role){
   const fit=async()=>{await noOverflow(p);assert.ok(await d.locator('main').evaluate(e=>e.scrollWidth<=e.clientWidth+1))};
   if(role==='safety'){
    if(width===1440){
+    await d.locator('[data-type=video]').click();
+    await d.locator('[data-group=worker]').check();
+    assert.equal(await d.locator('[data-total]').innerText(),'1명');
+    await d.locator('[name=title]').fill('예초 작업');
+    for(const key of ['위험요인','안전수칙','영상시간'])await d.locator('[name='+key+']').fill('예시');
+    await d.locator('input[value=both]').check();
+    for(const [i,mimeType] of ['video/mp4','application/pdf'].entries()){
+     await d.locator('input[type=file]').nth(i).setInputFiles({name:'qa.'+mimeType.split('/')[1],mimeType,buffer:Buffer.alloc(48)});
+    }
+    await d.locator('form .sb-go').click();
+    await d.locator('.sb-sample img').waitFor();
+    assert.equal(await d.locator('.sb-check input').isDisabled(),true);
+    assert.equal(sends+uploads,0);
+    await d.locator('.sb-review [data-back]').click();
+    await d.locator('[data-type=work]').click();
+    assert.equal(await d.locator('[data-total]').innerText(),'0명');
+    assert.ok(await d.locator('[data-group=worker]').isDisabled());
+    await d.locator('[name=work]').selectOption('risk');
     await p.evaluate(()=>{
      window.qaRevoked=[];const revoke=URL.revokeObjectURL.bind(URL);
      URL.revokeObjectURL=x=>{window.qaRevoked.push(x);revoke(x)};
     });
     for(const change of ['type','tab']){
-     await d.locator('select[name=kind]').selectOption('ppe');
+     await d.locator('[data-type=ppe]').click();
      await d.locator('input[type=file]').setInputFiles({name:'test.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7 preview QA only')});
      const href=await d.locator('[data-local] a').getAttribute('href');
-     if(change==='type')await d.locator('select[name=kind]').selectOption('safety');
+     if(change==='type')await d.locator('[data-type=alert]').click();
      else{await d.locator('[data-tab=out]').click();await d.locator('[data-tab=write]').click()}
      assert.ok(await p.evaluate(url=>window.qaRevoked.includes(url),href));
      assert.equal(await d.locator('input[type=file]').inputValue(),'');
     }
    }
-   await d.locator('select[name=kind]').selectOption('ppe');
-   await d.locator('[name=title]').fill(item.title);await d.locator('textarea').fill(item.body);
+   await d.locator('[data-type=ppe]').click();
+   await d.locator('[name=title]').fill(item.title);await d.locator('[name=검토사항]').fill(item.body);
    await d.locator('input[type=file]').setInputFiles({name:'안내문.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7 test document for QA only')});
    await d.locator('input[type=search]').fill('이하늘');await d.locator('[data-add]').click();
    assert.equal(await d.locator('[data-total]').innerText(),'1명');
@@ -120,6 +172,6 @@ async function run(b,width,role){
 }
 (async()=>{
  for(const [engine,width,role] of [[chromium,1440,'safety'],[chromium,320,'safety'],[webkit,390,'safety'],[webkit,390,'worker'],[chromium,820,'field'],[chromium,1365,'manager']]){
-  const b=await engine.launch();try{if(width===1440)await checkCounts(b);await run(b,width,role)}finally{await b.close()}
+  const b=await engine.launch(engine===chromium&&process.env.CHROME_EXE?{executablePath:process.env.CHROME_EXE}:{});try{if(width===1440)await checkCounts(b);await run(b,width,role);if(role==="field"||role==="worker")await directEntry(b,role)}finally{await b.close()}
  }
 })().catch(e=>{console.error(e);process.exitCode=1});
