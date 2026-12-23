@@ -53,7 +53,11 @@ const {tab,noOverflow}=require('./field-entry-table-browser.cjs');
    for(const view of ['home','stats']){
     await p.click('[data-shell-view="'+view+'"]');
     const cards=p.locator('#view :is(.stats426-card[data-stats-filter],[data-safety-status])');
-    await cards.locator('.enl424-nav-count').first().waitFor();
+    if(view==='home'&&exec){
+      assert.equal(await cards.locator('.enl424-nav-count').count(),0);
+      assert.deepEqual(await cards.locator('.task-chip').allTextContents(),['처리 필요 1건','처리 필요 1건']);
+      assert.ok(await p.locator('[data-shell-view=report]').isDisabled());
+    }else await cards.locator('.enl424-nav-count').first().waitFor();
     assert.ok(await cards.evaluateAll(nodes=>nodes.every(node=>{
       const icon=getComputedStyle(node,'::before'),badge=node.querySelector('.enl424-nav-count');
       if(icon.display==='none'||icon.visibility!=='visible'||icon.backgroundImage==='none')return false;

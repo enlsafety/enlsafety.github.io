@@ -8,7 +8,7 @@ async function verify(engine,mobile) {
    const p=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1366,height:900},hasTouch:mobile,isMobile:mobile});
    const errors=[];
    p.on('pageerror',err=>errors.push(err.message));
-   const origin='http://sidebar.test';
+   const origin='https://sidebar.test';
    await p.route('**/*',async route=>{
     const u=new URL(route.request().url()),file=path.join(process.cwd(),u.pathname);
     if(u.origin!==origin||!fs.existsSync(file)||!fs.statSync(file).isFile())return route.abort();
@@ -20,9 +20,9 @@ async function verify(engine,mobile) {
    });
    await p.goto(origin+'/stable412.html?role='+role);
    const nav=p.locator('.hub-sidebar nav'),hub=p.locator('.platform-hub');
-   await nav.locator('[data-hub="feature:incident"]').waitFor({state:'attached'});
+   await nav.locator('[data-hub="feature:incident"]').filter({hasText:"사고보고"}).waitFor({state:'attached'});
    if(mobile)await p.locator('.hub-mobile-menu').click();
-   await nav.locator('[data-hub="feature:incident"]').click();
+   await nav.locator('[data-hub="feature:incident"]').filter({hasText:"사고보고"}).click();
    await p.locator('.stats426-head').getByRole('heading',{name:'사고 대시보드',exact:true}).waitFor();
    await p.locator('[data-sd450-map]').waitFor();
    await p.locator('[data-analysis-month-card]').waitFor();

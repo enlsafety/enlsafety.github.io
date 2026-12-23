@@ -31,7 +31,7 @@ async function check(engine,role,width){
       if(!fs.existsSync(file)||!fs.statSync(file).isFile())return route.fulfill({status:404,body:''});
       let body=fs.readFileSync(file);
       if(url.pathname==='/stable412.html')body=body.toString().replace('<head>','<head><script src="tests/integrated-home-fixture.js"></script>');
-      if(url.pathname==='/tests/integrated-home-fixture.js')body=body.toString().replace('const moduleKeys=', 'incidents.splice(0,1,...'+JSON.stringify(items)+'.map(item=>({...incidents[0],...item})));const moduleKeys=');
+      if(url.pathname==='/tests/integrated-home-fixture.js')body=body.toString().replace('const moduleKeys=', 'incidents.splice(0,1,...'+JSON.stringify(items.map(i=>role!=='safety'&&i.corrective&&i.corrective.status!=='approved'?{...i,corrective:{status:i.corrective.status}}:i))+'.map(item=>({...incidents[0],...item})));const moduleKeys=');
       const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.json':'application/json'};
       return route.fulfill({body,contentType:mime[path.extname(file)]||'application/octet-stream'});
     });
@@ -40,7 +40,7 @@ async function check(engine,role,width){
     await page.evaluate(()=>window.enlReturnToPlatform(currentUser()));
     const menu=page.locator('.hub-mobile-menu');
     if(await menu.isVisible())await menu.click();
-    await page.locator('.hub-sidebar [data-hub="feature:incident"]').click();
+    await page.locator('.hub-sidebar [data-hub="feature:incident"]').filter({hasText:"사고보고"}).click();
     await page.locator('[data-shell-view=home]').click();
     const card=k=>page.locator('[data-safety-status="'+k+'"]');
     await page.waitForFunction(n=>document.querySelector('[data-safety-status=all] b')?.textContent===String(n),items.length);

@@ -174,7 +174,7 @@
 
   function refreshNav(){
     const u=currentUser?.();if(!u)return;normalizeNavActive();
-    document.querySelector('.shell411-nav')?.classList.toggle('reader-nav',isReader(u));
+    document.querySelector('.shell411-nav')?.classList.toggle('reader-nav',isReader(u)&&(currentView!=='home'||roleNorm(u.role)==='manager'));
     if(isReader(u)){readerIncidentBadges(u);refreshReaderInquiry(u,false)}
     else if(roleNorm(u.role)==='safety')safetyActionBadges(u);
   }

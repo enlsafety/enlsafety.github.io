@@ -138,11 +138,10 @@
     const c=i?.corrective||{},s=String(c.status||'');
     if(isFinalized(i)||s==='approved')return '재발방지조치 확인완료';
     if(s==='submitted')return window.ENLApprovalSheet.nextLabel(i)+' 대기';
-    if(!hasPlan(c))return '재발방지계획 수립대기';
     if(s==='planned')return '현장 재발방지조치 대기';
     if(s==='in_progress')return '재발방지조치 작성중';
     if(s==='rejected')return '재발방지조치 보완요청';
-    return '현장 재발방지조치 대기';
+    return hasPlan(c)?'현장 재발방지조치 대기':'재발방지계획 수립대기';
   }
   function preventionBadge(i){
     if(historicalClosed(i)){const label='과거사고 이관종결';return typeof badge==='function'?badge('p-done',label):`<span class="field411-badge">${ex(label)}</span>`;}

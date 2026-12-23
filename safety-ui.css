@@ -36,7 +36,8 @@ body.safety-ui {background:var(--canvas);color:var(--ink)}
 .safety-ui #app .shell411-nav {padding:6px;background:white;border:1px solid var(--rule);border-radius:14px;gap:4px;box-shadow:var(--lift)}
 .safety-ui #app .shell411-nav button {display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;border:1px solid transparent;background:transparent;color:#37536e;box-shadow:none;border-radius:9px}
 .safety-ui #app .shell411-nav button.on {color:#104a82;background:#e8f3ff;border-color:#bfd9f0}
-.safety-ui #app .shell411-nav button:hover {background:#f1f6fb}
+.safety-ui #app .shell411-nav button:not(:disabled):hover {background:#f1f6fb}
+.safety-ui #app .shell411-nav button:disabled {opacity:.58;cursor:not-allowed}
 .safety-ui :is(button,a,input,select,textarea,summary):focus-visible {outline:3px solid #5195ce;outline-offset:3px}
 .safety-ui .shell411-nav button {--glyph:var(--icon-list)}
 .safety-ui [data-field-task="history"],.safety-ui .shell411-nav [data-shell-view="history"] {--glyph:var(--icon-history)}

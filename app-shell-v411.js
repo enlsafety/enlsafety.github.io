@@ -25,10 +25,14 @@
     const action=i.corrective;
     if(action?.status==='submitted')return 'action_review';
     if(action?.status==='approved')return 'unknown';
+    // Readers receive only the status until approval. A redacted plan is still a plan.
+    if(['planned','in_progress','rejected'].includes(action?.status))return 'action_progress';
     if(!action?.planAt&&!String(action?.planDetail||'').trim())return 'plan_missing';
-    if(!action.status||['planned','in_progress','rejected'].includes(action.status))return 'action_progress';
+    if(!action.status)return 'action_progress';
     return 'unknown';
   }
+  // Shared workflow indicators are independent of the signed-in user's unread count.
+  const showsWorkflow=u=>['safety','executive'].includes(roleNorm(u?.role));
   function stageCards(rows,u){
     const counts={},tasks={};
     let previousClosures=0;
@@ -36,7 +40,7 @@
       const stage=stageOf(i);
       counts[stage]=(counts[stage]||0)+1;
       if(stage==='closed'&&i.executiveApproval?.state!=='approved')previousClosures++;
-      const work=u.role==='safety'?window.enlSafetyWork?.(i):null;
+      const work=showsWorkflow(u)?window.enlSafetyWork?.(i):null;
       const mine=(stage==='reported'||stage==='supplement_any')&&work?.report||stage==='plan_missing'&&work?.plan||
         stage==='action_review'&&work?.review;
       if(mine)tasks[stage]=(tasks[stage]||0)+1;
@@ -112,12 +116,12 @@
     if(isField(u))return [];
     const role=roleNorm(u.role),items=[['home','사고현황']];
     if(['safety','manager','executive'].includes(role))items.push(['analysis','종합분석 및 계획']);
-    if(role==='safety')items.push(['report','사고 등록']);
+    if(showsWorkflow(u))items.push(['report','사고 등록',role!=='safety']);
     return [...items,['incidents','승인 전 사고'],['actions','재발방지계획 및 조치'],['approval-wait','결재 대기']];
   }
   function navHtml(u){const items=navItems(u);
     if(!items.length)return '';
-    return `<nav class="shell411-nav">${items.map(([v,t])=>`<button type="button" data-shell-view="${v}" class="${currentView===v?'on':''}">${t}</button>`).join('')}</nav>`}
+    return `<nav class="shell411-nav">${items.map(([v,t,disabled])=>`<button type="button" data-shell-view="${v}"${disabled?' disabled title="안전관리자만 등록할 수 있습니다."':''} class="${currentView===v?'on':''}">${t}</button>`).join('')}</nav>`}
   function openSafetyReport(u){window.enlResetIncidentReport?.();currentView='report';try{enlPlatformSection='incident';localStorage.setItem(ENL_PLATFORM_SECTION_KEY,enlPlatformSection)}catch(e){}renderShell(u)}
 
   function toggleAccountMenu(open){
@@ -169,7 +173,7 @@
     }
     window.enlMountSiteSwitch?.(u,menu);
     document.getElementById('settingsBtn411')?.addEventListener('click',()=>window.enlOpenSystemAdmin(u));
-    document.querySelectorAll('[data-shell-view]').forEach(b=>b.onclick=()=>{listReturn=null;const next=b.dataset.shellView;if(next==='history')window.enlRequestHistory?.();if(role==='safety'&&next==='report')return openSafetyReport(u);if(next==='actions'){readerPreventionSite='';readerPreventionStage='';window.enlResetActionFilter?.()}currentView=next;if(['safety','manager','executive'].includes(role)&&currentView==='incidents')safetyListFilter={queue:'incidents',title:'승인 전 사고'};try{enlPlatformSection=currentView==='home'?'hub':'incident';localStorage.setItem(ENL_PLATFORM_SECTION_KEY,enlPlatformSection)}catch(e){}renderShell(u)});
+    document.querySelectorAll('[data-shell-view]').forEach(b=>b.onclick=()=>{listReturn=null;const next=b.dataset.shellView;if(next==='history')window.enlRequestHistory?.();if(next==='report'){if(role==='safety')openSafetyReport(u);return}if(next==='actions'){readerPreventionSite='';readerPreventionStage='';window.enlResetActionFilter?.()}currentView=next;if(['safety','manager','executive'].includes(role)&&currentView==='incidents')safetyListFilter={queue:'incidents',title:'승인 전 사고'};try{enlPlatformSection=currentView==='home'?'hub':'incident';localStorage.setItem(ENL_PLATFORM_SECTION_KEY,enlPlatformSection)}catch(e){}renderShell(u)});
     document.querySelector('[data-platform-home]').onclick=()=>window.enlReturnToPlatform(u);
     const brand=document.querySelector('.topbar .brand');if(brand&&isField(u)){brand.style.cursor='pointer';brand.onclick=()=>window.enlFieldHome?.(u)}
   }
@@ -224,7 +228,7 @@
     applyHomeState(saved);
     requestAnimationFrame(()=>{if(currentView===saved.view)applyHomeState(saved)});
   }
-  function recentHtml(recent){if(!recent.length)return '<div class="empty compact">등록된 사고가 없습니다.</div>';return foldedList(recent,'shell411-recent','recent',i=>{const q=qsum(i),task=currentUser()?.role==='safety'&&window.enlSafetyWork?.(i).report;return `<button type="button" class="${task?'task-required':''}" data-safety-inc="${escx(i.id)}"><div class="shell411-recent-meta"><b>${escx(q.when||fmt(i.occurredAt))}</b><span>${escx(q.site||siteName(i.siteId))}${window.ENLContracts?.badge(i.siteId)||''}</span></div><div class="shell411-recent-main"><strong>${escx(q.headline||i.eventType||'사고보고')}</strong>${task?`<span class="task-chip">${escx(task)} 필요</span>`:''}<small>${escx(q.circumstance||q.place||'사고 상세 확인')}</small></div><div class="shell411-recent-status">${typeof priorityBadge==='function'?priorityBadge(i.priority):''}${statusBadge(i.status)}${typeof actionBadge==='function'?actionBadge(i):''}</div></button>`})}
+  function recentHtml(recent,u){if(!recent.length)return '<div class="empty compact">등록된 사고가 없습니다.</div>';return foldedList(recent,'shell411-recent','recent',i=>{const q=qsum(i),task=showsWorkflow(u)&&window.enlSafetyWork?.(i).report;return `<button type="button" class="${task?'task-required':''}" data-safety-inc="${escx(i.id)}"><div class="shell411-recent-meta"><b>${escx(q.when||fmt(i.occurredAt))}</b><span>${escx(q.site||siteName(i.siteId))}${window.ENLContracts?.badge(i.siteId)||''}</span></div><div class="shell411-recent-main"><strong>${escx(q.headline||i.eventType||'사고보고')}</strong>${task?`<span class="task-chip">${escx(task)} 필요</span>`:''}<small>${escx(q.circumstance||q.place||'사고 상세 확인')}</small></div><div class="shell411-recent-status">${typeof priorityBadge==='function'?priorityBadge(i.priority):''}${statusBadge(i.status)}${typeof actionBadge==='function'?actionBadge(i):''}</div></button>`})}
   function siteOverviewHtml(sites,incidents,ready){
     const rows=sites.map(site=>{
       const records=incidents.filter(i=>String(i.siteId)===String(site.id));
@@ -270,9 +274,9 @@
     const rows=category==='all'?all:all.filter(i=>categoryOf(i)===category);
     const prefix=category==='all'?'':categoryNames[category]+' ';
     const buttons=categories.map(key=>`<button type="button" data-overview-category="${key}" aria-pressed="${category===key}">${categoryNames[key]}</button>`).join('');
-    const executive=roleNorm(u.role)==='executive',sites=[...(window.ENLContracts?window.ENLContracts.list().map(x=>({...x,id:x.site_id,name:x.site_name||x.name})):data.sites||[])].filter(x=>x.id!=='site-hq').sort((a,b)=>Number(!!window.ENLContracts?.closed(a.id))-Number(!!window.ENLContracts?.closed(b.id))||String(a.name).localeCompare(String(b.name),'ko')),recent=[...rows].sort((a,b)=>new Date(b.occurredAt||0)-new Date(a.occurredAt||0)),ready=typeof window.enlIncidentServerReady==='function'?window.enlIncidentServerReady():true;
-    root.innerHTML=`<section class="shell411-safety-home"><section class="panel"><div class="shell411-head"><div><div class="ey">ALL SITES</div><h2>전체 사업장 사고현황</h2>${executive?'':'<p>사고보고와 사고조치의 진행상태를 함께 확인합니다.</p>'}${ready?'':'<div class="shell411-sync">서버의 최신 사고자료를 확인하고 있습니다…</div>'}</div><div class="shell411-head-actions"><button type="button" class="primary" id="safetyAll411">${prefix||'전체 '}사고 보기</button></div></div></section><div class="overview-categories" role="group" aria-label="사고 유형">${buttons}</div><div class="shell411-stat">${stageCards(rows,u)}</div><section class="panel"><div class="section-head"><div><h2>최근 사고보고</h2>${executive?'':'<p>사고보고 상태와 사고조치 상태를 함께 표시합니다.</p>'}</div></div>${recentHtml(recent)}</section>${siteOverviewHtml(sites,rows,ready)}</section>`;
-    if(['manager','executive'].includes(roleNorm(u.role))){
+    const sites=[...(window.ENLContracts?window.ENLContracts.list().map(x=>({...x,id:x.site_id,name:x.site_name||x.name})):data.sites||[])].filter(x=>x.id!=='site-hq').sort((a,b)=>Number(!!window.ENLContracts?.closed(a.id))-Number(!!window.ENLContracts?.closed(b.id))||String(a.name).localeCompare(String(b.name),'ko')),recent=[...rows].sort((a,b)=>new Date(b.occurredAt||0)-new Date(a.occurredAt||0)),ready=typeof window.enlIncidentServerReady==='function'?window.enlIncidentServerReady():true;
+    root.innerHTML=`<section class="shell411-safety-home"><section class="panel"><div class="shell411-head"><div><div class="ey">ALL SITES</div><h2>전체 사업장 사고현황</h2><p>사고보고와 사고조치의 진행상태를 함께 확인합니다.</p>${ready?'':'<div class="shell411-sync">서버의 최신 사고자료를 확인하고 있습니다…</div>'}</div><div class="shell411-head-actions"><button type="button" class="primary" id="safetyAll411">${prefix||'전체 '}사고 보기</button></div></div></section><div class="overview-categories" role="group" aria-label="사고 유형">${buttons}</div><div class="shell411-stat">${stageCards(rows,u)}</div><section class="panel"><div class="section-head"><div><h2>최근 사고보고</h2><p>사고보고 상태와 사고조치 상태를 함께 표시합니다.</p></div></div>${recentHtml(recent,u)}</section>${siteOverviewHtml(sites,rows,ready)}</section>`;
+    if(!showsWorkflow(u)){
       for(const card of root.querySelectorAll('[data-safety-status]')){
         const stage=card.dataset.safetyStatus;
         card.readerReportIds=rows.filter(i=>stage==='all'||stageOf(i)===stage).map(i=>i.id);
@@ -291,7 +295,12 @@
     root.querySelectorAll('[data-safety-site]').forEach(b=>b.onclick=()=>openSafetyList(u,{category,siteId:b.dataset.safetySite,title:`${siteName(b.dataset.safetySite)} ${prefix}사고목록`}))
   }
 
-  function renderReaderHome(root,u){return renderSafetyHome(root,u)}
+  // A cached snapshot can be current without a change to any incident.
+  window.addEventListener('enl-incidents-pulled',()=>{
+    const root=document.getElementById('view'),u=currentUser?.();
+    if(currentView==='home'&&u&&!isField(u)&&root?.querySelector('.shell411-safety-home .shell411-sync')&&window.enlIncidentServerReady?.())
+      renderSafetyHome(root,u);
+  });
 
   function route(root,u){
     if(currentUser()?.role==='worker')return window.enlRenderWorker(app,currentUser(),logout);
@@ -308,7 +317,7 @@
     }
     if(!isField(u)&&currentView==='approval-wait')return renderSafetyList(root,u,{queue:'approval-wait',title:'결재 대기'});
     if(['manager','executive'].includes(roleNorm(u.role))&&currentView==='actions')return renderSafetyList(root,u,{queue:'actions',title:'재발방지계획 및 조치',siteId:readerPreventionSite,preventionStage:readerPreventionStage});
-    const role=roleNorm(u.role);if(currentView==='system-admin'||currentView==='more'){if(role==='safety'){currentView='system-admin';window.enlRenderSystemAdmin?.(root,u)}else{currentView='platform';window.enlPlatformHome?.(root,u)}return root}if(currentView==='platform'&&window.enlPlatformHome){window.enlPlatformHome(root,u);return root}if(currentView==='notice-center'&&window.enlNoticeCenter){window.enlNoticeCenter(root);return root}if(['history','common-history'].includes(currentView)&&window.enlHistoryAvailable?.(u)){window.enlRenderHistory(root,currentView==='common-history'?'common':'incident');return}if(currentView==='closed'&&!isField(u)&&window.enlRenderClosedView)return window.enlRenderClosedView(u);if(currentView==='inquiry'&&!isField(u)&&window.enlRenderSafetyInquiry)return window.enlRenderSafetyInquiry('');if(currentView==='followups'&&window.enlFollowupPermitted?.(u))return window.enlRenderHistoricalFollowups(root,u);if(isField(u)){if(currentView==='home'||!currentView)return window.enlRenderFieldHome?.(root,u);if(currentView==='report'){const r=window.renderUnifiedReport?.(root,u);window.enlAddFieldBack?.(root,u);return r}if(currentView==='incidents')return window.enlRenderFieldRecords?window.enlRenderFieldRecords(root,u):window.renderUnifiedIncidents?.(root,u);if(currentView==='actions')return window.enlRenderFieldActions?window.enlRenderFieldActions(root,u):window.renderUnifiedActions?.(root,u);if(currentView==='field-inquiry')return window.enlRenderFieldInquiry?.(root,u);currentView='home';return window.enlRenderFieldHome?.(root,u)}if(role==='safety'){if(currentView==='home'||currentView==='dashboard'||!currentView)return renderSafetyHome(root,u);if(currentView==='report')return window.renderUnifiedReport?.(root,u);if(currentView==='incidents')return renderSafetyList(root,u,safetyListFilter);if(currentView==='actions')return window.renderUnifiedActions?.(root,u);currentView='home';return renderSafetyHome(root,u)}if(currentView==='incidents')return renderSafetyList(root,u,safetyListFilter);if(currentView==='actions')return window.renderUnifiedActions?.(root,u);return renderReaderHome(root,u)}
+    const role=roleNorm(u.role);if(currentView==='system-admin'||currentView==='more'){if(role==='safety'){currentView='system-admin';window.enlRenderSystemAdmin?.(root,u)}else{currentView='platform';window.enlPlatformHome?.(root,u)}return root}if(currentView==='platform'&&window.enlPlatformHome){window.enlPlatformHome(root,u);return root}if(currentView==='notice-center'&&window.enlNoticeCenter){window.enlNoticeCenter(root);return root}if(['history','common-history'].includes(currentView)&&window.enlHistoryAvailable?.(u)){window.enlRenderHistory(root,currentView==='common-history'?'common':'incident');return}if(currentView==='closed'&&!isField(u)&&window.enlRenderClosedView)return window.enlRenderClosedView(u);if(currentView==='inquiry'&&!isField(u)&&window.enlRenderSafetyInquiry)return window.enlRenderSafetyInquiry('');if(currentView==='followups'&&window.enlFollowupPermitted?.(u))return window.enlRenderHistoricalFollowups(root,u);if(isField(u)){if(currentView==='home'||!currentView)return window.enlRenderFieldHome?.(root,u);if(currentView==='report'){const r=window.renderUnifiedReport?.(root,u);window.enlAddFieldBack?.(root,u);return r}if(currentView==='incidents')return window.enlRenderFieldRecords?window.enlRenderFieldRecords(root,u):window.renderUnifiedIncidents?.(root,u);if(currentView==='actions')return window.enlRenderFieldActions?window.enlRenderFieldActions(root,u):window.renderUnifiedActions?.(root,u);if(currentView==='field-inquiry')return window.enlRenderFieldInquiry?.(root,u);currentView='home';return window.enlRenderFieldHome?.(root,u)}if(role==='safety'){if(currentView==='home'||currentView==='dashboard'||!currentView)return renderSafetyHome(root,u);if(currentView==='report')return window.renderUnifiedReport?.(root,u);if(currentView==='incidents')return renderSafetyList(root,u,safetyListFilter);if(currentView==='actions')return window.renderUnifiedActions?.(root,u);currentView='home';return renderSafetyHome(root,u)}if(currentView==='incidents')return renderSafetyList(root,u,safetyListFilter);if(currentView==='actions')return window.renderUnifiedActions?.(root,u);return renderSafetyHome(root,u)}
 
   window.enlOpenSafetySiteIncidents=openSafetySiteIncidents;
   window.enlRenderHqHome=renderSafetyHome;
