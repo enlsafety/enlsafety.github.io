@@ -36,7 +36,9 @@ async function until(fn){
   assert.ok(find('[data-list-workspace]').backOne());
   assert.ok(find('.policy-common')&&find('.policy-panel-head h2')&&find('.org-site-grid'));
   find('.policy-common').click();await until(()=>find('.pe-paper canvas'));
-  const send=()=>find('.pe-side .policy-main-action').click();
+  const send=()=>find('[data-policy-request=president]').click();
+  assert.equal(find('[data-policy-request=president]').disabled,false);
+  assert.equal(find('[data-policy-request=ceo]').disabled,true);
   w.confirm=()=>false;send();await until(()=>!find('.pe-grid').inert);
   assert.ok(!calls.includes('platform_policy_ceo_check'));
   w.confirm=()=>true;f.template.status='INSPECTING';send();
@@ -44,8 +46,8 @@ async function until(fn){
   assert.equal(f.sent.length,0);
   f.template.status='APPROVED';send();
   await until(()=>find('.pe-note').textContent.includes('발송 접수')&&!find('.pe-grid').inert);
-  assert.equal(f.sent.length,1);assert.ok(!find('.pe-side .policy-main-action'));
-  assert.ok(!find('dialog'));assert.ok(find('.pe-progress li:nth-child(2)[aria-current=step]'));
+  assert.equal(f.sent.length,1);assert.ok(find('[data-policy-request=president]').disabled);assert.ok(find('[data-policy-request=ceo]').disabled);
+  assert.ok(!find('dialog'));assert.ok(find('.pe-progress li:nth-child(1)[aria-current=step]'));
   console.log('PASS inline policy edition, scope, back, cancellation, template gating and one notice');
  }finally{dom.window.close();await f.db.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

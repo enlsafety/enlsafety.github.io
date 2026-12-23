@@ -109,3 +109,10 @@
  .policy-edition h3{font-size:17px}
  .policy-edition .pe-side{padding:14px}
 }
+
+/* Sequential policy approval: both request controls remain visible; locked stages cannot be clicked. */
+.policy-edition .pe-request-stage{display:grid;gap:6px;padding:10px;border:1px solid #c6d1da;border-radius:8px;min-width:0}
+.policy-edition .pe-request-stage button{width:100%;min-height:44px;white-space:normal;font-weight:700}
+#app .policy-edition .pe-request-stage button:disabled{background:#e7ebef;color:#526374;border-color:#c6d1da;opacity:1;cursor:not-allowed}
+.policy-edition .pe-review-signature{width:140px;max-width:100%;height:54px;border:1px solid #c6d1da;border-radius:6px;padding:4px}
+.policy-edition .pe-review-signature svg,.policy-edition .pe-review-signature canvas{width:100%;height:100%;object-fit:contain}

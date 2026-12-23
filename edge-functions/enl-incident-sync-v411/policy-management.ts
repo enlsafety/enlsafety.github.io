@@ -175,9 +175,12 @@ export async function policyRequest(sql:any,actor:any,body:any,reply:any){
 }
 
 // A single paid notice covers a pair. Each PDF has its own explicit consent,
-// source hash and signed artifact. Only the authenticated CEO can sign.
+// source hash and signed artifact. President review is stored separately from the CEO's poster signature.
 const policyConsent='문서 내용을 확인했으며 대표이사로서 이 문서에 전자서명하는 데 동의합니다.';
-const policyTemplateName='이앤엘_안전보건경영방침및목표전자서명';
+const presidentConsent='문서 내용을 확인했으며 사장으로서 이 문서에 1차 결재 전자서명하는 데 동의합니다.';
+const policyTemplateName='이앤엘_안전보건경영방침및목표전자결재';
+const policyLegacyTemplateName='이앤엘_안전보건경영방침및목표전자서명';
+const policyVariables=['성명','직책','적용연도','시행일','결재단계','요청자','서명토큰'];
 const policyLink='https://safety.enlife.co.kr/?sign=#{서명토큰}';
 const policyEnv=(k:string)=>Deno.env.get('SOLAPI_'+k)||'';
 export async function policyProvider(path:string,body?:any){
@@ -196,7 +199,9 @@ async function policyTemplate(pin?:string):Promise<any>{
  try{
   const list=pin?[await policyProvider('/kakao/v2/templates/'+encodeURIComponent(pin))]:
    (await policyProvider('/kakao/v2/templates/?channelId='+encodeURIComponent(channel)+'&limit=100')).templateList;
-  const choices=list.filter((t:any)=>t.channelId===channel&&!t.isHidden&&!t.isDeleted&&t.name===policyTemplateName);
+  const candidates=list.filter((t:any)=>t.channelId===channel&&!t.isHidden&&!t.isDeleted);
+  const named=candidates.filter((t:any)=>t.name===policyTemplateName);
+  const choices=named.length?named:candidates.filter((t:any)=>t.name===policyLegacyTemplateName);
   if(choices.length!==1)return {state:choices.length?'ambiguous':'missing'};
   const t=choices[0];
   if(t.status!=='APPROVED')return {state:t.status==='REJECTED'?'rejected':'inspecting'};
@@ -205,7 +210,8 @@ async function policyTemplate(pin?:string):Promise<any>{
   const btn=t.buttons?.[0],text=String(t.content||'').replace(/\s/g,'');
   if(!t.templateId||(pin&&pin!==t.templateId)||t.templateId===policyEnv('TEMPLATE_SIGN')||
     !text.includes('경영방침')||!text.includes('목표')||!text.includes('전자서명')||/사고보고|실시규정/.test(all)||
-    !text.includes('#{성명}')||vars.some(k=>!['성명','적용연도','요청자','시행일','서명토큰'].includes(k))||
+    policyVariables.some(k=>!vars.includes(k))||vars.some(k=>!policyVariables.includes(k))||
+    !text.includes('#{성명}#{직책}님')||!text.includes('#{결재단계}')||
     t.buttons?.length!==1||btn.buttonType!=='WL'||btn.linkMo!==policyLink||btn.linkPc!==policyLink||
     btn.linkAnd||btn.linkIos||t.quickReplies?.length)return {state:'mismatch'};
   return {state:'approved',id:t.templateId,vars,content:t.content};
@@ -226,45 +232,81 @@ function policyInkStream(kind:string,ink:number[][]){
  return s;
 }
 async function policyEdition(sql:any,a:any,b:any,reply:any){
- const admin=a.role==='safety',ceo=a.role==='executive'&&a.position==='대표이사',op=b.action.slice('platform_policy_ceo_'.length);
+ const admin=a.role==='safety',ceo=a.role==='executive'&&a.position==='대표이사',
+  president=a.role==='executive'&&a.position==='사장',op=b.action.slice('platform_policy_ceo_'.length);
  const forbid=()=>reply({ok:false,message:'forbidden'},403),conflict=()=>reply({ok:false,message:'policy_changed'},409);
- if(!admin&&!ceo)return op==='summary'?reply({ok:true,edition:null}):forbid();
+ const hidden=()=>op==='summary'?reply({ok:true,edition:null}):forbid();
+ if(!admin&&!ceo&&!president)return hidden();
  const [e]=await sql`select e.*,effective_date::text as day,coalesce(h.active and h.role='executive' and h.position='대표이사'
   and h.name=e.signer_name and coalesce(to_jsonb(h)->>'source','')<>'role-demonstration',false) eligible
   from private.enl_policy_editions e left join public.enl_hq_users h on h.user_id=e.signer_id
   where exists(select 1 from public.enl_hq_users z where z.user_id=${a.id} and z.active and z.role=${a.role}
    and z.name=${a.name} and coalesce(to_jsonb(z)->>'source','')<>'role-demonstration')
   order by policy_year desc limit 1`;
- if(!e||ceo&&(!e.eligible||e.signer_id!==a.id||e.status==='draft'))return op==='summary'?reply({ok:true,edition:null}):forbid();
+ if(!e)return hidden();
+ const candidates=await sql`select user_id,name from public.enl_hq_users where active and role='executive' and position='사장'
+  and coalesce(to_jsonb(enl_hq_users)->>'source','')<>'role-demonstration'
+  and (${e.president_id||null}::text is null or (user_id=${e.president_id||null} and name=${e.president_name||null}))`;
+ const p=candidates.length===1?candidates[0]:null;
+ if(ceo&&(!e.eligible||e.signer_id!==a.id||e.status==='draft'))return hidden();
+ if(president&&(!e.president_required||!p||p.user_id!==a.id||!e.president_requested_at))return hidden();
  if(b.link&&b.link!==e.id)return forbid();
- const rows=await sql`select kind,original_hash hash,signed_at from private.enl_policy_editions_pdf where edition=${e.id} order by kind desc`;
+ const rows=await sql`select kind,original_hash hash,signed_at,president_signed_at from private.enl_policy_editions_pdf where edition=${e.id} order by kind desc`;
  if(rows.length!==2)return conflict();
  const hashes=rows.map((v:any)=>v.hash).join('.');
- const own=e.requested_by===a.id;
- const edition={id:e.id,year:e.policy_year,date:e.day,signer:e.signer_name,status:e.status,requested:e.requested_at,issuer:e.issuer,
-  signed:e.signed_at,published:e.published_at,own,delivery:e.delivery,attempt:e.attempt,rows,hashes,consent:policyConsent,template:policyTemplateName,url:policyLink};
+ const pComplete=!!e.president_signed_at&&rows.every((v:any)=>v.president_signed_at);
+ const pPending=e.president_required&&!!e.president_requested_at&&!pComplete&&e.status==='draft';
+ const own=e.requested_by===a.id, pOwn=e.president_requested_by===a.id;
+ const canSign=president&&pPending||ceo&&e.status==='requested'&&(!e.president_required||pComplete);
+ const consent=president?presidentConsent:policyConsent;
+ const stage=e.status==='published'?'published':e.status==='signed'?'signed':e.status==='requested'?'ceo_requested':
+  !e.president_required||pComplete?'ceo_ready':pPending?'president_requested':'president_ready';
+ const edition={id:e.id,year:e.policy_year,date:e.day,signer:e.signer_name,status:e.status,stage,
+  presidentRequired:e.president_required,president:e.president_name||p?.name||'',presidentEligible:!!p,presidentRequested:e.president_requested_at,
+  presidentIssuer:e.president_issuer,presidentSigned:e.president_signed_at,presidentOwn:pOwn,presidentDelivery:e.president_delivery,
+  presidentAttempt:e.president_attempt,roleStage:president?'president':ceo?'ceo':null,canSign,
+  requested:e.requested_at,issuer:e.issuer,signed:e.signed_at,published:e.published_at,own,delivery:e.delivery,
+  attempt:e.attempt,rows,hashes,consent,template:policyTemplateName,url:policyLink};
  if(op==='summary')return reply({ok:true,edition});
  if(op==='read'){
   if(!policyKinds.has(b.kind))return forbid();
-  const [doc]=await sql`select encode(coalesce(signed_pdf,original),'base64') pdf,original_hash hash,signed_at
-   from private.enl_policy_editions_pdf where edition=${e.id} and kind=${b.kind}`;
+  const [doc]=await sql`select encode(coalesce(signed_pdf,original),'base64') pdf,original_hash hash,signed_at,
+    president_signed_at,president_proof->'ink' president_ink from private.enl_policy_editions_pdf where edition=${e.id} and kind=${b.kind}`;
   if(!doc)return forbid();
   return reply({ok:true,edition,doc});
  }
- if(!e.eligible||b.id!==e.id||b.hashes!==hashes)return conflict();
+ if(b.id!==e.id||b.hashes!==hashes)return conflict();
  if(op==='sign'){
-  if(!ceo||e.status!=='requested'||!policyKinds.has(b.kind)||b.consent!==policyConsent||
+  if(!canSign||b.stage!==(president?'president':'ceo')||!policyKinds.has(b.kind)||b.consent!==consent||
      ![0,1,2,4].includes(b.style)||!(globalThis as any).ENLSignature.matches(a.name,b.style,b.ink))return forbid();
+  const proof={name:a.name,id:a.id,position:a.position,method:a.proof,style:b.style,ink:b.ink,consent,hash:b.hash};
+  if(president){
+   return sql.begin(async(t:any)=>{
+    const [locked]=await t`select id from private.enl_policy_editions where id=${e.id} and status='draft' and president_required
+      and president_id=${a.id} and president_name=${a.name} and president_verified_at is not null
+      and president_signed_at is null and president_template_id is not null
+      and exists(select 1 from public.enl_hq_users h where h.user_id=${a.id} and h.active and h.name=${a.name} and h.role='executive' and h.position='사장') for update`;
+    if(!locked)return conflict();
+    const [doc]=await t`update private.enl_policy_editions_pdf set president_signed_at=now(),president_proof=${t.json(proof)}::jsonb
+     where edition=${e.id} and kind=${b.kind} and original_hash=${b.hash} and president_signed_at is null returning kind`;
+    if(!doc)return conflict();
+    await t`update private.enl_policy_editions set president_signed_at=now() where id=${e.id} and
+     (select count(*) from private.enl_policy_editions_pdf where edition=${e.id} and president_signed_at is not null
+       and president_proof->>'id'=${a.id} and president_proof->>'hash'=original_hash)=2`;
+    return reply({ok:true});
+   });
+  }
   const path=policyInkStream(b.kind,b.ink);
-  const proof={name:a.name,id:a.id,position:a.position,method:a.proof,style:b.style,ink:b.ink,consent:policyConsent,hash:b.hash};
   return sql.begin(async(t:any)=>{
    const [locked]=await t`select id from private.enl_policy_editions where id=${e.id} and status='requested' and signer_id=${a.id}
-    and verified_at is not null and template_id is not null for update`;
+    and verified_at is not null and template_id is not null and (not president_required or
+      (president_signed_at is not null and (select count(*) from private.enl_policy_editions_pdf d where d.edition=${e.id}
+       and d.president_signed_at is not null and d.president_proof->>'id'=president_id and d.president_proof->>'hash'=d.original_hash)=2)) for update`;
    if(!locked)return conflict();
    const [doc]=await t`update private.enl_policy_editions_pdf set signed_at=now(),proof=${t.json(proof)}::jsonb,
-     signed_pdf=overlay(original placing convert_to(${path},'UTF8') from position(convert_to(E'%ENL_CEO_SIGNATURE_V1\\n','UTF8') in original)+22 for ${path.length})
+     signed_pdf=overlay(original placing convert_to(${path},'UTF8') from position(convert_to(E'%ENL_CEO_SIGNATURE_V1\n','UTF8') in original)+22 for ${path.length})
      where edition=${e.id} and kind=${b.kind} and original_hash=${b.hash} and signed_at is null
-      and position(convert_to(E'%ENL_CEO_SIGNATURE_V1\\n'||repeat(' ',40000)||E'\\n%END_ENL_CEO_SIGNATURE','UTF8') in original)>0 returning kind`;
+      and position(convert_to(E'%ENL_CEO_SIGNATURE_V1\n'||repeat(' ',40000)||E'\n%END_ENL_CEO_SIGNATURE','UTF8') in original)>0 returning kind`;
    if(!doc)return conflict();
    await t`update private.enl_policy_editions set status='signed',signed_at=now() where id=${e.id}
      and (select count(*) from private.enl_policy_editions_pdf where edition=${e.id} and signed_pdf is not null)=2`;
@@ -273,7 +315,7 @@ async function policyEdition(sql:any,a:any,b:any,reply:any){
  }
  if(!admin)return forbid();
  if(op==='publish'){
-  if(!own||e.status!=='signed'||!e.verified_at||b.confirm!==true)return forbid();
+  if(!own||e.status!=='signed'||!e.verified_at||b.confirm!==true||e.president_required&&!pComplete)return forbid();
   return sql.begin(async(t:any)=>{
    const [prior]=await t`select revision,policy_year from private.enl_policy_settings where singleton for update`;
    if(prior.revision!==b.revision||prior.policy_year>=e.policy_year)return conflict();
@@ -283,7 +325,9 @@ async function policyEdition(sql:any,a:any,b:any,reply:any){
    const [locked]=await t`update private.enl_policy_editions set status='published',published_at=now(),published_by=${a.id},
     release_revision=${prior.revision+1} where id=${e.id} and status='signed' and requested_by=${a.id}
     and verified_at is not null and signed_at is not null and (select count(*) from private.enl_policy_editions_pdf d where d.edition=${e.id}
-      and d.signed_pdf is not null and d.proof->>'id'=${e.signer_id} and d.proof->>'hash'=d.original_hash)=2 returning id`;
+     and d.signed_pdf is not null and d.proof->>'id'=${e.signer_id} and d.proof->>'hash'=d.original_hash
+     and (not president_required or (d.president_signed_at is not null and d.president_proof->>'id'=president_id
+       and d.president_proof->>'hash'=d.original_hash)))=2 returning id`;
    if(!locked)return conflict();
    await t`insert into private.enl_policy_poster_archive select ${prior.revision},document_kind,pdf,changed_at from private.enl_policy_posters`;
    const updated=await t`update private.enl_policy_posters p set pdf=d.signed_pdf,changed_at=now() from private.enl_policy_editions_pdf d
@@ -296,22 +340,40 @@ async function policyEdition(sql:any,a:any,b:any,reply:any){
    return reply({ok:true});
   });
  }
- if(!['check','request','retry'].includes(op))return forbid();
- if(op!=='check'&&(b.paid!==true||b.attempt!==e.attempt||(op==='request'?e.status!=='draft':!own||e.delivery!=='failed'||e.status!=='requested')))return conflict();
- const spec=await policyTemplate(e.template_id);
- const [r]=await sql`select private.enl_talk_phone('hq:'||signer_id,signer_name,'site-hq','executive') phone from private.enl_policy_editions where id=${e.id}`;
+ if(!['check','request','retry'].includes(op)||!['president','ceo'].includes(b.stage))return forbid();
+ const first=b.stage==='president';
+ const allowed=first?e.president_required&&e.status==='draft'&&!pComplete&&!!p&&
+    (op==='request'?!e.president_requested_at:op==='retry'?pOwn&&e.president_delivery==='failed':true):
+    e.eligible&&(!e.president_required||pComplete)&&(op==='request'?e.status==='draft':op==='retry'?own&&e.delivery==='failed'&&e.status==='requested':['draft','requested'].includes(e.status));
+ if(!allowed)return conflict();
+ if(op!=='check'&&(b.paid!==true||b.attempt!==(first?e.president_attempt:e.attempt)))return conflict();
+ const recipient=first?p:{user_id:e.signer_id,name:e.signer_name},position=first?'사장':'대표이사',phoneStage=first?'president':'executive';
+ const spec=await policyTemplate(first?e.president_template_id:e.template_id||e.president_template_id);
+ const [r]=await sql`select private.enl_talk_phone(${'hq:'+recipient.user_id},${recipient.name},'site-hq',${phoneStage}) phone`;
  const ready=/^010[0-9]{8}$/.test(r?.phone||'');
- if(op==='check'||!ready||spec.state!=='approved'||spec.id!==b.templateId)
-   return reply({ok:true,check:spec,ready});
- // Commit a unique claim before the paid call. Never retry an uncertain acceptance.
- const [claim]=await sql`update private.enl_policy_editions set status='requested',delivery='sending',attempt=attempt+1,
+ if(op==='check'||!ready||spec.state!=='approved'||spec.id!==b.templateId)return reply({ok:true,check:spec,ready});
+ // Lock each stage before paid calls. No automatic CEO request; no retry of uncertain acceptance.
+ const [claim]=first?await sql`update private.enl_policy_editions set president_id=${recipient.user_id},president_name=${recipient.name},
+   president_delivery='sending',president_attempt=president_attempt+1,president_verified_at=now(),president_template_id=${spec.id},
+   president_requested_at=coalesce(president_requested_at,now()),president_requested_by=${a.id},president_issuer=${a.name}
+   where id=${e.id} and status='draft' and president_required and president_signed_at is null and president_attempt=${e.president_attempt}
+   and (president_requested_at is null or (president_delivery='failed' and president_requested_by=${a.id}))
+   and (president_id is null or president_id=${recipient.user_id} and president_name=${recipient.name})
+   and (select count(*) from public.enl_hq_users h where h.active and h.role='executive' and h.position='사장'
+    and coalesce(to_jsonb(h)->>'source','')<>'role-demonstration' and (${e.president_id||null}::text is null or h.user_id=${recipient.user_id}))=1
+   and exists(select 1 from public.enl_hq_users h where h.user_id=${recipient.user_id} and h.active and h.name=${recipient.name} and h.position='사장' and h.role='executive')
+   and private.enl_talk_phone(${'hq:'+recipient.user_id},${recipient.name},'site-hq','president')=${r.phone} returning president_attempt as attempt`:
+ await sql`update private.enl_policy_editions set status='requested',delivery='sending',attempt=attempt+1,
   verified_at=now(),template_id=${spec.id},requested_at=coalesce(requested_at,now()),requested_by=${a.id},issuer=${a.name}
   where id=${e.id} and attempt=${e.attempt} and (status='draft' or (status='requested' and delivery='failed' and requested_by=${a.id}))
+  and (not president_required or (president_signed_at is not null and (select count(*) from private.enl_policy_editions_pdf d
+    where d.edition=${e.id} and d.president_signed_at is not null and d.president_proof->>'id'=president_id
+      and d.president_proof->>'hash'=d.original_hash)=2))
   and exists(select 1 from public.enl_hq_users h where h.user_id=signer_id and h.active and h.name=signer_name and h.position='대표이사' and h.role='executive')
-  and private.enl_talk_phone('hq:'||signer_id,signer_name,'site-hq','executive')=${r.phone}
-  returning attempt`;
+  and private.enl_talk_phone('hq:'||signer_id,signer_name,'site-hq','executive')=${r.phone} returning attempt`;
  if(!claim)return conflict();
- const vals:Record<string,string>={'성명':e.signer_name,'적용연도':String(e.policy_year),'시행일':e.day,'요청자':a.name,'서명토큰':'policy_'+e.id};
+ const vals:Record<string,string>={'성명':recipient.name,'직책':position,'적용연도':String(e.policy_year),'시행일':e.day,
+  '결재단계':first?'1차 결재':'최종 결재','요청자':a.name,'서명토큰':'policy_'+e.id};
  const variables=Object.fromEntries(spec.vars.map((k:string)=>['#{'+k+'}',vals[k]]));
  let result='unknown',group=null;
  try{
@@ -320,6 +382,8 @@ async function policyEdition(sql:any,a:any,b:any,reply:any){
   if(res.failedMessageList?.length)result='failed';
   else if(group&&Array.isArray(res.failedMessageList))result='accepted';
  }catch(err:any){if(/^provider_4(00|01|03|04|22)$/.test(err.message))result='failed'}
- await sql`update private.enl_policy_editions set delivery=${result},group_id=${group} where id=${e.id} and attempt=${claim.attempt} and delivery='sending'`;
+ if(first)await sql`update private.enl_policy_editions set president_delivery=${result},president_group_id=${group}
+   where id=${e.id} and president_attempt=${claim.attempt} and president_delivery='sending'`;
+ else await sql`update private.enl_policy_editions set delivery=${result},group_id=${group} where id=${e.id} and attempt=${claim.attempt} and delivery='sending'`;
  return reply({ok:true,delivery:result});
 }
