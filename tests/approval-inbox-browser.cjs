@@ -19,7 +19,8 @@ const origin='https://safety.enlife.co.kr',token='12345678-1234-4234-8234-123456
       if(b.action==='inbox_overview')out={ok:true,rows:[{person:'a',name:'김검수',site:'본사',position:'전무',module:'incident',document:'id1',title:'첫째 문서'},{person:'b',name:'강검수',site:'본사',position:'상무',module:'incident',document:'id1',title:'첫째 문서'},{person:'b',name:'강검수',site:'본사',position:'상무',module:'risk',document:'id2',title:'둘째 문서'}]}
       if(b.action==='inbox_preview')out={ok:true,spec:{state:window.__approved?'approved':'inspecting',id:'TPtest286'},people:[{name:'검수자',position:'전무',site:'본사',valid:true,key:'hq:qa',stamp:'stamp',items,recent:!!window.__paid}]};
       if(b.action==='inbox_send'){window.__paid=(window.__paid||0)+1;window.__payload=b;out={ok:true,state:'accepted'}}
-      if(b.action==='signature_access'){
+      if(b.action==='signature_access'&&b.hintOnly)out={ok:true,phoneInitial:false};
+      else if(b.action==='signature_access'){
        if(!b.deviceSession||(!b.proof&&!b.inboxCheck))throw Error('missing authentication');
        if(b.verifyInbox)window.__checks=(window.__checks||0)+1;
        if(b.inboxCheck)window.__reuse=true;

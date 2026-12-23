@@ -4,7 +4,7 @@ const {webkit,chromium}=require('playwright'),{tab}=require('./field-entry-table
  let submitted='',loginBody,changes=0,initial=true;
  const signed=()=>({deviceSession:'b'.repeat(64),expiresAt:new Date(Date.now()+86400000).toISOString(),passwordPolicy:{initial,nextPrompt:'2099-01-01'}});
  await p.route('**/functions/v1/**',async route=>{const req=route.request(),body=req.method()==='POST'?req.postDataJSON():{};
- let data;if(body.action==='lookup')data={options:[{kind:hq?'hq':'site',siteId:'s01',affiliationId:'dept:qa',affiliationLabel:'QA본사',requiresPassword:true,accountKey:body.name==='다른사용자'?'hq:other-account':accountKey,hasEmail:width>500||!!submitted,emailVerified:hq||!!submitted,companyLocal:width>500?'qa.saved':submitted}]};
+ let data;if(body.action==='lookup')data={options:[{phoneInitial:!hq&&initial,kind:hq?'hq':'site',siteId:'s01',affiliationId:'dept:qa',affiliationLabel:'QA본사',requiresPassword:true,accountKey:body.name==='다른사용자'?'hq:other-account':accountKey,hasEmail:width>500||!!submitted,emailVerified:hq||!!submitted,companyLocal:width>500?'qa.saved':submitted}]};
  if(body.action==='email_code_send'){
    if(body.companyLocal==='duplicate')return route.fulfill({status:409,json:{ok:false,message:'email_in_use'}});
    data={};
@@ -35,7 +35,9 @@ const {webkit,chromium}=require('playwright'),{tab}=require('./field-entry-table
  });
  // A previous version recorded that it opened the dialog, even without acknowledgement.
  await p.evaluate(k=>localStorage.setItem('enl.firstPasswordPrompt.v1.'+k,'1'),accountKey);
+ assert.equal(await p.locator('.password-start').count(),0);
  await p.locator('#loginName411').fill('통합검수');await p.locator('#loginPassword411').waitFor();
+ assert.equal(await p.locator('.password-start').count(),hq?0:1);
  await p.waitForFunction(id=>document.activeElement?.id===id,width>500?'loginPassword411':'companyLocal411');
  assert.equal(await p.locator('#loginPassword411').getAttribute('inputmode'),'numeric');
  if(width<=500){

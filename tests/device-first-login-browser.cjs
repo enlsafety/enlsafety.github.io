@@ -4,7 +4,8 @@ const {fixture}=require('./login-proof-edge.cjs');
  const f=await fixture(true),b=await chromium.launch();
  const pw='qa-browser-password',hash=s=>crypto.createHash('sha256').update(s).digest('hex');
  await f.db.query("update enl_hq_users set email='qa.safety@enlife.co.kr',password_hash=$1 where user_id='qa-auth-safety-472'",[hash(pw)]);
- let last;
+ await f.db.exec('create table private.enl_talk_contacts(user_id text primary key,person text,email text,phone text)');
+ let last,blockedCounts=0;
  try{
   async function open(width){
    const origin=width===393?"https://mobile-workspace.test":"https://workspace.test";
@@ -21,6 +22,10 @@ const {fixture}=require('./login-proof-edge.cjs');
     if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*'}});
     const body=req.postDataJSON()||{},isAuth=u.pathname.endsWith('enl-login-v411'),isAccount=u.pathname.endsWith('enl-account-v420');
     const r=isAuth||isAccount?await f.call(body,isAuth?'login':'account'):{status:200,body:{ok:true,epoch:1,drafts:[],incidents:[],sites:[],revision:1,services:[],modules:[{key:'incident',state:'live',enabled:true,canEnter:true},{key:'risk',state:'building',enabled:false}],favorites:[],rows:[],events:[],notices:[],items:[],users:[],unread:0}};
+    if(body.action==='brief_count'&&body.actor?.role==='executive'){
+     blockedCounts++;
+     return route.fulfill({status:403,json:{ok:false,message:'forbidden'},headers:{'Access-Control-Allow-Origin':'*'}});
+    }
     if(body.action==='login_hq')last=r.body.message||'ok';
     return route.fulfill({status:r.status,json:r.body,headers:{'Access-Control-Allow-Origin':'*'}});
    });
@@ -58,8 +63,17 @@ const {fixture}=require('./login-proof-edge.cjs');
   const mobile=await open(393);await start(mobile,'qa-changed-new',false);
   await mobile.locator('[data-module=incident]').waitFor();assert.equal(f.mailbox.length,1);assert.equal(await mobile.locator('.enl420-device-dialog').count(),0);
   await f.db.exec("update enl_hq_users set email='' where user_id='qa-auth-safety-472';update private.enl_password_schedule set demo_password_only=true where account_key='hq:qa-auth-safety-472'");
-  const demo=await open(1024);await demo.evaluate(()=>{localStorage.clear();sessionStorage.clear()});await demo.reload();await start(demo,'qa-changed-new',false);
+  await f.db.query("update enl_hq_users set source='role-demonstration',role='executive',password_hash=$1 where user_id='qa-auth-safety-472'",[hash('654321')]);
+  await f.db.exec("update private.enl_password_schedule set initial=false,demo_password_only=true where account_key='hq:qa-auth-safety-472'");
+  const demo=await open(1024);await demo.evaluate(()=>{localStorage.clear();sessionStorage.clear()});await demo.reload();
+  await start(demo,'qa-wrong',false);
+  await demo.locator('#loginStatus411').filter({hasText:'일치하지 않습니다'}).waitFor();
+  assert.equal(await demo.locator('.password-start').count(),0);
+  assert.doesNotMatch(await demo.locator('.login-card').innerText(),/뒤 4자리/);
+  await demo.fill('#loginPassword411','654321');await demo.click('#loginSubmit411');
   await demo.locator('[data-module=incident]').waitFor();assert.equal(f.mailbox.length,1);
+  await demo.waitForLoadState('networkidle');assert.ok(blockedCounts>0);
+  assert.ok(await demo.evaluate(()=>currentUser()?.role==='executive'&&enlDeviceAuth.validFor(currentUser())));
   console.log('PASS complete UI: first OTP, monthly reminder after expiry and suppression across screens and devices, password change, due annual reminder, trusted relogin, new mobile browser and cross-device schedule');
  }finally{await b.close();await f.db.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

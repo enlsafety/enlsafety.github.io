@@ -120,9 +120,11 @@ async function send(a:any,b:any){
 
 async function handle(b:any){
  if(!/^[a-f0-9]{64}$/.test(b?.deviceSession||'')||!b.actor?.id)fail('device_session_required',403);
- const [a]=await sql`select d.account_key,d.name,d.role,d.affiliation from private.enl_device_sessions s join private.enl_safety_directory d using(account_key)
+ const [a]=await sql`select d.account_key,d.name,d.role,d.affiliation from private.enl_device_sessions s left join private.enl_safety_directory d using(account_key)
    where s.token_hash=${await hash(b.deviceSession)} and s.expires_at>now()`;
  if(!a)fail('device_session_required',403);
+ // A valid session may belong to a demonstration account outside the recipient directory.
+ if(!a.account_key)fail('forbidden',403);
  const role=a.role==='hq_worker'?'worker':a.role;
  const key=(role==='worker'?'worker:':role==='field'?'site:':'hq:')+b.actor.id;
  if(role!==b.actor.role||a.account_key!==key)fail('forbidden',403);

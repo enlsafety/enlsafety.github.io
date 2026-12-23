@@ -7,6 +7,7 @@ const digest=s=>require('node:crypto').createHash('sha256').update(s).digest('he
  const browser=await chromium.launch(process.env.CHROME_EXE?{executablePath:process.env.CHROME_EXE,args:['--no-sandbox']}:{});
  try{
   await db.exec(require('node:fs').readFileSync('supabase/migrations/20261222042338_joint_site_password_sync.sql','utf8'));
+  await db.exec("create table private.enl_talk_contacts(user_id text primary key,person text,email text,phone text);insert into private.enl_talk_contacts values('qa-auth-manager-472','QA 관리자','qa.manager@enlife.co.kr','01000000123');update enl_site_personnel set phone='01000000123'");
   for(const [role,name,width,initial,next] of [['field','QA 현장',320,false,'654321'],['manager','QA 관리자',1366,true,'abcdef'],['worker','QA 근로자',390,true,'a2345b']]){
    const hq=role==='manager',id='qa-auth-'+role+'-472',key=(hq?'hq:':'site:')+id,email='qa.'+role+'@enlife.co.kr';
    if(hq)await db.query('update enl_hq_users set email=$1,password_hash=$2 where user_id=$3',[email,digest('0123'),id]);
@@ -52,7 +53,7 @@ const digest=s=>require('node:crypto').createHash('sha256').update(s).digest('he
      await p.fill('#loginPassword411',value);await p.click('#loginSubmit411');
     };
     await start();
-    await p.waitForSelector('#loginPassword411');
+    await p.waitForSelector('#loginPassword411');assert.equal(await p.locator('.password-start').count(),1);
     await p.check('#rememberPw411');
     for(let attempt=0;attempt<2;attempt++){
      await signIn('0123');await p.waitForSelector('dialog[open] #enl420New');
@@ -70,7 +71,7 @@ const digest=s=>require('node:crypto').createHash('sha256').update(s).digest('he
     if(role!=='worker')assert.equal(await p.evaluate(()=>currentUser().pinHash||currentUser().passwordHash),digest(next));
     await start();await signIn(next);await p.waitForSelector('#view');
     assert.equal(await p.locator('dialog[open]').count(),0);
-    await start();await p.waitForSelector('#loginPassword411[data-restored]');
+    await start();await p.waitForSelector('#loginPassword411[data-restored]');assert.equal(await p.locator('.password-start').count(),0);
     await p.click('#loginSubmit411');await p.waitForSelector('#view');
     assert.equal(calls.filter(x=>x==='password_change_self').length,1);
     if(role==='field'){

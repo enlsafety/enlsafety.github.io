@@ -14,6 +14,7 @@ const origin='https://safety.enlife.co.kr';
    if(u.origin===origin&&['index.html','incident-sign.html','incident-sign.css','incident-sign.js','signature-model.js','signature-choice.js','signature-choice.css','approval-sheet-v486.js'].includes(file))return r.fulfill({path:file});
    if(u.pathname!=='/functions/v1/enl-incident-sync-v411')return r.abort();
    const req=r.request().postDataJSON();
+   if(req.hintOnly){assert.ok(req.token&&!req.proof);return r.fulfill({json:{ok:true,phoneInitial:width===320}})}
    calls.push(req);
    if(req.action==='signature_access'&&width===320)return r.fulfill({json:{ok:true,change:true,grant:'temp'}});
    if(req.action==='signature_submit')return r.fulfill({json:{ok:true,finished:true}});
@@ -22,7 +23,8 @@ const origin='https://safety.enlife.co.kr';
   try{
    await p.goto(origin+'/?sign=inc_12345678-1234-1234-1234-123456789012');
    await p.waitForSelector('[name=pw]');
-   assert.match(await p.innerText('.sig-initial'),/휴대폰 번호 뒤 4자리/);
+   if(width===320)assert.match(await p.innerText('.sig-initial'),/휴대폰 번호 뒤 4자리/);
+   else{await p.waitForLoadState('networkidle');assert.equal(await p.locator('.sig-initial').count(),0)}
    assert.equal(p.url(),origin+'/incident-sign.html');
    assert.equal(await p.locator('#userChip,.modal-bg,canvas').count(),0);
    assert.equal(calls.length,0);

@@ -43,6 +43,11 @@ function adapter(db){
   await sql`insert into private.enl_device_sessions(account_key,token_hash) values(${key},${await ctx.hash(x.deviceSession)})`;
  const run=async(user,action,body={})=>(await serve(new Request('https://qa.localhost/briefs',{method:'POST',body:JSON.stringify({...user,action,...body})}))).json();
  assert.equal((await serve(new Request('https://qa.localhost/notify',{method:'POST'}))).status,403);
+ const demo=actor('demo','executive','c');
+ assert.equal((await run(demo,'brief_count')).message,'device_session_required');
+ await sql`insert into private.enl_device_sessions(account_key,token_hash) values('hq:demo',${await ctx.hash(demo.deviceSession)})`;
+ for(const action of ['brief_count','brief_inbox','brief_directory','brief_send'])
+  assert.equal((await run(demo,action)).message,'forbidden');
  const {rows}=await run(a,'brief_directory');assert.ok(rows&&!JSON.stringify(rows).includes('010000'));
  const people=rows.filter(p=>['worker:hq:h','worker:b'].includes(p.id));
  const id=crypto.randomUUID(),draft={id,kind:'ppe',title:'보호구 착용 안내',body:'본문 예시',media:null,confirmPaid:true,people};

@@ -129,7 +129,7 @@ export async function passwordFlow(sql:any,b:any,env:any,closing:any,executive:a
   if(b.action==='signature_template')return sessionInk(t,b);
   let grant:any,jobId:string,viaLink=false;
   if(accessing){
-   if(!hexPW(b.proof)&&!(b.token===undefined&&hexPW(b.inboxCheck)))badPW();
+   if(b.hintOnly!==true&&!hexPW(b.proof)&&!(b.token===undefined&&hexPW(b.inboxCheck)))badPW();
    if(typeof b.token==='string'&&/^[a-f0-9-]{36}$/.test(b.token)){
     viaLink=true;
     const [job]=await t`select id from private.enl_talk_jobs where token::text=${b.token}`;
@@ -167,7 +167,10 @@ export async function passwordFlow(sql:any,b:any,env:any,closing:any,executive:a
     !current.route.canSign||user.role!==(stage==='safety'?'safety':'field')||d.officialRecord.signRequest.names?.[stage]!==user.name)badPW();
   const actor={id,name:user.name,role:user.role,position:user.position,siteId:hq?'':d.siteId};
   const [policy]=await t`select initial,changed_at from private.enl_password_schedule where account_key=${k}`;
-  const initial=!!policy?.initial||user.proof===await hashPW(current.phone.slice(-4));
+  const phoneInitial=user.proof===await hashPW(current.phone.slice(-4));
+  // Reuse the same link, session and approval checks. No grant or attempt on a hint request.
+  if(accessing&&b.hintOnly===true)return {phoneInitial};
+  const initial=!!policy?.initial||phoneInitial;
   const tag=()=>hashPW(JSON.stringify([k,jobId,user.proof,policy?.changed_at]));
   if(grant&&(grant.credential_tag!==await tag()||grant.stage!==stage||initial!==change))badPW();
   let inboxCheck:string|undefined, verifiedAt=null, checkUntil=null;

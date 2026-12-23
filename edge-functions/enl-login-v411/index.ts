@@ -199,6 +199,18 @@ Deno.serve(async(req:Request)=>{
       async function selectedOptions(list:any[]){
         const o=list[0];
         if(list.length===1){
+          // Only the resolved account gets a hint. Never return contact or credential data.
+          if(o.requiresPassword){
+            const [contact]=o.kind==='hq'
+             ?await sql`select c.phone,h.password_hash as proof from public.enl_hq_users h
+                join private.enl_talk_contacts c on c.user_id=h.user_id and c.person=h.name
+                where h.user_id=${hq.user_id} and h.active and h.source is distinct from 'role-demonstration'
+                and (nullif(trim(h.email),'') is null or c.email=lower(trim(h.email)))`
+             :await sql`select phone,pin_hash as proof from public.enl_site_personnel
+                where personnel_id::text=${o.accountKey.slice(5)} and active and source is distinct from 'role-demonstration'`;
+            const phone=clean(contact?.phone).replace(/[- ]/g,'');
+            if(/^010\d{8}$/.test(phone)&&sameProof(clean(contact.proof),await sha256(phone.slice(-4))))o.phoneInitial=true;
+          }
           if(o.role==='hq_worker'||(o.kind==='site'&&o.accessRole==='worker'&&!isFieldTitle(o.position))){
             o.passwordOnly=true;o.workerOnly=true;o.companyLocal='';o.hasEmail=false;
           }else Object.assign(o,await loginPolicy(sql,o.accountKey,o.companyLocal?o.companyLocal+companyDomain:""));
