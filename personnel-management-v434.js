@@ -6,7 +6,7 @@
   const PERSONNEL_API='https://wjelumpbjklfrdjxbesj.supabase.co/functions/v1/enl-personnel-v434';
   const CLIENT='incident-report-v2';
   const FIELD_TITLES=['현장소장','파트장','서무'];
-  const HQ_ROLES=['safety','manager','executive','final'];
+  const HQ_ROLES=['hq_worker','safety','manager','executive','final'];
   const baseAuthApi=window.enlAuthApi;
   const baseIncidentApi=window.enlIncidentApi;
   const text=v=>String(v??'').trim();
@@ -188,6 +188,23 @@
     const kind=value==='일용직'?'daily':value==='상용직'?'regular':'';
     return '<small class="employment '+kind+'">'+ex(value||'미지정')+'</small>';
   }
+  const roles={safety:'안전관리자',executive:'경영진',manager:'본사실무자',hq_worker:'본사근로자',field:'현장관리자',worker:'현장근로자'};
+  const roleOf=p=>roleNorm(p.access_role||p.role);
+  const roleLabel=p=>roles[roleOf(p)]||'역할 미지정';
+  function roleTools(){
+    return '<label>역할<select data-role-filter><option value="">전체 역할</option>'+
+      Object.entries(roles).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label>'+
+      '<label>정렬<select data-sort><option value="">기본 순서</option><option value="role">역할순</option><option value="name">이름순</option></select></label>';
+  }
+  function byRole(root,people){
+    const role=root.querySelector('[data-role-filter]')?.value,sort=root.querySelector('[data-sort]')?.value;
+    const rows=people.filter(p=>!role||role===roleOf(p));
+    if(sort)rows.sort((a,b)=>(sort==='role'?roleLabel(a).localeCompare(roleLabel(b),'ko'):0)||a.name.localeCompare(b.name,'ko'));
+    return rows;
+  }
+  function bindRoles(root,draw){
+    root.querySelectorAll('[data-role-filter],[data-sort]').forEach(e=>e.onchange=draw);
+  }
   function filters(){
     return '<label>근무자 검색<input data-name-phone type="search" autocomplete="off" maxlength="80" placeholder="이름 또는 전화번호"></label>'+
       '<label data-emp-label>고용형태<select data-employment><option value="">전체</option><option>상용직</option><option>일용직</option><option>미지정</option></select></label>';
@@ -195,7 +212,7 @@
   function roster(root,u,siteId,{edit,live,initial,onChange,tools}){
     let people=[],seq=0,saving=false;
     root.innerHTML='<div class="pm434-title"><div><h3>근무자 명단</h3><p data-total></p></div>'+
-      '<div class="pm434-filter">'+(tools?'':filters())+
+      '<div class="pm434-filter">'+(tools?'':filters()+roleTools())+
       '<select data-status aria-label="근무상태 필터"><option value="all">전체</option><option value="on">근무중</option><option value="off">퇴사</option></select></div></div>'+
       '<div role="status" data-note></div><div class="pm434-list"></div>';
     const q=s=>root.querySelector(s),list=q('.pm434-list'),search=(tools||root).querySelector('[data-name-phone]'),emp=(tools||root).querySelector('[data-employment]'),filter=q('[data-status]'),note=q('[data-note]');
@@ -204,9 +221,9 @@
       const key=normalizeSearch(search.value);
       const active=people.filter(p=>p.active!==false).length;
       q('[data-total]').textContent='전체 '+people.length+'명 · 근무중 '+active+'명 · 퇴사 '+(people.length-active)+'명';
-      const rows=people.filter(p=>(filter.value==='all'||(p.active===false?'off':'on')===filter.value)&&
+      const rows=byRole(tools||root,people).filter(p=>(filter.value==='all'||(p.active===false?'off':'on')===filter.value)&&
         matches(p,key)&&(!emp.value||emp.value===(p.employment_type||'미지정')));
-      if(key||emp.value||filter.value!=='all')q('[data-total]').textContent+=' · 검색 결과 '+rows.length+'명';
+      if(key||emp.value||filter.value!=='all'||(tools||root).querySelector('[data-role-filter]')?.value)q('[data-total]').textContent+=' · 검색 결과 '+rows.length+'명';
       list.replaceChildren();
       for(const p of rows){
         const inactive=p.active===false,manager=p.access_role!=='worker'||FIELD_TITLES.includes(p.job_title);
@@ -251,7 +268,7 @@
       }
       if(!rows.length)list.textContent=people.length?'조건에 맞는 근무자가 없습니다.':'등록된 근무자가 없습니다.';
     }
-    search.oninput=emp.onchange=filter.onchange=draw;
+    search.oninput=emp.onchange=filter.onchange=draw;bindRoles(tools||root,draw);
     async function reload(message='',retiredId){
       const token=++seq;
       people=[];list.replaceChildren();q('[data-total]').textContent='';
@@ -271,7 +288,7 @@
     if(initial){people=initial;draw();}else reload();
     return reload;
   }
-  window.enlPersonnelUI={filters,employmentBadge,mounted,employmentSelect,bindPhone,formatPhone,confirmRetire,roster};
+  window.enlPersonnelUI={filters,byRole,roleTools,bindRoles,roleLabel,employmentBadge,mounted,employmentSelect,bindPhone,formatPhone,confirmRetire,roster};
 
   function countsFrom(list){return {activeWorkers:list.filter(p=>p.active!==false&&p.access_role==='worker').length,activeField:list.filter(p=>p.active!==false&&p.access_role==='field').length,inactiveTotal:list.filter(p=>p.active===false).length}}
 
@@ -279,7 +296,7 @@
     if(!isFieldManager(u))return;
     if(!root||!mounted(root))return;
     ensureCss();
-    root.innerHTML=`<section class="pm434"><section class="panel"><div class="pm434-head"><div><div class="ey">SITE PERSONNEL</div><h2>근무자 등록</h2><p>${ex(['s15','s16'].includes(u.siteId)?'알펜시아':siteLabel(u.siteId))}의 일반근로자를 관리하고 본인 정보를 수정할 수 있습니다.</p></div><button type="button" class="pm434-back" id="pm434Back">← 현장 홈</button></div></section><div id="pm434Body"><section class="panel"><div class="empty compact">근무자 명단을 불러오는 중입니다.</div></section></div></section>`;
+    root.innerHTML=`<section class="pm434"><section class="panel"><div class="pm434-head"><div><div class="ey">SITE PERSONNEL</div><h2>근무자 관리</h2><p>${ex(['s15','s16'].includes(u.siteId)?'알펜시아':siteLabel(u.siteId))}의 일반근로자를 관리하고 본인 정보를 수정할 수 있습니다.</p></div><button type="button" class="pm434-back" id="pm434Back">← 현장 홈</button></div></section><div id="pm434Body"><section class="panel"><div class="empty compact">근무자 명단을 불러오는 중입니다.</div></section></div></section>`;
     const request=document.createElement('button');request.type='button';request.className='pm434-back';request.textContent='근로자 서명 요청';
     request.onclick=()=>window.enlRequestWorkerSignatures(u,u.siteId);
     root.querySelector('.pm434-head').after(request);
@@ -393,14 +410,14 @@
     const registration=box.id==='registrationHqList';
     const search=registration&&box.closest('.registration-page')?.querySelector('[data-name-phone]');
     function draw(){
-      const shown=search?users.filter(x=>matches(x,normalizeSearch(search.value))):users;
+      const shown=search?byRole(box.closest(".registration-page"),users).filter(x=>matches(x,normalizeSearch(search.value))):users;
       const total=box.parentNode.querySelector('[data-total]');
-      if(total)total.textContent='전체 '+users.length+'명'+(search?.value?' · 검색 결과 '+shown.length+'명':'');
-      box.innerHTML=shown.map(x=>`<div class="${registration?'pm434-row':'sa415-hq-row'}${x.active===false?' inactive':''}"><div><b>${ex(x.name)} ${x.active===false?'(비활성)':''}</b><small>${ex(x.department||'소속 미등록')} · ${ex(x.position||'직급 미등록')}</small></div><div><span class="sa415-role">${ex(typeof roleName==='function'?roleName(roleNorm(x.role)):roleNorm(x.role))}</span></div><div class="phone">${registration?ex(formatPhone(x.phone)||'전화번호 미등록'):''}<small>${ex(x.email||'이메일 미등록')}</small></div><div class="${registration?'pm434-controls hq-tools':'sa415-hq-actions'}"><button type="button" data-pm434-hq-edit="${ex(x.id)}">정보·권한 수정</button><button type="button" data-pm434-hq-pw="${ex(x.id)}">비밀번호</button></div></div>`).join('')||'<div class="sa415-empty">조건에 맞는 본사 사용자가 없습니다.</div>';
+      if(total)total.textContent='전체 '+users.length+'명'+(search?.value||shown.length!==users.length?' · 검색 결과 '+shown.length+'명':'');
+      box.innerHTML=shown.map(x=>`<div class="${registration?'pm434-row':'sa415-hq-row'}${x.active===false?' inactive':''}"><div><b>${ex(x.name)} ${x.active===false?'(비활성)':''}</b><small>${ex(x.department||'소속 미등록')} · ${ex(x.position||'직급 미등록')}</small></div><div><span class="sa415-role">${ex(roleLabel(x))}</span></div><div class="phone">${registration?ex(formatPhone(x.phone)||'전화번호 미등록'):''}<small>${ex(x.email||'이메일 미등록')}</small></div><div class="${registration?'pm434-controls hq-tools':'sa415-hq-actions'}"><button type="button" data-pm434-hq-edit="${ex(x.id)}">정보·권한 수정</button><button type="button" data-pm434-hq-pw="${ex(x.id)}">비밀번호</button></div></div>`).join('')||'<div class="sa415-empty">조건에 맞는 본사 사용자가 없습니다.</div>';
       box.querySelectorAll('[data-pm434-hq-edit]').forEach(b=>b.onclick=()=>window.openUserModal?.(users.find(x=>String(x.id)===String(b.dataset.pm434HqEdit)),currentUser?.()));
       box.querySelectorAll('[data-pm434-hq-pw]').forEach(b=>b.onclick=()=>window.openAdminPasswordReset?.(users.find(x=>String(x.id)===String(b.dataset.pm434HqPw)),currentUser?.()));
     }
-    if(search)search.oninput=draw;
+    if(search){search.oninput=draw;bindRoles(box.closest('.registration-page'),draw)}
     draw();
     if(box.id==='sa415HqList')setTimeout(()=>window.enlRenderHqNotificationStatus?.(true),0);
   }

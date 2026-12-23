@@ -28,7 +28,7 @@
  const copy=lines=>lines.map(line=>line.slice());
  function accountStore(name){
   const actor=window.enlCurrentActor?.(),auth=window.enlDeviceAuth;
-  if(!actor||actor.name!==name||!auth?.validFor(actor))return null;
+  if(!actor||(actor.role==='worker'&&String(actor.id).startsWith('hq:'))||actor.name!==name||!auth?.validFor(actor))return null;
   const token=auth.active().token;
   const current=()=>auth.validFor(actor)&&auth.active()?.token===token&&window.enlCurrentActor()?.id===actor.id;
   return async params=>{

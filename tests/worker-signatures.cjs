@@ -44,7 +44,7 @@ const hash=s=>createHash('sha256').update(s).digest('hex');
   assert.equal((await call({...sign,actor:peer.actor,deviceSession:peer.deviceSession,signature:'QA 동료'})).status,409);
   assert.equal((await call({...sign,signature:'QA 동료'})).status,400);
   assert.equal((await call({...sign,digest:'wrong'})).status,409);
-  assert.equal((await call(sign)).status,403);
+  assert.equal((await call(sign)).status,400); // Missing consent and ink.
   assert.equal((await call(me)).body.rows.at(-1).signed_name,null);
   const status=(await call({...f,action:'sign_targets'})).body;
   assert.equal(status.requests.find(r=>r.id===id).recipients[0].signed_name,null);

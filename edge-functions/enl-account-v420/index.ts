@@ -36,19 +36,20 @@ Deno.serve(async(req:Request)=>{
       const currentHash=clean(body.currentPasswordHash),newHash=clean(body.newPasswordHash);
       if(!validHash(currentHash)||!validHash(newHash))return json({ok:false,message:"invalid_password_hash"},400);
       if(currentHash===newHash)return json({ok:false,message:"same_password"},409);
-      const hq=["safety","manager","executive"].includes(actorRole),key=(hq?'hq:':'site:')+actorId;
+      const hw=actorRole==='worker'&&actorId.startsWith('hq:'),hqId=hw?actorId.slice(3):actorId;
+      const hq=hw||["safety","manager","executive"].includes(actorRole),key=hw?actorId:(hq?'hq:':'site:')+actorId;
       const sql=postgres(Deno.env.get('SUPABASE_DB_URL')||'',{prepare:false,max:1,connect_timeout:5});
       try{return await sql.begin(async(tx:any)=>{
-        const [u]=hq?await tx`select role,password_hash as proof from public.enl_hq_users where user_id=${actorId} and active for update`:
+        const [u]=hq?await tx`select role,password_hash as proof from public.enl_hq_users where user_id=${hqId} and active for update`:
           await tx`select access_role as role,pin_hash as proof,site_id,job_title,phone from public.enl_site_personnel where personnel_id::text=${actorId} and active for update`;
-        if(!u||roleNorm(u.role)!==actorRole||!hq&&u.site_id!==actorSite)return json({ok:false,message:'forbidden'},403);
+        if(!u||roleNorm(u.role)!==(hw?'hq_worker':actorRole)||hw&&actorSite!=='hq'||!hq&&u.site_id!==actorSite)return json({ok:false,message:'forbidden'},403);
         if(u.proof!==currentHash)return json({ok:false,message:'current_password_incorrect'},401);
         const sessionKey=actorRole==='worker'?'worker:'+actorId:key;
         const [session]=await tx`select device_hash from private.enl_device_sessions where token_hash=${await hashToken(body.deviceSession)} and account_key=${sessionKey} and expires_at>now()`;
         if(!session)return json({ok:false,message:'device_session_required'},403);
         const digits=String(u.phone||'').replace(/\D/g,'');
         if(!hq&&digits.length>=4&&await hashToken(digits.slice(-4))===newHash)return json({ok:false,message:'initial_password_reused'},400);
-        if(hq)await tx`update public.enl_hq_users set password_hash=${newHash},updated_at=now(),updated_by_id=${actorId},updated_by_role=${actorRole} where user_id=${actorId}`;
+        if(hq)await tx`update public.enl_hq_users set password_hash=${newHash},updated_at=now(),updated_by_id=${hqId},updated_by_role=${hw?'hq_worker':actorRole} where user_id=${hqId}`;
         else await tx`update public.enl_site_personnel set pin_hash=${newHash},updated_at=now(),updated_by_id=${actorId},updated_by_role=${actorRole},updated_by_position=${u.job_title} where personnel_id::text=${actorId}`;
         const [policy]=await tx`select initial,next_prompt as "nextPrompt",now() as "serverNow" from private.enl_password_schedule where account_key=${key}`;
         return json({ok:true,...await issueSession(tx,sessionKey,session.device_hash),passwordPolicy:policy});
@@ -65,7 +66,7 @@ Deno.serve(async(req:Request)=>{
         if(kind==='hq'){
           const [target]=await sql`update public.enl_hq_users set password_hash=${newHash},updated_at=now(),
             updated_by_id=${safety.id},updated_by_name=${safety.name},updated_by_role='safety'
-            where user_id=${targetId} and active and role in ('manager','final','executive') returning name,role`;
+            where user_id=${targetId} and active and role in ('manager','final','executive','hq_worker') returning name,role`;
           if(!target)return json({ok:false,message:'invalid_target'},404);
           return json({ok:true,target:{kind,id:targetId,name:target.name,role:roleNorm(target.role)}});
         }

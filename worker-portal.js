@@ -17,10 +17,11 @@
  const arrow=glyph('M6 9l6 6 6-6');
  const grid=glyph('M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h6v6h-6z');
  const labels={...kinds,education:'안전보건교육',opinion:'종사자의견청취'};
- const nav=`<div class="hub-logo"><img class="hub-wordmark" src="assets/brand/enl-official.png" width="834" height="415" alt="이앤엘 Eighteen &amp; Life"></div>
+ const categories=(hq,items)=>Object.entries(items).filter(([id])=>!hq||['education','risk'].includes(id));
+ const menu=hq=>`<div class="hub-logo"><img class="hub-wordmark" src="assets/brand/enl-official.png" width="834" height="415" alt="이앤엘 Eighteen &amp; Life"></div>
   <nav aria-label="근로자 메뉴"><button data-home>${icon('home')}홈</button>
    <h2>업무별 서명</h2>
-   ${Object.entries(labels).map(([id,title])=>`<button data-nav="${id}">${icon(pictures[id])}${title}</button>`).join('')}
+   ${categories(hq,labels).map(([id,title])=>`<button data-nav="${id}">${icon(pictures[id])}${title}</button>`).join('')}
   </nav>`;
  const requestTime=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'2-digit',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false});
  function requestRow(r){
@@ -34,6 +35,7 @@
   if(app.firstElementChild?.id==='workerPortal'&&app.firstElementChild.owner===u.id)return app.firstElementChild;
   document.querySelector('#enl418Overlay')?.remove();
   const root=document.createElement('main');root.id='workerPortal';root.className='ws';root.owner=u.id;
+  const hq=String(u.id).startsWith('hq:'),nav=menu(hq),roleLabel=hq?'본사근로자':'일반근로자';
   root.innerHTML=`<aside class="wp-rail">${nav}</aside>
    <dialog class="wp-drawer" aria-label="근로자 메뉴"><button data-close-nav aria-label="메뉴 닫기">${glyph('M5 5l14 14M19 5L5 19')}</button>${nav}</dialog>
    <header class="wp-head">
@@ -45,7 +47,7 @@
     <label class="wp-search">${glass}<input type="search" aria-label="내 서명 문서 검색" placeholder="제목, 요청자 검색" maxlength="120"></label>
     <div class="wp-profile">
      <button data-account aria-expanded="false" aria-label="내 계정"><span class="wp-avatar"></span>
-      <span><b>${esc(u.name)}</b><small data-name>일반근로자</small></span>${arrow}</button>
+      <span><b>${esc(u.name)}</b><small data-name>${roleLabel}</small></span>${arrow}</button>
      <div class="wp-pop" hidden><b>${esc(u.name)}</b><small data-site></small>
       <button data-pk>간편 로그인 등록</button><button data-password>비밀번호 변경</button><button id="logoutBtn">로그아웃</button></div>
     </div>
@@ -62,7 +64,7 @@
     </div>
     <div class="wp-title"><h1>${grid}내 서명함</h1><span data-location></span></div>
     <div class="wp-cards">
-     ${Object.entries(labels).map(([id,title])=>`<button data-category="${id}" data-kind="${id}">
+     ${categories(hq,labels).map(([id,title])=>`<button data-category="${id}" data-kind="${id}">
       <strong>${title}</strong><span></span><i aria-hidden="true"></i></button>`).join('')}
     </div>
     <section class="wp-inbox" aria-labelledby="workerListTitle">
@@ -93,7 +95,7 @@
    else if(find.getAttribute('aria-expanded')==='true'){searchBox(false);find.focus()}
   });
   q('#logoutBtn').onclick=logout;
-  q('[data-pk]').onclick=()=>{profile(false);window.enlPasskeys.manage(u,()=>refresh.onclick())};
+  if(hq)q('[data-pk]').remove();else q('[data-pk]').onclick=()=>{profile(false);window.enlPasskeys.manage(u,()=>refresh.onclick())};
   q('[data-password]').onclick=()=>{profile(false);window.enlOpenSelfPasswordChange420('manual')};
   if(q('[data-change]'))q('[data-change]').onclick=q('[data-password]').onclick;
   let category='',signed=false,rows=[],person=null,loading=false;
@@ -184,13 +186,13 @@
    try{
     const result=await api(u,'worker_list');
     if(!live())return;
-    person=result.person;rows=result.rows;
+    person=result.person;rows=result.rows.filter(r=>!hq||['education','risk'].includes(r.category));
     let requested;
     try{const key=sessionStorage.getItem('enl.risk.request');requested=rows.find(r=>r.category==='risk'&&r.id===key);
      if(requested){category='risk';signed=!!requested.signed_at;search.value='';sessionStorage.removeItem('enl.risk.request')}
     }catch{}
-    q('[data-name]').textContent='일반근로자 · '+person.site_name;
-    q('[data-site]').textContent='일반근로자 · '+person.site_name;
+    q('[data-name]').textContent=roleLabel+' · '+person.site_name;
+    q('[data-site]').textContent=roleLabel+' · '+person.site_name;
     q('[data-location]').textContent=person.site_name+' · '+person.name+' 님';paint();
     if(requested){const row=[...list.children].find(x=>x.dataset.request===requested.id);if(row){row.open=true;row.scrollIntoView({block:'center'})}}
    }catch{note.textContent='목록을 불러오지 못했습니다. 다시 새로고침해 주세요.'}
@@ -227,7 +229,7 @@
     }
     if(!res.people.length){work.insertAdjacentHTML('beforeend','<p>서명을 요청할 수 있는 근로자가 없습니다. 재직 상태와 비밀번호 설정을 확인해 주세요.</p>');return}
     const form=document.createElement('form');
-    form.innerHTML=`<label>업무<select name="category">${Object.entries(kinds).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')}</select></label>
+    form.innerHTML=`<label>업무<select name="category">${categories(res.site==='hq',kinds).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')}</select></label>
      <label>제목<input required name="title" maxlength="120" placeholder="일자와 작업명 등을 입력하세요"></label>
      <label>서명할 내용<textarea required name="content" rows="6" maxlength="16000" placeholder="근로자가 읽고 확인할 내용을 적어 주세요."></textarea></label>
      <div class="ws-row"><b>대상 근로자</b><label class="ws-check"><input type="checkbox" data-all>전체 선택</label></div>

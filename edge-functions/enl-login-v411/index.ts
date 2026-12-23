@@ -14,8 +14,8 @@ const norm=(v:any)=>clean(v).replace(/\s+/g,"").toLocaleLowerCase("ko-KR");
 const fieldTitles=["현장소장","파트장","서무"];
 const isFieldTitle=(v:any)=>fieldTitles.includes(clean(v));
 const hqRole=(v:any)=>{const r=clean(v);return r==="final"?"manager":r};
-const hqAllowed=(v:any)=>["safety","manager","executive"].includes(hqRole(v));
-const roleLabel=(v:any)=>hqRole(v)==="safety"?"안전관리자":hqRole(v)==="executive"?"경영진":"본사실무자";
+const hqAllowed=(v:any)=>["safety","manager","executive","hq_worker"].includes(hqRole(v));
+const roleLabel=(v:any)=>hqRole(v)==="safety"?"안전관리자":hqRole(v)==="executive"?"경영진":hqRole(v)==="hq_worker"?"본사근로자":"본사실무자";
 const sha256=async(v:string)=>{const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(v));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")};
 
 async function sendEnrollmentCode(email:string,code:string){
@@ -241,7 +241,7 @@ Deno.serve(async(req:Request)=>{
       return await finishLogin(sql,'hq:'+hq.user_id,body,{ok:true,user:publicHq(hq)},sendEnrollmentCode,verifier,json);
     }
     if(['password_schedule','claim_password_reminder','defer_password_year','device_logout'].includes(action)){
-      const key=(['field','worker'].includes(actor.role)?'site:':'hq:')+actor.id;
+      const key=actor.role==='worker'&&String(actor.id).startsWith('hq:')?actor.id:(['field','worker'].includes(actor.role)?'site:':'hq:')+actor.id;
       if(action==='device_logout'){
         const sessionKey=actor.role==='worker'?'worker:'+actor.id:key;
         await sql`delete from private.enl_device_sessions where account_key=${sessionKey} and token_hash=${await sha256(body.deviceSession)}`;
@@ -276,7 +276,8 @@ Deno.serve(async(req:Request)=>{
     if(action==="hq_upsert"){
       const v=await verifiedActor();
       if(v?.role!=="safety")return json({ok:false,message:"forbidden"},403);
-      const u=body.user||{},name=clean(u.name),requestedId=clean(u.id),role=hqAllowed(u.role)?hqRole(u.role):"manager";
+      const u=body.user||{},name=clean(u.name),requestedId=clean(u.id),role=hqRole(u.role);
+      if(!hqAllowed(role))return json({ok:false,message:"invalid_role"},400);
       const has=(k:string)=>Object.prototype.hasOwnProperty.call(u,k);
       const phone=clean(u.phone).replace(/[- ]/g,""),passwordHash=clean(u.passwordHash);
       if(!name)return json({ok:false,message:"name_required"},400);

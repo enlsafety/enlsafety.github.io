@@ -315,16 +315,18 @@ Deno.serve(async(req:Request)=>{
         if(v.role!=="safety")return json({ok:false,message:"forbidden"},403);
         const key=clean(body.query).toLowerCase().replace(/[\s-]/g,"").slice(0,80);
         const emp=clean(body.employment);
-        if((!key&&!emp)||!["","상용직","일용직","미지정"].includes(emp))return json({ok:true,personnel:[]});
+        const role=clean(body.roleFilter);
+        if(!['','field','worker','executive','manager','safety','hq_worker'].includes(role))return json({ok:false,message:'invalid_role'},400);
+        if((!key&&!emp&&!role&&!body.sortBy)||!["","상용직","일용직","미지정"].includes(emp))return json({ok:true,personnel:[]});
         const rows=await sql`with directory as (
-          select p.site_id,p.name,p.phone,p.job_title,p.employment_type,p.active
+          select p.site_id,p.name,p.phone,p.job_title,p.employment_type,p.active,p.access_role
             from public.enl_site_personnel p join public.enl_site_master s using(site_id)
             where s.active and p.source is distinct from 'role-demonstration'
-          union all select 'shared',name,phone,'일반근로자',employment_type,true from private.enl_shared_roster
-          union all select 'hq',h.name,c.phone,h.position,null,h.active from public.enl_hq_users h
+          union all select 'shared',name,phone,'일반근로자',employment_type,true,'worker' from private.enl_shared_roster
+          union all select 'hq',h.name,c.phone,h.position,null,h.active,case when h.role='final' then 'manager' else h.role end from public.enl_hq_users h
             left join private.enl_talk_contacts c on c.user_id=h.user_id and c.person=h.name and c.email=lower(trim(h.email))
             where ${emp}='' and h.source is distinct from 'role-demonstration'
-        ) select * from directory where (${emp}='' or coalesce(employment_type,'미지정')=${emp})
+        ) select * from directory where (${role}='' or access_role=${role}) and (${emp}='' or coalesce(employment_type,'미지정')=${emp})
           and (strpos(regexp_replace(lower(name),'[[:space:]-]','','g'),${key})>0 or
                strpos(regexp_replace(coalesce(phone,''),'[[:space:]-]','','g'),${key})>0)
           order by active desc,name,site_id`;

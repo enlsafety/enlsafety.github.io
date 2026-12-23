@@ -77,7 +77,7 @@
     const r=roleNorm(u?.role),rows=[];
     if(r==='worker')rows.push(['incident_progress','내 사고 진행 알림','내 사고보고 승인·반려·종결'],['action_progress','내 재발방지조치 알림','내가 제출한 재발방지조치 승인·보완요청'],['inquiry','문의 답변 알림','안전관리자 답변 등록']);
     else if(r==='field')rows.push(['incident_progress','사업장 사고보고 알림','즉시보고·보완요청·최종승인·반려·종결'],['action_progress','사업장 재발방지조치 알림','제출·재제출·승인·반려'],['inquiry','문의 답변 알림','내 문의 답변 등록']);
-    else if(r==='safety')rows.push(['incident_progress','사고보고 진행 알림','즉시보고·보완완료·재제출·최종승인'],['action_progress','재발방지조치 제출 알림','최초 제출·반려 후 재제출'],['inquiry','안전문의 알림','새 문의 등록'],['management_views','본사실무자 및 경영진 조회 알림','사용자별 사고 최초 조회']);
+    else if(r==='safety')rows.push(['incident_progress','사고보고 진행 알림','즉시보고·보완완료·재제출·최종승인'],['action_progress','재발방지조치 제출 알림','최초 제출·반려 후 재제출'],['inquiry','안전문의 알림','새 문의 등록'],['management_views','경영진 조회 알림','경영진별 사고보고 최초 조회']);
     else if(r==='executive')rows.push(['incident_progress','사고발생 및 결재요청','사고발생 시와 내 결재요청 시'],['urgent','긴급 사고 알림','긴급사고 발생 시']);
     else if(r==='manager')rows.push(['incident_progress','사고발생 및 종결 알림','사고발생 시와 최종 종결 시'],['urgent','긴급 사고 알림','긴급사고 발생 시']);
     else rows.push(['incident_progress','사고보고 진행 알림','즉시보고·보완·최종승인·종결'],['action_progress','승인 재발방지조치 알림','승인된 재발방지조치'],['inquiry','문의 답변 알림','내 문의 답변 등록'],['urgent','긴급 사고 알림','긴급·중대 가능 사고는 검토단계부터']);

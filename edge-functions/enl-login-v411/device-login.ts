@@ -63,10 +63,10 @@ export async function finishLogin(sql:any,key:string,body:any,result:any,send:an
  const device=await hashToken(body.deviceKey),hq=key.startsWith('hq:'),id=key.slice(key.indexOf(':')+1);
  return sql.begin(async(tx:any)=>{
   // Lock the actual account first, in the same order as password/email updates.
-  const [u]=hq?await tx`select email,password_hash as proof from public.enl_hq_users where user_id=${id} and active for update`:
+  const [u]=hq?await tx`select email,role,password_hash as proof from public.enl_hq_users where user_id=${id} and active for update`:
     await tx`select email,pin_hash as proof from public.enl_site_personnel where personnel_id::text=${id} and active and access_role='field' for update`;
   const email=String(u?.email||'').trim().toLowerCase();
-  if(!u||!u.proof||u.proof!==body.passwordHash)return reply({ok:false,message:'invalid_login'},403);
+  if(!u||!u.proof||u.proof!==body.passwordHash||(hq&&(u.role==='final'?'manager':u.role)!==result.user.role))return reply({ok:false,message:'invalid_login'},403);
   const policy=await loginPolicy(tx,key,email);
   if(!policy.passwordOnly&&!email)return reply({ok:false,message:'email_required'},409);
   if(!policy.passwordOnly&&!email.endsWith('@enlife.co.kr'))return reply({ok:false,message:'invalid_login'},403);
@@ -98,6 +98,14 @@ export async function finishLogin(sql:any,key:string,body:any,result:any,send:an
      sends=case when ${!!fresh} then enl_device_challenge.sends+1 else 1 end,failures=0`;
     return reply({ok:false,message:'device_code_required'},428);
    }
+  }
+  // HQ workers keep HQ email/password policy but never receive a staff session.
+  if(hq&&u.role==='hq_worker'){
+   const workerKey='worker:'+key;
+   await tx`insert into private.enl_login_devices(account_key,device_hash,email) values(${workerKey},${device},'')
+    on conflict(account_key,device_hash) do nothing`;
+   const user={id:key,name:result.user.name,role:'worker',position:'본사근로자',siteId:'hq',active:true};
+   return reply({ok:true,user,...await issueSession(tx,workerKey,device),passwordPolicy:await schedule(tx,key)});
   }
   // Each password login still receives its own revocable session.
   await tx`insert into private.enl_login_devices(account_key,device_hash,email) values(${key},${device},${email})

@@ -148,8 +148,8 @@
       '<div class="talk-sequence">경영진 '+exec.length+'명 전원 승인 후 사장 최종결재</div>'+
       '<small>유료 알림톡 최대 '+targets.length+'건 · 검토 서명은 휴대폰에서 진행하세요.</small>'+
       missing.map((u,n)=>'<div class="talk-missing">'+person(u)+' · 번호 미등록'+(u.key.startsWith('hq:')?
-       '<div><input type="tel" inputmode="tel" aria-label="'+e(u.name)+' 휴대폰 번호" placeholder="010-0000-0000" maxlength="13"><button type="button" data-contact="'+n+'">번호 저장</button></div>':'<br>근무자 등록에서 번호를 확인하세요.')+'</div>').join('');
-     status.textContent=duplicate?'중복된 휴대폰 번호가 있어 발송할 수 없습니다. 근무자 등록에서 확인하세요.':'';
+       '<div><input type="tel" inputmode="tel" aria-label="'+e(u.name)+' 휴대폰 번호" placeholder="010-0000-0000" maxlength="13"><button type="button" data-contact="'+n+'">번호 저장</button></div>':'<br>근무자 관리에서 번호를 확인하세요.')+'</div>').join('');
+     status.textContent=duplicate?'중복된 휴대폰 번호가 있어 발송할 수 없습니다. 근무자 관리에서 확인하세요.':'';
      const select=result.querySelector('select');
      if(select){select.onchange=()=>preview(select.value);if(clerk)select.focus({preventScroll:true})}
      result.querySelectorAll('[data-contact]').forEach(b=>b.onclick=async()=>{

@@ -369,7 +369,7 @@
   const canManageBoard=item=>admin||(item.kind==='request'&&u.role==='field'&&['현장소장','파트장','서무'].includes(u.position)&&item.created_by===(u.id||u.personnelId)&&item.site_id===u.siteId);
   const sidebarBuiltins={safetyCard:{title:'안전관리카드',icon:'safety-card'},boards:{title:'게시판',icon:'bulletins'}};
   const boardKey=kind=>Object.keys(boards).find(key=>boards[key].kind===kind);
-  const builtins={...Object.fromEntries(Object.entries(boards).map(([key,b])=>[key,b.title])),home:'통합 홈',safetyCard:sidebarBuiltins.safetyCard.title,support:'공통업무지원서비스',schedule:'일정관리',personnel:'근무자 등록',recent:'최근 업무 기록',inquiry:admin?'문의함':'안전관리자 문의'};
+  const builtins={...Object.fromEntries(Object.entries(boards).map(([key,b])=>[key,b.title])),home:'통합 홈',safetyCard:sidebarBuiltins.safetyCard.title,support:'공통업무지원서비스',schedule:'일정관리',personnel:'근무자 관리',recent:'최근 업무 기록',inquiry:admin?'문의함':'안전관리자 문의'};
   const taskCounts=new Map(),personalCounts=['manager','executive','final'].includes(u.role);
   function personalBadge(button,count){
     if(!button)return;
@@ -762,7 +762,7 @@
     const scheduleButton=document.createElement('button');scheduleButton.type='button';scheduleButton.dataset.hub='schedule';scheduleButton.innerHTML=sidebarIcon('schedule')+'<span>일정관리</span>';scheduleButton.onclick=()=>selectMenu('schedule');nav.append(scheduleButton);
     if(canRegister()){
       const register=document.createElement('button');register.type='button';register.dataset.hub='personnel';
-      register.innerHTML=sidebarIcon('personnel')+'<span>근무자 등록</span>';
+      register.innerHTML=sidebarIcon('personnel')+'<span>근무자 관리</span>';
       register.onclick=()=>selectMenu('personnel');nav.append(register);
     }
     if(admin){

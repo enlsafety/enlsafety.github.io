@@ -14,7 +14,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
    for(const path of ['style.css','v3.css','responsive-v432.css','safety-ui.css','platform-hub.css','roster-import.css'])await p.addStyleTag({path});
    await p.evaluate(()=>{
     const me={id:'s',role:'safety',name:'관리'};
-    const users=[{id:'t',name:'시험임원',role:'executive',position:'상무',department:'본사',email:'sample@example.org',phone:'',active:true},{id:'z',name:'시험직원',role:'manager',phone:'01011112222',active:true}];
+    const users=[{id:'t',name:'시험임원',role:'executive',position:'상무',department:'본사',email:'sample@example.org',phone:'',active:true},{id:'z',name:'시험직원',role:'hq_worker',phone:'01011112222',active:true}];
     const personnel=['상용직','일용직',null].map((employment_type,i)=>({site_id:'site1',personnel_id:''+i,phone:'010-1234-000'+i,employment_type,name:['테스트김','테스트이','테스트박'][i],job_title:'일반근로자',active:i!==2,access_role:'worker'}));
     Object.assign(window,{data:{users:[]},nowISO:()=>new Date().toISOString(),currentUser:()=>me,currentView:'personnel',saveData:()=>{},openModal:html=>modalRoot.innerHTML='<div class="modal">'+html+'</div>',closeModal:()=>modalRoot.replaceChildren(),
      enlIncidentApi:async()=>({sites:[{site_id:'site1',site_name:'테스트 사업장'}]}),
@@ -31,7 +31,11 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
    await p.evaluate(()=>enlRenderPersonnelPage(currentUser()));
    const site=p.locator('#registrationSite'),q=p.locator('[data-name-phone]'),emp=p.locator('[data-employment]'),rows=p.locator('[data-roster] .pm434-row');
    const fit=async()=>assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),width+' overflow');
-   await q.fill('테스트김');await p.locator('[data-go-site]').click();
+   const lookup=p.locator('[data-site-search]'),role=p.locator('[data-role-filter]');
+   await lookup.fill('사업');await lookup.press('Enter');assert.equal(await site.inputValue(),'site1');
+   await lookup.fill('');await role.selectOption('worker');await rows.first().waitFor();assert.equal(await rows.count(),3);
+   await role.selectOption('');await q.fill('테스트김');await p.locator('[data-go-site]').waitFor();
+   await q.fill('테스트김 · 테스트 사업장');assert.equal(await lookup.inputValue(),'테스트 사업장');
    assert.equal(await site.inputValue(),'site1');
    await rows.first().waitFor();assert.equal(await rows.count(),1);await q.fill('');await fit();
    assert.equal(await rows.count(),3);await emp.selectOption({label:'일용직'});assert.equal(await rows.count(),1);
@@ -41,6 +45,10 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
    await q.fill('일반근로자');assert.equal(await rows.count(),0);
    await q.fill('');await site.selectOption('hq');await p.locator('[data-pm434-hq-edit="t"]').waitFor();
    assert.equal(await emp.isVisible(),false);
+   await p.selectOption('[data-sort]','role');assert.match(await rows.first().innerText(),/경영진/);
+   await role.selectOption('hq_worker');assert.equal(await rows.count(),1);assert.match(await rows.first().innerText(),/본사근로자/);
+   await rows.first().locator('[data-pm434-hq-edit]').click();assert.equal(await p.inputValue('#hqRole422'),'hq_worker');
+   await p.evaluate(()=>closeModal());await role.selectOption('');
    await q.fill('시험임원');assert.equal(await rows.count(),1);
    const edit=p.locator('[data-pm434-hq-edit="t"]');assert.equal(await edit.evaluate(el=>getComputedStyle(el).backgroundColor),color);await edit.hover();await fit();
    if(process.env.REVIEW)await p.screenshot({path:'roster'+width+'.png',fullPage:true});

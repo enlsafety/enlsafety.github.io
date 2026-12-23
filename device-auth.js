@@ -3,7 +3,7 @@
  'use strict';
  const base='https://wjelumpbjklfrdjxbesj.supabase.co/functions/v1/',loginUrl=base+'enl-login-v411',activeKey='enl.verified-session.v1';
  const fetchOriginal=window.fetch.bind(window);
- const keyOf=u=>(['field','worker'].includes(u?.role)?'site:':'hq:')+(u?.id||u?.personnelId||'');
+ const keyOf=u=>u?.role==='worker'&&String(u.id).startsWith('hq:')?u.id:(['field','worker'].includes(u?.role)?'site:':'hq:')+(u?.id||u?.personnelId||'');
  function active(){try{return JSON.parse(localStorage.getItem(activeKey))}catch{return null}}
  const valid=v=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v);
  function deviceKey(key){
@@ -43,7 +43,7 @@
    const p=a.key.indexOf(':'),role=window.enlCurrentActor?.()?.role==='worker'?'worker':a.key.startsWith('site:')?'field':'manager';
    clear();
    fetchOriginal(loginUrl,{method:'POST',keepalive:true,redirect:'error',headers:{'Content-Type':'application/json','x-enl-app':'incident-report-v2'},
-    body:JSON.stringify({action:'device_logout',actor:{id:a.key.slice(p+1),role},deviceSession:a.token})}).catch(()=>{});
+    body:JSON.stringify({action:'device_logout',actor:{id:role==='worker'&&a.key.startsWith('hq:')?a.key:a.key.slice(p+1),role},deviceSession:a.token})}).catch(()=>{});
  }
  document.addEventListener('click',e=>{if(e.target.closest?.('#logoutBtn'))logout()},true);
  const messages={incorrect_code:'인증번호가 일치하지 않습니다.',code_expired:'인증번호가 만료됐습니다. 다시 받아 주세요.',code_locked:'입력 횟수를 초과했습니다. 인증번호를 다시 받아 주세요.',wait_resend:'1분 뒤 다시 받을 수 있습니다.',send_limit:'시간당 발송 횟수를 초과했습니다.',mail_unavailable:'인증메일 발송에 실패했습니다. 잠시 후 다시 시도해 주세요.'};
