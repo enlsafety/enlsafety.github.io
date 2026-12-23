@@ -213,10 +213,11 @@
   function access(reason){
    clearTimeout(expires);
    view('사고보고 결재','<p>통합앱 비밀번호를 입력하면 사고보고서와 서명란이 열립니다.</p>'+
+    '<p class="sig-initial"><strong>초기 비밀번호는 <b>휴대폰 번호 뒤 4자리</b>입니다.</strong><br>처음 로그인하면 새 비밀번호로 변경한 뒤 서명할 수 있어요.</p>'+
     '<form><label>통합앱 비밀번호<input type="password" autocomplete="current-password" name="pw" maxlength="128" required></label>'+
     (options.inbox&&options.multiple?'<label class="sig-check"><input type="checkbox" name="keep">현재 목록의 사고보고 결재에 한해 5분간 본인 확인 유지</label>':'')+
     '<button class="sig-go" type="submit">문서 확인하기</button></form>'+
-    '<p class="sig-help">처음 사용하시는 경우 안내받은 초기 비밀번호를 입력하세요.</p>');
+    '<p class="sig-help">이미 변경했다면 새 비밀번호를 입력해 주세요.</p>');
    if(reason)warn(reason);
    const form=q('form');
    form.onsubmit=e=>{e.preventDefault();run(q('.sig-go'),async()=>{

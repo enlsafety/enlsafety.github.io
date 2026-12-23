@@ -118,7 +118,7 @@
       if(o.workerOnly){
         email.replaceChildren();email.hidden=true;
         if(!o.requiresPassword){status('비밀번호가 설정되지 않았습니다. 현장관리자에게 문의해 주세요.','err');return}
-        status('근로자 계정입니다. 비밀번호를 입력해 주세요.');
+        status('교육·위험성평가 등 본인에게 배정된 서명 문서를 확인할 수 있어요.');
         renderPassword(o);document.getElementById('loginPassword411')?.focus();return;
       }
       if(o.passwordOnly){
@@ -144,12 +144,68 @@
       }
     }catch{if(seq===lookupSeq)status('계정 정보를 불러오지 못했습니다. 다시 시도해 주세요.','err');}
   }
+  const initialHelp='<div class="password-start"><strong>초기 비밀번호는 <b>휴대폰 번호 뒤 4자리</b>입니다.</strong><span>이미 변경했다면 새 비밀번호를 입력해 주세요.</span></div>';
+  function openRecovery(){
+    const o=selected;
+    if(!o?.accountKey){
+      status('먼저 이름을 입력하고 본인 소속을 확인해 주세요.','err');
+      document.getElementById('loginName411')?.focus();return;
+    }
+    const d=document.createElement('dialog');
+    d.className='email-gate-dialog recover411';d.setAttribute('aria-labelledby','recoveryTitle');
+    d.innerHTML=`<form><h2 id="recoveryTitle">비밀번호 찾기</h2><b data-person></b>
+      <p>등록된 회사 이메일로 인증번호를 보내 드려요. 인증을 마치면 비밀번호가 <strong>휴대폰 번호 뒤 4자리</strong>로 초기화돼요.</p>
+      <label>등록된 이메일<input type="email" name="address" placeholder="아이디@enlife.co.kr" required autocomplete="email" autocapitalize="off" maxlength="120"></label>
+      <label data-otp hidden>인증번호 6자리<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" disabled></label>
+      <p role="status" aria-live="polite"></p><button type="button" data-resend hidden>인증번호 다시 받기</button>
+      <footer><button type="button" data-cancel>취소</button><button type="submit">인증번호 받기</button></footer></form>`;
+    const form=d.querySelector('form'),note=form.querySelector('[role=status]'),submit=form.querySelector('[type=submit]');
+    const address=form.elements.address,code=form.elements.code,resend=form.querySelector('[data-resend]');
+    form.querySelector('[data-person]').textContent=[o.name,o.affiliationLabel].filter(Boolean).join(' · ');
+    const errors={recovery_contact_required:'등록된 이메일 또는 휴대폰 번호가 없어요. 관리자에게 등록을 요청해 주세요.',
+      recovery_email_mismatch:'등록된 회사 이메일과 일치하지 않아요. 주소를 확인해 주세요.',
+      incorrect_code:'인증번호가 맞지 않아요. 다시 확인해 주세요.',code_locked:'입력 횟수를 초과했어요. 새 인증번호를 받아 주세요.',
+      code_expired:'인증번호가 만료되었어요. 새 인증번호를 받아 주세요.',wait_resend:'이전 발송 후 1분이 지나면 다시 받을 수 있어요.',
+      send_limit:'시간당 발송 한도에 도달했어요. 나중에 다시 시도해 주세요.',mail_unavailable:'메일을 보내지 못했어요. 잠시 후 다시 시도해 주세요.'};
+    let busy=false;
+    async function request(verify){
+      if(busy||selected!==o||!d.open)return;
+      busy=true;note.className='';form.inert=true;note.textContent=verify?'인증 중입니다.':'인증번호를 보내고 있습니다.';
+      try{
+        const r=await api({action:verify?'password_recovery_verify':'password_recovery_send',accountKey:o.accountKey,
+          name:o.name,email:address.value.trim(),deviceKey:window.enlDeviceAuth.deviceKey(o.accountKey),code:verify?code.value:''},25000);
+        if(selected!==o||!d.open)return;
+        if(!verify){
+          address.readOnly=true;code.disabled=false;code.required=true;code.value='';resend.hidden=false;
+          form.querySelector('[data-otp]').hidden=false;submit.textContent='인증하고 초기화';
+          note.textContent='메일을 확인하고 10분 안에 입력해 주세요.';return;
+        }
+        if(!r.initial)throw Error('reset_failed');
+        if(pref(rememberAccount)===o.accountKey)forgetPassword();
+        const pw=document.getElementById('loginPassword411');
+        if(pw){resetPasswordField(pw);pw.value=''}
+        const remember=document.getElementById('rememberPw411');if(remember)remember.checked=false;
+        d.close();
+        status('초기화됐어요. 휴대폰 번호 뒤 4자리로 로그인한 뒤 새 비밀번호를 설정해 주세요.','ok');
+        if(pw?.getClientRects().length)pw.focus();else document.querySelector('[data-device-gate]')?.focus();
+      }catch(e){
+        note.className='err';note.textContent=errors[e.message]||'요청을 완료하지 못했어요. 잠시 후 다시 시도해 주세요.';
+        if(verify)code.select();
+      }finally{form.inert=false;busy=false;if(d.open&&!code.disabled)code.focus()}
+    }
+    form.onsubmit=e=>{e.preventDefault();request(!code.disabled)};
+    resend.onclick=()=>request(false);form.querySelector('[data-cancel]').onclick=()=>{if(!busy)d.close()};
+    d.oncancel=e=>{if(busy)e.preventDefault()};
+    d.onclose=()=>{form.reset();d.remove()};
+    document.body.append(d);d.showModal();address.focus();
+  }
   function openDevicePrompt(o,box,button){
     const form=box.querySelector('form');
     if(!form||selected!==o)return;
     const dialog=document.createElement('dialog');
     dialog.id='firstDevice411';dialog.className='email-gate-dialog';dialog.setAttribute('aria-labelledby','firstDeviceTitle411');
     dialog.innerHTML='<h2 id="firstDeviceTitle411">아이디 최초 이메일 인증</h2><p>로그인 비밀번호를 확인한 후 등록된 회사 이메일로 인증번호를 보내드립니다.</p>';
+    dialog.insertAdjacentHTML('beforeend',initialHelp);
     const feedback=document.createElement('p');feedback.dataset.feedback='';feedback.setAttribute('role','status');
     const footer=document.createElement('footer'),cancel=document.createElement('button'),submit=form.querySelector('[type=submit]');
     cancel.type='button';cancel.textContent='취소';
@@ -178,7 +234,7 @@
     if(!needsPassword)otp.insertAdjacentHTML('afterend','<label data-new-password hidden>앞으로 사용할 로그인 비밀번호<input name="newPassword" type="password" minlength="6" maxlength="32" placeholder="숫자 또는 문자 6자 이상" autocomplete="new-password"></label>');
     d.querySelector('p').textContent=value+'@enlife.co.kr';
     proof.firstChild.textContent=needsPassword?'본인 로그인 비밀번호':'일반근로자 최초 등록 비밀번호';
-    if(needsPassword)form.elements.proof.placeholder='초기 비밀번호: 본인 휴대폰 뒷번호 4자리';
+    if(needsPassword){proof.insertAdjacentHTML('beforebegin',initialHelp);form.elements.proof.placeholder='초기 비밀번호는 휴대폰 번호 뒤 4자리'}
     form.elements.proof.autocomplete=needsPassword?'current-password':'off';
     if(needsPassword&&pw?.value)form.elements.proof.value=pw.value;
     const messages={new_password_required:'앞으로 사용할 로그인 비밀번호를 입력해 주세요.',email_in_use:'이미 다른 사용자에게 등록된 이메일입니다. 본인 회사 이메일로 다시 시도해 주세요.',incorrect_code:'인증번호가 일치하지 않습니다.',code_expired:'인증번호가 만료됐습니다. 다시 받아 주세요.',code_locked:'5회 틀렸습니다. 새 인증번호를 받아 주세요.',invalid_login:'본인 확인 비밀번호를 확인해 주세요.',attempts_exceeded:'확인 횟수를 초과했습니다. 15분 후 다시 시도해 주세요.',wait_resend:'마지막 발송 1분 후에 다시 받을 수 있습니다.',send_limit:'시간당 발송 한도에 도달했습니다. 1시간 후 다시 시도해 주세요.',email_already_registered:'이미 등록된 계정입니다. 이름을 다시 조회해 주세요.',gate_not_configured:'안전관리자에게 최초 등록 비밀번호를 문의해 주세요.',mail_unavailable:'메일 발송을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.'};
@@ -356,7 +412,8 @@
   }
   // Only classify the actual password at entry. Never try to recover digits from a saved proof.
   async function prepareLogin(r,key,proof,fourDigits,live){
-    if(fourDigits!==true&&!(fourDigits==null&&r.passwordPolicy?.initial))return r;
+    const worker=r.person?.access_role==='worker'||r.user?.role==='worker';
+    if(fourDigits!==true&&!((worker||fourDigits==null)&&r.passwordPolicy?.initial))return r;
     const p=r.person,user=p?{id:p.personnel_id,name:p.name,role:p.access_role,siteId:p.site_id,position:p.job_title}:r.user;
     if(!user||window.enlDeviceAuth.keyOf(user)!==key||!live())throw Error('account_changed');
     try{
@@ -376,6 +433,7 @@
     const field=document.getElementById('loginName411');
     if(!field||field.dataset.bound==='1')return;
     field.dataset.bound='1';
+    document.getElementById('recover411').onclick=openRecovery;
     const quick=document.getElementById('enlPkLogin');
     quick.insertAdjacentHTML('afterbegin',window.enlPasskeys?.icon||'');
     document.getElementById('enlPkGuide').onclick=()=>window.enlPasskeys.guide();
@@ -422,7 +480,7 @@
     try{document.querySelector('.app-shell')?.enlWorkspaceFrame?.disposeWorkTabs?.()}
     catch(error){console.error('Workspace cleanup failed during sign-out',error)}
     css();if(document.querySelector('.login-v411')){bindLogin();return}
-    app.innerHTML=`<div class="login-page login-v411"><img class="login-scene" src="assets/login-golf-r46.png" alt="" aria-hidden="true"><section class="login-intro" aria-label="이앤엘 안전보건관리 통합시스템 소개"><img src="assets/brand/enl-official.png" width="834" height="415" alt="이앤엘 Eighteen &amp; Life"><h2>이앤엘 안전보건관리<br>통합시스템</h2><p>안전한 코스관리, 건강한 일터가<br>최고의 코스 품질을 만듭니다.</p></section><div class="login-card"><div class="login-brand"><div class="login-shield"><img class="enl-system-mark" src="assets/brand/enl-name.webp" width="1860" height="688" alt="" aria-hidden="true"></div><div><h1>이앤엘 안전보건관리<br>통합시스템</h1><p>이름과 소속을 확인하고 로그인합니다.</p></div></div><label><span>이름</span><input id="loginName411" autocomplete="off" inputmode="text" enterkeyhint="next" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="이름을 입력하세요"></label><div id="loginEmail411" hidden></div><div class="login-preview-email"><div class="company-address"><input disabled aria-label="회사 이메일 아이디, 이름 입력 후 사용 가능" placeholder="이메일 아이디"><b>@enlife.co.kr</b><button disabled type="button">인증</button></div></div><div id="loginIdentity411" hidden></div><div id="loginStatus411" class="login411-status" role="status" aria-live="polite">이름 입력 후 소속과 계정 정보가 자동 확인됩니다.</div><div class="aff-field411"><span>소속사업장</span><div id="loginAff411" aria-label="소속사업장" aria-live="polite">이름 입력 후 자동 표시</div></div><div id="loginPwWrap411" hidden></div><div class="login-preview-password"><label><span>비밀번호</span><input type="password" disabled aria-label="비밀번호, 이름 입력 후 사용 가능" placeholder="비밀번호를 입력하세요"></label><button class="login411-submit" type="button" disabled>로그인</button></div><section class="login-remember"><div><label><input type="checkbox" id="rememberId411">아이디 기억하기</label><label><input type="checkbox" id="rememberPw411" disabled>비밀번호 기억하기</label></div><small>잠금 설정된 개인 PC에서만 사용하세요. 기억하기를 해제하면 이 기기의 저장된 로그인 정보를 지울 수 있습니다.</small></section><div class="pk-login-row"><button id="enlPkLogin" type="button">간편 로그인</button><button type="button" id="enlPkGuide">등록 방법</button></div><div class="login411-note">이앤엘 안전보건관리 통합시스템 v${ex(deployedVersion())}</div>${DEMO_ENABLED?`<a id="zerowizDemoEntry" class="login411-demo-entry" href="zerowiz-demo.html?v=2.0.0" target="_blank" rel="noopener noreferrer"><span>제로위즈 ERP 기술검토 데모<small>운영 사고·계정에 연결되지 않는 가상 업무 체험</small></span><span aria-hidden="true">→</span></a>`:''}</div></div>`;bindLogin();
+    app.innerHTML=`<div class="login-page login-v411"><img class="login-scene" src="assets/login-golf-r46.png" alt="" aria-hidden="true"><section class="login-intro" aria-label="이앤엘 안전보건관리 통합시스템 소개"><img src="assets/brand/enl-official.png" width="834" height="415" alt="이앤엘 Eighteen &amp; Life"><h2>이앤엘 안전보건관리<br>통합시스템</h2><p>안전한 코스관리, 건강한 일터가<br>최고의 코스 품질을 만듭니다.</p></section><div class="login-card"><div class="login-brand"><div class="login-shield"><img class="enl-system-mark" src="assets/brand/enl-name.webp" width="1860" height="688" alt="" aria-hidden="true"></div><div><h1>이앤엘 안전보건관리<br>통합시스템</h1><p>이름과 소속을 확인하고 로그인합니다.</p></div></div><label><span>이름</span><input id="loginName411" autocomplete="off" inputmode="text" enterkeyhint="next" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="이름을 입력하세요"></label><div id="loginEmail411" hidden></div><div class="login-preview-email"><div class="company-address"><input disabled aria-label="회사 이메일 아이디, 이름 입력 후 사용 가능" placeholder="이메일 아이디"><b>@enlife.co.kr</b><button disabled type="button">인증</button></div></div><div id="loginIdentity411" hidden></div><div id="loginStatus411" class="login411-status" role="status" aria-live="polite">이름 입력 후 소속과 계정 정보가 자동 확인됩니다.</div><div class="aff-field411"><span>소속사업장</span><div id="loginAff411" aria-label="소속사업장" aria-live="polite">이름 입력 후 자동 표시</div></div><div class="login-start411">${initialHelp}</div><div id="loginPwWrap411" hidden></div><div class="login-preview-password"><label><span>비밀번호</span><input type="password" disabled aria-label="비밀번호, 이름 입력 후 사용 가능" placeholder="비밀번호를 입력하세요"></label><button class="login411-submit" type="button" disabled>로그인</button></div><section class="login-remember"><div><button type="button" id="recover411">비밀번호 찾기</button><label><input type="checkbox" id="rememberId411">아이디 기억하기</label><label><input type="checkbox" id="rememberPw411" disabled>비밀번호 기억하기</label></div><small>잠금 설정된 개인 PC에서만 사용하세요. 기억하기를 해제하면 이 기기의 저장된 로그인 정보를 지울 수 있습니다.</small></section><div class="pk-login-row"><button id="enlPkLogin" type="button">간편 로그인</button><button type="button" id="enlPkGuide">등록 방법</button></div><div class="login411-note">이앤엘 안전보건관리 통합시스템 v${ex(deployedVersion())}</div>${DEMO_ENABLED?`<a id="zerowizDemoEntry" class="login411-demo-entry" href="zerowiz-demo.html?v=2.0.0" target="_blank" rel="noopener noreferrer"><span>제로위즈 ERP 기술검토 데모<small>운영 사고·계정에 연결되지 않는 가상 업무 체험</small></span><span aria-hidden="true">→</span></a>`:''}</div></div>`;bindLogin();
   }
   renderLogin=renderLogin411;window.enlRenderLogin=renderLogin411;
 
@@ -463,7 +521,7 @@
   function loginError(e){
     switch(e.message){
       case 'attempts_exceeded':return '비밀번호를 5회 잘못 입력했습니다. 15분 후 다시 시도해 주세요.';
-      case 'invalid_login':return '비밀번호가 일치하지 않거나 계정 정보가 변경됐습니다. 이름을 다시 조회한 후 입력해 주세요.';
+      case 'invalid_login':return '비밀번호를 확인해 주세요. 처음이라면 휴대폰 번호 뒤 4자리, 변경한 적이 있다면 새 비밀번호를 입력하세요.';
       case 'password_change_cancelled':return '비밀번호 변경을 취소했습니다. 변경 후 로그인할 수 있습니다.';
       case 'device_cancelled':return '이메일 인증을 취소했습니다.';
       case 'mail_unavailable':return '인증메일을 보내지 못했습니다. 잠시 후 다시 시도해 주세요.';

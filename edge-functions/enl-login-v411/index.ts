@@ -1,3 +1,4 @@
+import { recoverPassword } from "./recovery.ts";
 import { workerActions } from "./worker-actions.ts";
 import { workerLogin, finishLogin, schedule, loginPolicy, confirmEmail } from "./device-login.ts";
 import { login as Deno, isAllowedOrigin } from "../_shared/device-runtime.ts";
@@ -18,7 +19,7 @@ const hqAllowed=(v:any)=>["safety","manager","executive","hq_worker"].includes(h
 const roleLabel=(v:any)=>hqRole(v)==="safety"?"안전관리자":hqRole(v)==="executive"?"경영진":hqRole(v)==="hq_worker"?"본사근로자":"본사실무자";
 const sha256=async(v:string)=>{const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(v));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")};
 
-async function sendEnrollmentCode(email:string,code:string){
+async function sendEnrollmentCode(email:string,code:string,recovery=false){
   const key=Deno.env.get('BREVO_API_KEY');
   if(!key)throw Error('provider');
   const headers={'api-key':key,'content-type':'application/json','accept':'application/json'};
@@ -28,8 +29,8 @@ async function sendEnrollmentCode(email:string,code:string){
   const sender=senders.find((s:any)=>s.active&&s.name==='이앤엘 사고보고')||senders.find((s:any)=>s.active);
   if(!sender?.email)throw Error('sender');
   const response=await fetch('https://api.brevo.com/v3/smtp/email',{method:'POST',headers,signal:AbortSignal.timeout(7000),
-    body:JSON.stringify({sender:{email:sender.email,name:'이앤엘 사고보고'},to:[{email}],subject:'[이앤엘] 회사 이메일 인증번호',
-      textContent:'이앤엘 안전보건관리 통합시스템의 이메일 인증번호는 '+code+'입니다. 10분 안에 입력해 주세요.'})});
+    body:JSON.stringify({sender:{email:sender.email,name:'이앤엘 사고보고'},to:[{email}],subject:recovery?'[이앤엘] 비밀번호 초기화 인증번호':'[이앤엘] 회사 이메일 인증번호',
+      textContent:recovery?'비밀번호 초기화 인증번호는 '+code+'입니다. 10분 이내에 요청한 화면에서 입력하세요. 인증을 완료하면 비밀번호가 등록된 휴대폰 번호 뒤 4자리로 초기화됩니다. 본인이 요청하지 않았다면 인증번호를 공유하지 마시고 안전관리자에게 알려 주세요.':'이앤엘 안전보건관리 통합시스템의 이메일 인증번호는 '+code+'입니다. 10분 안에 입력해 주세요.'})});
   if(!response.ok||!(await response.json()).messageId)throw Error('delivery');
 }
 
@@ -78,6 +79,8 @@ Deno.serve(async(req:Request)=>{
       const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',iterations:210000,salt:enc.encode(salt)},key,256);
       return Array.from(new Uint8Array(bits),n=>n.toString(16).padStart(2,'0')).join('');
     }
+    if(action==='password_recovery_send'||action==='password_recovery_verify')
+      return await recoverPassword(sql,body,sendEnrollmentCode,verifier,json);
     if(['worker_list','worker_sign','sign_targets','sign_create'].includes(action))
       return await workerActions(sql,body,verifiedActor,json);
     if(action==="email_gate_manage"||action==="email_gate_set"){
@@ -105,7 +108,7 @@ Deno.serve(async(req:Request)=>{
           await tx`select * from public.enl_site_personnel where personnel_id::text=${id} and active for update`;
         if(!account||norm(account.name)!==norm(name)||(hq?affiliation(account).id:'site:'+account.site_id)!==site)
           return json({ok:false,message:'invalid_account'},403);
-        if(!hq&&account.access_role==='worker')return json({ok:false,message:'forbidden'},403);
+        if(account.role==='hq_worker'||(!hq&&account.access_role==='worker'))return json({ok:false,message:'forbidden'},403);
         if(clean(account.email))return json({ok:false,message:'email_already_registered'},409);
         await tx`insert into private.enl_email_enrollment_attempts(account_key) values(${key}) on conflict do nothing`;
         const [attempt]=await tx`select failures,started_at from private.enl_email_enrollment_attempts where account_key=${key} for update`;
@@ -196,7 +199,7 @@ Deno.serve(async(req:Request)=>{
       async function selectedOptions(list:any[]){
         const o=list[0];
         if(list.length===1){
-          if(o.kind==='site'&&o.accessRole==='worker'&&!isFieldTitle(o.position)){
+          if(o.role==='hq_worker'||(o.kind==='site'&&o.accessRole==='worker'&&!isFieldTitle(o.position))){
             o.passwordOnly=true;o.workerOnly=true;o.companyLocal='';o.hasEmail=false;
           }else Object.assign(o,await loginPolicy(sql,o.accountKey,o.companyLocal?o.companyLocal+companyDomain:""));
         }
@@ -210,8 +213,9 @@ Deno.serve(async(req:Request)=>{
           // Shared addresses can only be assigned to explicitly linked accounts by the database.
           return json({ok:true,name,ambiguous:true,options:[],jointSites:candidates.map(o=>({accountKey:o.accountKey,label:o.affiliationLabel}))});
         }
-        if(!key&&!email&&options.some(o=>o.accessRole==='worker'&&o.requiresPassword&&sites.has(o.siteId))){
-          const choices=options.filter(o=>o.accessRole==='worker'&&o.requiresPassword&&sites.has(o.siteId)).map(o=>({accountKey:o.accountKey,label:o.affiliationLabel}));
+        const isWorker=(o:any)=>o.role==='hq_worker'||(o.accessRole==='worker'&&o.requiresPassword&&sites.has(o.siteId));
+        if(!key&&!email&&options.some(isWorker)){
+          const choices=options.filter(isWorker).map(o=>({accountKey:o.accountKey,label:o.role==='hq_worker'?'본사 · '+o.affiliationLabel:o.affiliationLabel}));
           return json({ok:true,name,workerChoices:choices,otherAccounts:options.length>choices.length,options:[]});
         }
         return json({ok:true,name,ambiguous:matched.length!==1,options:matched.length===1?await selectedOptions(matched):[]});
@@ -236,7 +240,7 @@ Deno.serve(async(req:Request)=>{
       const name=clean(body.name),affiliationId=clean(body.affiliationId),passwordHash=clean(body.passwordHash);
       if(!name||!affiliationId||!passwordHash)return json({ok:false,message:"input_required"},400);
       const hq=await findHqByName(name);
-      if(!hq?.active||!hqAllowed(hq.role)||affiliation(hq).id!==affiliationId||(body.accountKey&&body.accountKey!=='hq:'+hq.user_id)||!sameProof(clean(hq.password_hash),passwordHash))return json({ok:false,message:"invalid_login"},401);
+      if(!hq?.active||!hqAllowed(hq.role)||affiliation(hq).id!==affiliationId||(body.accountKey&&body.accountKey!=='hq:'+hq.user_id)||(hq.role!=='hq_worker'&&!sameProof(clean(hq.password_hash),passwordHash)))return json({ok:false,message:"invalid_login"},401);
       if(clean(hq.email)&&clean(body.companyLocal)&&clean(body.companyLocal).toLowerCase()!==localPart(hq.email))return json({ok:false,message:'use_email_registration'},409);
       return await finishLogin(sql,'hq:'+hq.user_id,body,{ok:true,user:publicHq(hq)},sendEnrollmentCode,verifier,json);
     }

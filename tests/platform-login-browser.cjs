@@ -23,6 +23,7 @@ const {webkit,chromium}=require('playwright'),{tab}=require('./field-entry-table
  }
  if(body.action==='login_hq')data={...signed(),user:{id:'qa-login',name:'통합검수',department:'QA',role:'safety',active:true}};
  if(body.action==='login_site')data={...signed(),person:{personnel_id:'qa-login',site_id:'s01',name:'통합검수',job_title:'현장소장',access_role:'field',active:true}};
+ if(body.action==='claim_password_reminder')data={reminder:initial?'initial':null};
  if(body.action==='password_schedule')data={passwordPolicy:signed().passwordPolicy};
  if(body.action==='platform_catalog')data={revision:1,services:[],modules:['incident','risk','tbm','organization','training'].map(key=>({key,state:key==='incident'?'live':'building'}))};
  if(!data)return route.fallback();return route.fulfill({json:{ok:true,...data}});
@@ -52,7 +53,7 @@ const {webkit,chromium}=require('playwright'),{tab}=require('./field-entry-table
  else{const a=await p.locator('#loginName411').boundingBox(),b=await p.locator('#loginAff411').boundingBox();assert.ok(Math.abs(a.y-b.y)<2);await email.fill('qa.new');
  const rects=await p.locator('.company-address>*').evaluateAll(els=>els.map(el=>el.getBoundingClientRect().x));assert.ok(rects[0]<rects[1]&&rects[1]<rects[2]);
  await email.fill('duplicate');await p.locator('[data-enroll]').click();const d=p.locator('.email-gate-dialog'),proof=d.locator('[name=proof]');
- assert.equal(await proof.getAttribute('placeholder'),'초기 비밀번호: 본인 휴대폰 뒷번호 4자리');
+ assert.equal(await proof.getAttribute('placeholder'),'초기 비밀번호는 휴대폰 번호 뒤 4자리');
  const opacity=()=>proof.evaluate(el=>getComputedStyle(el,'::placeholder').opacity);
  assert.equal(await opacity(),'1');await proof.focus();assert.equal(await opacity(),'0');await proof.blur();assert.equal(await opacity(),'1');
  await proof.fill('isolated');await d.locator('[type=submit]').click();await d.getByText('이미 다른 사용자에게 등록된 이메일입니다.',{exact:false}).waitFor();

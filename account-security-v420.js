@@ -56,7 +56,7 @@
     d.innerHTML=`<div class="modal-head"><div><h2 id="enl420PwTitle">비밀번호 변경 필요</h2>
       <p>${escx([site,user.name].filter(Boolean).join(' · '))}</p></div></div>
       <form id="enl420SelfForm" class="enl420-pwform">
-      <div class="enl420-note">계속하려면 새 비밀번호를 설정해 주세요.<br>숫자만, 문자만 또는 둘을 섞어서 6자 이상 입력할 수 있어요.${user.role==='field'?'<br>'+jointNote:''}</div>
+      <div class="enl420-note">${user.role==='worker'?'문서를 확인하고 서명하려면 먼저 새 비밀번호를 설정해 주세요.':'계속하려면 새 비밀번호를 설정해 주세요.'}<br>숫자만, 문자만 또는 둘을 섞어서 6자 이상 입력할 수 있어요.${user.role==='field'?'<br>'+jointNote:''}</div>
       ${proof?'':'<label><span>현재 비밀번호</span><input type="password" name="currentPw" id="enl420Current" autocomplete="current-password" required></label>'}
       <label><span>새 비밀번호</span><input name="newPw" id="enl420New" type="password" autocomplete="new-password" minlength="6" maxlength="32" required placeholder="6~32자"></label>
       <label><span>새 비밀번호 확인</span><input name="repeatPw" id="enl420New2" type="password" autocomplete="new-password" minlength="6" maxlength="32" required></label>
@@ -193,8 +193,7 @@
     });
   }
 
-  function patchLoginPassword(){const p=document.getElementById('loginPassword411');if(p){if(p.required)p.placeholder='설정한 비밀번호'}}
-  function apply(){css();injectProfile();injectFieldResetButtons();patchLoginPassword();navigation()}
+  function apply(){css();injectProfile();injectFieldResetButtons();navigation()}
   const mo=new MutationObserver(()=>requestAnimationFrame(apply));mo.observe(document.documentElement,{childList:true,subtree:true});apply();
   window.ENL_ACCOUNT_SECURITY_VERSION=VERSION;
 })();

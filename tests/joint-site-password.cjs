@@ -80,6 +80,13 @@ async function jointPasswords(){
    assert.equal((await db.query("select pin_hash=$1 same from enl_site_personnel where personnel_id='qa-third'",[personal])).rows[0].same,true);
    previous=next;
   }
+  await db.exec(fs.readFileSync('supabase/migrations/20261223004000_worker_password_recovery.sql','utf8'));
+  await db.exec("update enl_site_personnel set phone='010-0000-0007' where access_role='field'");
+  const request={action:'password_recovery_send',accountKey:key(dst),name:'QA 현장',email:'group@enlife.co.kr'};
+  assert.equal((await call(request)).status,200);
+  assert.equal((await call({...request,action:'password_recovery_verify',code:mailbox.at(-1).code})).status,200);
+  for(const a of [src,dst])await policy(a,hash('0007'),true);
+  assert.equal((await db.query("select pin_hash=$1 same from enl_site_personnel where personnel_id='qa-third'",[personal])).rows[0].same,true);
   console.log('PASS joint credentials: one-time repair, self, safety, rotation, shared email, site isolation, rollback, exclusions');
  }finally{await db.close()}
 }

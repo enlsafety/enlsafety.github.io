@@ -8,6 +8,7 @@ require('../signature-model.js');
  const {db,sql}=await require('./risk-setup.cjs')();
  try{
   await db.exec(read('supabase/migrations/20261221074000_worker_signature_proof.sql'));
+  await db.exec("create table if not exists private.enl_password_schedule(account_key text primary key,initial boolean);insert into private.enl_password_schedule(account_key,initial) values ('site:qa-w',false)");
   const actor={id:'qa-w',role:'worker',siteId:'qa-site'},signature='검수자';
   await db.exec("insert into enl_site_personnel(personnel_id,site_id,name,job_title,access_role,active) values ('qa-w','qa-site','검수자','근로자','worker',true)");
   const src=read('edge-functions/enl-login-v411/worker-actions.ts').replace(/^import .*;$/gm,'').replace('export ','');

@@ -31,6 +31,19 @@ export async function loginPolicy(sql:any,key:string,email:string){
 export async function confirmEmail(tx:any,key:string,email:string){
  await tx`update private.enl_password_schedule set verified_email=${email} where account_key=${key}`;
 }
+async function workerProof(tx:any,key:string,attempt:string,proof:string,reply:any){
+  await tx`insert into private.enl_email_enrollment_attempts(account_key) values(${key}) on conflict do nothing`;
+  const [a]=await tx`select failures,started_at from private.enl_email_enrollment_attempts where account_key=${key} for update`;
+  const fresh=Date.now()-new Date(a.started_at).getTime()<900000;
+  if(fresh&&a.failures>=5)return reply({ok:false,message:'attempts_exceeded'},429);
+  if(!attempt||attempt!==proof){
+    await tx`update private.enl_email_enrollment_attempts set failures=${fresh?a.failures+1:1},
+      started_at=case when ${fresh} then started_at else now() end where account_key=${key}`;
+    return reply({ok:false,message:'invalid_login'},401);
+  }
+  await tx`delete from private.enl_email_enrollment_attempts where account_key=${key}`;
+  return null;
+}
 // The role comes from the locked database row. A worker token cannot satisfy a site-manager session check.
 export async function workerLogin(sql:any,p:any,body:any,reply:any){
  if(!validToken(body.deviceKey))return reply({ok:false,message:'device_client_update_required'},409);
@@ -41,16 +54,8 @@ export async function workerLogin(sql:any,p:any,body:any,reply:any){
     where p.personnel_id::text=${p.personnel_id} and p.site_id=${p.site_id} and p.active and p.access_role='worker'
     and p.job_title not in ('현장소장','파트장','서무') for update of p`;
   if(!u||u.name!==p.name||!u.pin_hash)return reply({ok:false,message:'invalid_login'},403);
-  await tx`insert into private.enl_email_enrollment_attempts(account_key) values(${key}) on conflict do nothing`;
-  const [a]=await tx`select failures,started_at from private.enl_email_enrollment_attempts where account_key=${key} for update`;
-  const fresh=Date.now()-new Date(a.started_at).getTime()<900000;
-  if(fresh&&a.failures>=5)return reply({ok:false,message:'attempts_exceeded'},429);
-  if(!body.passwordHash||body.passwordHash!==u.pin_hash){
-    await tx`update private.enl_email_enrollment_attempts set failures=${fresh?a.failures+1:1},
-      started_at=case when ${fresh} then started_at else now() end where account_key=${key}`;
-    return reply({ok:false,message:'invalid_login'},401);
-  }
-  await tx`delete from private.enl_email_enrollment_attempts where account_key=${key}`;
+  const denied=await workerProof(tx,key,body.passwordHash,u.pin_hash,reply);
+  if(denied)return denied;
   await tx`insert into private.enl_login_devices(account_key,device_hash,email) values(${key},${device},'') on conflict do nothing`;
   return reply({ok:true,person:{personnel_id:u.personnel_id,name:u.name,site_id:u.site_id,site_name:u.site_name,
    access_role:'worker',job_title:u.job_title,active:true},...await issueSession(tx,key,device),
@@ -66,7 +71,18 @@ export async function finishLogin(sql:any,key:string,body:any,result:any,send:an
   const [u]=hq?await tx`select email,role,password_hash as proof from public.enl_hq_users where user_id=${id} and active for update`:
     await tx`select email,pin_hash as proof from public.enl_site_personnel where personnel_id::text=${id} and active and access_role='field' for update`;
   const email=String(u?.email||'').trim().toLowerCase();
-  if(!u||!u.proof||u.proof!==body.passwordHash||(hq&&(u.role==='final'?'manager':u.role)!==result.user.role))return reply({ok:false,message:'invalid_login'},403);
+  if(!u||!u.proof||(hq&&(u.role==='final'?'manager':u.role)!==result.user.role))return reply({ok:false,message:'invalid_login'},403);
+  // HQ workers keep HQ email/password policy but never receive a staff session.
+  if(hq&&u.role==='hq_worker'){
+   const workerKey='worker:'+key;
+   const denied=await workerProof(tx,workerKey,body.passwordHash,u.proof,reply);
+   if(denied)return denied;
+   await tx`insert into private.enl_login_devices(account_key,device_hash,email) values(${workerKey},${device},'')
+    on conflict(account_key,device_hash) do nothing`;
+   const user={id:key,name:result.user.name,role:'worker',position:'본사근로자',siteId:'hq',active:true};
+   return reply({ok:true,user,...await issueSession(tx,workerKey,device),passwordPolicy:await schedule(tx,key)});
+  }
+  if(u.proof!==body.passwordHash)return reply({ok:false,message:'invalid_login'},403);
   const policy=await loginPolicy(tx,key,email);
   if(!policy.passwordOnly&&!email)return reply({ok:false,message:'email_required'},409);
   if(!policy.passwordOnly&&!email.endsWith('@enlife.co.kr'))return reply({ok:false,message:'invalid_login'},403);
@@ -98,14 +114,6 @@ export async function finishLogin(sql:any,key:string,body:any,result:any,send:an
      sends=case when ${!!fresh} then enl_device_challenge.sends+1 else 1 end,failures=0`;
     return reply({ok:false,message:'device_code_required'},428);
    }
-  }
-  // HQ workers keep HQ email/password policy but never receive a staff session.
-  if(hq&&u.role==='hq_worker'){
-   const workerKey='worker:'+key;
-   await tx`insert into private.enl_login_devices(account_key,device_hash,email) values(${workerKey},${device},'')
-    on conflict(account_key,device_hash) do nothing`;
-   const user={id:key,name:result.user.name,role:'worker',position:'본사근로자',siteId:'hq',active:true};
-   return reply({ok:true,user,...await issueSession(tx,workerKey,device),passwordPolicy:await schedule(tx,key)});
   }
   // Each password login still receives its own revocable session.
   await tx`insert into private.enl_login_devices(account_key,device_hash,email) values(${key},${device},${email})

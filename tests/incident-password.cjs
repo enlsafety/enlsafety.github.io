@@ -22,6 +22,7 @@ const origin='https://safety.enlife.co.kr';
   try{
    await p.goto(origin+'/?sign=inc_12345678-1234-1234-1234-123456789012');
    await p.waitForSelector('[name=pw]');
+   assert.match(await p.innerText('.sig-initial'),/휴대폰 번호 뒤 4자리/);
    assert.equal(p.url(),origin+'/incident-sign.html');
    assert.equal(await p.locator('#userChip,.modal-bg,canvas').count(),0);
    assert.equal(calls.length,0);

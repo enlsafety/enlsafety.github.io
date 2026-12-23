@@ -18,6 +18,9 @@ export async function workerActions(sql:any,b:any,verify:any,reply:any){
      where p.personnel_id::text=${actor.id} and p.active and p.access_role='worker'
      and p.job_title not in ('현장소장','서무','파트장') for share of p`;
    if(!person||person.site_id!==actor.siteId)return forbidden();
+   const policyKey=String(actor.id).startsWith('hq:')?actor.id:'site:'+actor.id;
+   const [policy]=await tx`select initial from private.enl_password_schedule where account_key=${policyKey} for share`;
+   if(!policy||policy.initial!==false)return reply({ok:false,message:'password_change_required'},403);
    const workerSite=siteKey(person.site_id);
    if(workerSite==='s15')person.site_name='알펜시아';
    if(action==='worker_list'){

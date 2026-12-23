@@ -22,7 +22,7 @@ const hash=s=>createHash('sha256').update(s).digest('hex');
   assert.equal((await db.query("select user_id from private.enl_incident_approval_exclusions")).rows[0].user_id,'reader');
   const id='qa-auth-manager-472',key='hq:'+id,proof=hash('synthetic'),safety='qa-auth-safety-472';
   await db.query("update enl_hq_users set role='hq_worker',password_hash=$1,email='test@enlife.co.kr' where user_id=$2",[proof,id]);
-  await db.query("update private.enl_password_schedule set verified_email='test@enlife.co.kr' where account_key=$1",[key]);
+  await db.query("update private.enl_password_schedule set initial=false,verified_email=null where account_key=$1",[key]);
   const login=await call({action:'login_hq',accountKey:key,name:'QA 관리자',affiliationId:'dept:qa',passwordHash:proof});
   assert.equal(login.status,200,JSON.stringify(login.body.message));
   const {user:actor,deviceSession}=login.body;

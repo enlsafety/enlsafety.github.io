@@ -32,6 +32,7 @@ async function fixture(guarded=false){
  const source=file=>stripTypeScriptTypes(fs.readFileSync(file,'utf8').replace(/^import .*;\r?\n/gm,'').replace(/^export /gm,''));
  vm.runInContext(source('edge-functions/_shared/device-runtime.ts'),ctx);
  vm.runInContext(source('edge-functions/enl-login-v411/device-login.ts'),ctx);
+ vm.runInContext(source('edge-functions/enl-login-v411/recovery.ts'),ctx);
  vm.runInContext(source('edge-functions/enl-login-v411/worker-actions.ts'),ctx);
  const evaluate=(file,policy)=>vm.runInContext('{const Deno='+(guarded?policy:'native')+';'+source(file)+'}',ctx);
  evaluate('edge-functions/enl-login-v411/index.ts','login');

@@ -12,6 +12,7 @@ const hash=s=>createHash('sha256').update(s).digest('hex');
    insert into enl_site_personnel(personnel_id,site_id,name,job_title,active,access_role)
     values('second','qa-auth-site-472','QA 동료','일반근로자',true,'worker'),('third','other','QA 다른','일반근로자',true,'worker')`);
   await db.query("update enl_site_personnel set pin_hash=$1 where access_role='worker'",[hash('0001')]);
+  await db.exec("update private.enl_password_schedule set initial=false where account_key in ('site:qa-auth-worker-472','site:second')");
   async function staff(actor){
    const deviceSession=hash(actor.id),key=(actor.role==='safety'?'hq:':'site:')+actor.id;
    await db.query("insert into private.enl_login_devices(account_key,device_hash,email) values ($1,$2,'')",[key,hash(key)]);

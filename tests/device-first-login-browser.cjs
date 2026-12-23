@@ -20,7 +20,7 @@ const {fixture}=require('./login-proof-edge.cjs');
     if(!u.pathname.startsWith('/functions/v1/'))return route.abort();
     if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*'}});
     const body=req.postDataJSON()||{},isAuth=u.pathname.endsWith('enl-login-v411'),isAccount=u.pathname.endsWith('enl-account-v420');
-    const r=isAuth||isAccount?await f.call(body,isAuth?'login':'account'):{status:200,body:{ok:true,epoch:1,incidents:[],sites:[],revision:1,services:[],modules:[{key:'incident',state:'live',enabled:true,canEnter:true},{key:'risk',state:'building',enabled:false}],favorites:[],rows:[],events:[],notices:[],items:[],users:[],unread:0}};
+    const r=isAuth||isAccount?await f.call(body,isAuth?'login':'account'):{status:200,body:{ok:true,epoch:1,drafts:[],incidents:[],sites:[],revision:1,services:[],modules:[{key:'incident',state:'live',enabled:true,canEnter:true},{key:'risk',state:'building',enabled:false}],favorites:[],rows:[],events:[],notices:[],items:[],users:[],unread:0}};
     if(body.action==='login_hq')last=r.body.message||'ok';
     return route.fulfill({status:r.status,json:r.body,headers:{'Access-Control-Allow-Origin':'*'}});
    });

@@ -98,3 +98,6 @@ dialog.sig-transfer .sig-panel p{font-size:17px;line-height:1.55;margin:12px 0 1
 dialog.sig-transfer .sig-panel div{display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:space-between;background:#eef6ff;border-radius:10px;padding:12px;color:#174a77;font-size:16px}
 dialog.sig-transfer .sig-panel button{display:block;width:100%;min-height:48px;margin-top:20px;background:#115c98;color:white;border:0;font-size:18px}
 @media print{.enl-sign-box,.sig-layer{display:none!important}}
+:is(#enl-sign,.enl-sign-box) p.sig-initial{padding:12px 14px;border:1px solid #f4b8b9;border-left:4px solid #cd3040;border-radius:11px;background:#fff2f2;color:#773640;word-break:keep-all;font-size:15px}
+:is(#enl-sign,.enl-sign-box) p.sig-initial strong{color:#9b1b2b;font-size:18px;letter-spacing:-.45px}
+.sig-initial strong b{display:inline-block;color:#b50e23}

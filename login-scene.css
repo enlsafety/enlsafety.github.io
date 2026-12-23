@@ -12,7 +12,7 @@
 .safety-ui .login-v411 .login-brand .login-shield .enl-system-mark{display:block;width:100%;height:100%;object-fit:contain}
 .safety-ui .login-v411 .login-brand h1{font-size:clamp(26px,1.85vw,36px);font-weight:800;line-height:1.28;letter-spacing:-1px;color:#071539;margin:0}
 .safety-ui .login-v411 .login-brand p{display:none}
-.safety-ui .login-v411 .login411-note{grid-column:1/-1;margin:0;color:#45627e;font-size:11px;text-align:right}
+.safety-ui .login-v411 .login411-note{grid-column:1/-1;grid-row:9;margin:0;color:#45627e;font-size:11px;text-align:right}
 #rememberStatus411:empty{display:none}
 #rememberStatus411{font-size:13px;color:#235b55}
 .safety-ui .login-v411 .login-card>label{grid-column:1;grid-row:2;min-width:0;margin:0;position:relative}
@@ -20,8 +20,8 @@
 .safety-ui .login-v411 .login-card>label>span,.safety-ui .login-v411 .aff-field411>span,.safety-ui .login-v411 #loginEmail411>label,.safety-ui .login-v411 .login411-pw>label>span,.safety-ui .login-v411 .login-preview-password>label>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:-1px;padding:0;border:0}
 .safety-ui .login-v411 #loginEmail411,.safety-ui .login-v411 .login-preview-email{grid-column:1/-1;grid-row:3;min-width:0}
 .safety-ui .login-v411 #loginIdentity411{grid-column:1/-1;grid-row:3;min-width:0}
-.safety-ui .login-v411 #loginPwWrap411,.safety-ui .login-v411 .login-preview-password{grid-column:1/-1;grid-row:4;min-width:0}
-.safety-ui .login-v411 #loginStatus411{grid-column:1/-1;grid-row:5;font-size:12px;line-height:1.5;font-weight:600;color:#325a7c;margin:0;min-height:0;overflow-wrap:anywhere}
+.safety-ui .login-v411 #loginPwWrap411,.safety-ui .login-v411 .login-preview-password{grid-column:1/-1;grid-row:5;min-width:0}
+.safety-ui .login-v411 #loginStatus411{grid-column:1/-1;grid-row:6;font-size:12px;line-height:1.5;font-weight:600;color:#325a7c;margin:0;min-height:0;overflow-wrap:anywhere}
 .safety-ui .login-v411 #loginStatus411.err,.safety-ui .login-v411 #loginStatus411.warn{color:#a92332}
 .safety-ui .login-v411 #loginStatus411.ok{color:#166744}
 .safety-ui .login-v411 .login-card:has(#loginEmail411:not([hidden])) .login-preview-email,.safety-ui .login-v411 .login-card:has(#loginPwWrap411:not([hidden])) .login-preview-password,.safety-ui .login-v411 .login-card:has(#loginIdentity411:not([hidden])) .login-preview-email,.safety-ui .login-v411 .login-card:has(#loginIdentity411:not([hidden])) .login-preview-password{display:none}
@@ -43,7 +43,7 @@
 .safety-ui .login-v411 #loginIdentity411 form{display:grid;gap:9px}
 .safety-ui .login-v411 #loginIdentity411 input{width:100%;min-width:0;min-height:48px;border:1px solid #afc9e5;border-radius:10px;background:#fff;padding:9px 12px}
 .safety-ui .login-v411 #loginIdentity411 button{min-height:44px;border:1px solid #9bbde2;border-radius:10px;background:#eef7ff;color:#154d88;font-family:inherit;font-size:15px;font-weight:600}
-.safety-ui .login-v411 .login-card:has(#loginIdentity411:not([hidden])) #loginStatus411{grid-row:4}
+.safety-ui .login-v411 .login-card:has(#loginIdentity411:not([hidden])) #loginStatus411{grid-row:5}
 /* Small transparent vector field pictograms; no cropped screenshot pixels. */
 .safety-ui .login-v411 #loginName411{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233a68a4' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='12' cy='7' r='4'/%3E%3Cpath d='M4 22v-4a8 8 0 0 1 16 0v4'/%3E%3C/svg%3E")}
 .safety-ui .login-v411 #loginAff411{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233a68a4' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M5 22V3h14v19M2 22h20M10 22v-5h4v5M8 7h1m6 0h1M8 11h1m6 0h1'/%3E%3C/svg%3E")}
@@ -75,7 +75,7 @@
 }
 @media(max-width:360px){.safety-ui .login-v411 .login-card{padding:19px 13px 16px}.safety-ui .login-v411 .login-brand h1{font-size:19px}.safety-ui .login-v411 .login-brand{gap:9px}.safety-ui .login-v411 .company-address{padding-left:30px;gap:4px}.safety-ui .login-v411 .company-address b{font-size:11px;padding-left:5px}.safety-ui .login-v411 .company-address button{font-size:11px}}
 @media(prefers-reduced-motion:reduce){.safety-ui .login-v411 *{scroll-behavior:auto!important}}
-.safety-ui .login-v411 .login-remember{grid-column:1/-1;grid-row:6;color:#3f5871}
+.safety-ui .login-v411 .login-remember{grid-column:1/-1;grid-row:7;color:#3f5871}
 .login-remember>div{display:flex;flex-wrap:wrap;gap:6px 18px}
 .login-v411 .login-remember label{display:inline-flex;align-items:center;gap:6px;min-height:32px;font-size:14px;font-weight:650;cursor:pointer}
 .login-remember input{width:16px;height:16px;accent-color:#1e5d91}
@@ -93,3 +93,22 @@
 @media (pointer:coarse) {
   #loginKeyboard411{display:block;justify-self:end;min-height:32px;margin-block:-5px;padding:3px 9px;border:1px solid #b9cedc;border-radius:7px;background:#fff;color:#275777;font:inherit;font-size:13px}
 }
+.safety-ui .login-v411 .pk-login-row{grid-row:8}
+.safety-ui .login-v411 .login-start411{grid-column:1/-1;grid-row:4;min-width:0}
+.password-start{border:1px solid #f4b8b9;border-left:4px solid #cd3040;background:#fff2f2;padding:10px 13px;border-radius:11px;color:#9b1b2b;text-align:left;word-break:keep-all;line-height:1.45}
+.password-start strong{display:block;font-size:clamp(16px,1.1vw,19px);font-weight:800;letter-spacing:-.55px}
+.password-start span{display:block;margin-top:3px;color:#773640;font-size:13px;font-weight:600}
+.email-gate-dialog .password-start{margin-bottom:12px}
+.safety-ui .login-v411 #recover411{order:1;margin-left:auto;min-height:38px;color:#125c9e;text-decoration:underline;text-underline-offset:4px;background:none;border:0;font:inherit;font-size:14px;font-weight:700;cursor:pointer;padding:4px 0}
+.recover411 form>p.err,.recover411 form>p strong{color:#aa2233}
+.recover411 form input{padding:10px 12px;border:1px solid #a7bdd2;border-radius:9px;width:100%;box-sizing:border-box}
+.recover411 form input:read-only{background:#eff4fa}
+.recover411 form{word-break:keep-all}
+.recover411 form button{min-height:44px;cursor:pointer}
+@media(max-width:480px){
+ .safety-ui .login-v411 .login-remember>div{gap:2px 12px}
+ .safety-ui .login-v411 #recover411{min-height:44px}
+ .password-start{padding:9px 10px}
+}
+.safety-ui .login-v411 .login-card:has(#loginPwWrap411:not([hidden])) .login-preview-email{display:none}
+.password-start strong b{display:inline-block;color:#b50e23}
