@@ -52,12 +52,14 @@ const {tab,noOverflow}=require('./field-entry-table-browser.cjs');
    await noOverflow(p);
    for(const view of ['home','stats']){
     await p.click('[data-shell-view="'+view+'"]');
-    const cards=p.locator('#view :is(.stats426-card[data-stats-filter],[data-safety-status])');
     if(view==='home'){
-      assert.equal(await cards.locator('.enl424-nav-count').count(),0);
-      assert.deepEqual(await cards.locator('.task-chip').allTextContents(),['처리 필요 1건','처리 필요 1건']);
+      assert.equal(await p.locator('#overviewRecords411 [data-safety-inc]').count(),4);
+      assert.equal(await p.locator('#view [data-safety-status]').count(),0);
       assert.ok(await p.locator('[data-shell-view=report]').isDisabled());
-    }else await cards.locator('.enl424-nav-count').first().waitFor();
+      continue;
+    }
+    const cards=p.locator('#view .stats426-card[data-stats-filter]');
+    await cards.locator('.enl424-nav-count').first().waitFor();
     assert.ok(await cards.evaluateAll(nodes=>nodes.every(node=>{
       const icon=getComputedStyle(node,'::before'),badge=node.querySelector('.enl424-nav-count');
       if(icon.display==='none'||icon.visibility!=='visible'||icon.backgroundImage==='none')return false;
@@ -65,7 +67,7 @@ const {tab,noOverflow}=require('./field-entry-table-browser.cjs');
       const r=badge.getBoundingClientRect(),card=node.getBoundingClientRect();
       return getComputedStyle(badge).display.includes('flex')&&r.width>=r.height&&r.left>=card.left&&r.right<=card.right-parseFloat(icon.width)-8&&r.bottom<=node.querySelector('b').getBoundingClientRect().top+1;
     })),view+' badges, labels and pictograms fit');
-    if(process.env.SAVE_QA)await p.locator(view==='home'?'.shell411-stat':'.stats426-cards').first().screenshot({path:'../'+view+width+'.png'});
+    if(process.env.SAVE_QA)await p.locator('.stats426-cards').first().screenshot({path:'../'+view+width+'.png'});
    }
    if(process.env.SAVE_QA){
     await p.locator('.shell411-nav').screenshot({path:'../nav'+width+'.png'});

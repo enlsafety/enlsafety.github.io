@@ -42,27 +42,21 @@ async function check(engine,role,width){
     if(await menu.isVisible())await menu.click();
     await page.locator('.hub-sidebar [data-hub="feature:incident"]').filter({hasText:"사고보고"}).click();
     await page.locator('[data-shell-view=home]').click();
-    const card=k=>page.locator('[data-safety-status="'+k+'"]');
-    await page.waitForFunction(n=>document.querySelector('[data-safety-status=all] b')?.textContent===String(n),items.length);
+    await page.waitForFunction(n=>document.querySelector('[data-overview-category=all] span')?.textContent===String(n),items.length);
     for(const cat of ['person','property','other']){
       await page.locator('[data-overview-category="'+cat+'"]').click();
       const rows=items.filter(i=>cat==='other'?i.category==='near_miss':i.category===cat);
-      const order=await page.locator('[data-safety-status]').evaluateAll(es=>es.map(e=>e.dataset.safetyStatus));
-      assert.deepEqual(order,['all','reported','supplement_any','plan_missing','action_progress','action_review','approval','closed']);
-      for(const stage of order){
-        const ids=rows.filter(i=>stage==='all'||i.stage===stage).map(i=>i.id).sort();
-        assert.equal(await card(stage).locator('b').textContent(),String(ids.length));
-        if(cat==='other'&&stage!=='reported')continue;
-        await card(stage).click();
-        const list=page.locator('#view .shell411-filter-head').locator('..');
-        await list.waitFor();
-        assert.deepEqual((await list.locator('[data-inc-id]').evaluateAll(es=>es.map(e=>e.dataset.incId))).sort(),ids);
-        await page.locator('#backSafetyHome411').click();
-        assert.equal(await page.locator('[data-overview-category="'+cat+'"]').getAttribute('aria-pressed'),'true');
-      }
+      const more=page.locator('.overview-more');
+      if(rows.length>10)await more.click();
+      const states=await page.locator('[data-safety-inc]').evaluateAll(es=>es.map(e=>{
+        const id=e.dataset.safetyInc;
+        return [id,window.enlPreventionList.stageOf(data.incidents.find(i=>i.id===id))];
+      }));
+      assert.deepEqual(states.sort(),rows.map(i=>[i.id,i.stage]).sort());
+      assert.equal(await page.locator('[data-safety-status]').count(),0);
     }
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
-    console.log('PASS incident cards, counts, scoped lists and return navigation',engine.name(),role,width);
+    console.log('PASS all stages remain available in category lists',engine.name(),role,width);
   }finally{await browser.close();}
 }
 (async()=>{await check(chromium,'safety',1400);await check(webkit,'manager',390);await check(chromium,'executive',768)})().catch(e=>{console.error(e);process.exitCode=1;});

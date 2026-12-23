@@ -4,41 +4,16 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {chromium,webkit}=require('playwright');
 
-const root=process.cwd(),origin='http://ui.localhost',capture=process.env.UI_CAPTURE_DIR;
-const types={'.html':'text/html','.js':'application/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.png':'image/png'};
-const sites=['가람CC','솔빛CC','새솔연구소','해솔물류센터'].map((site_name,index)=>({site_id:'s0'+(index+1),site_name,active:true,manager_name:'검수 소장',manager_phone:'',part_name:'',part_phone:'',clerk_name:'',clerk_phone:'',safety_agency:'',agency_manager:'',agency_phone:''}));
-const cases=[
-  ['sample-1','s01','property','approved','작업 차량 접촉'],
-  ['sample-2','s01','person','reported','이동 중 넘어짐'],
-  ['sample-3','s02','property','closed','시설물 파손']
-].map(([id,siteId,category,status,summary],n)=>({id,siteId,category,status,summary,eventType:summary,priority:'normal',
-  occurredAt:'2026-10-2'+n+'T04:10:00Z',updatedAt:'2026-10-2'+n+'T04:30:00Z',reporterId:'sample-field',reporterName:'검수 소장',
-  reportDetails:{place:'작업 구역',incidentHow:summary},corrective:status==='closed'?{status:'approved'}:null,photos:[],_syncVersion:1}));
-
+const capture=process.env.UI_CAPTURE_DIR;
+const {tab:fixtureTab,cases}=require('./field-entry-table-browser.cjs');
 async function tab(browser,width,role,dataset=cases){
-  const c=await browser.newContext({viewport:{width,height:width<500?844:940},deviceScaleFactor:1,isMobile:width<900,hasTouch:width<900,serviceWorkers:'block'});
-  const actor={id:'sample-'+role,name:role==='field'?'검수 소장':'검수 담당',position:role==='field'?'현장소장':'안전관리자',role,siteId:role==='field'?'s01':'',active:true};
-  await c.addInitScript(u=>{localStorage.setItem('enl_setup_intro_seen_v1','1');localStorage.setItem('enl_safety_session_v3',JSON.stringify({manager:u,loggedAt:new Date().toISOString()}))},actor);
-  const records=dataset.map(i=>role==='field' && i.id==='sample-1'
-    ? {...i,corrective:{status:'planned',planDetail:'작업 전 이동 구역을 확인합니다.',actionOwner:'검수 소장',planAt:'2026-10-23T00:00:00Z'}}
-    : i);
-  await c.route('**/*',async route=>{
-    const req=route.request(),url=new URL(req.url());
-    if(url.origin===origin){
-      const n=url.pathname.slice(1);
-      if(!/^[\w.-]+$/.test(n)||!fs.existsSync(path.join(root,n)))return route.abort();
-      return route.fulfill({body:fs.readFileSync(path.join(root,n)),contentType:types[path.extname(n)]||'application/octet-stream'});
-    }
-    // Never forward a request to the real service, including reports, mail and push.
-    const action=req.method()==='POST'?req.postDataJSON()?.action:'';
-    const data={ok:true,epoch:1,incidents:dataset,sites,metrics:dataset,inquiries:[],count:0,users:[actor],readers:[]};
-    if(action==='export_snapshot')data.incident=dataset.find(i=>i.id===req.postDataJSON().incidentId);
-    if(action==='export_completed')data.generated=true;
-    if(action==='final_document'){data.incident=cases[2];data.documentNumber='검수-2026-001';}
-    if(action==='pull')data.incidents=records.filter(i=>role!=='field'||i.siteId===actor.siteId);
-    return route.fulfill({json:data});
+  const {p,c}=await fixtureTab(browser,width,role,dataset);
+  await p.evaluate(async()=>{
+    await window.enlIncidentPullNow(false);
+    document.querySelector('.platform-hub')?.remove();
+    currentView='home';window.enlRenderApp(currentUser());
   });
-  const p=await c.newPage();p.setDefaultTimeout(7000);await p.goto(origin+'/stable412.html');return {p,c};
+  return {p,c};
 }
 async function image(p,name,selector){
   if(!capture)return;
@@ -59,34 +34,15 @@ async function check(engine,width,name){
     await noOverflow(p);await image(p,name+'-dashboard');
     await p.locator('#sd450Site').selectOption('s01');
     await p.locator('[data-sd450-summary] [data-sd450-open]').waitFor();
-    await p.locator('[data-shell-view="home"]').click();await p.locator('[data-safety-site="s01"]').waitFor();
-    if(!baseline){
-      await p.waitForFunction(()=>document.querySelectorAll('.site-report-card').length===2);
-      assert.equal(await p.locator('.site-report-card[data-safety-site="s01"] .site-volume>b').innerText(),'2');
-      assert.equal(await p.locator('.overview-metric.tone-amber strong').innerText(),'1건');
-      assert.equal(await p.locator('.site-quiet-card').count(),(await p.locator('[data-safety-site]').count())-2);
-      assert.equal(await p.locator('.site-quiet-card .site-volume').count(),0);
-    }
-    const section=baseline?'.panel:has(.shell411-site-grid)':'.site-overview';
-    await p.locator(section).evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
+    await p.locator('[data-shell-view="home"]').click();
+    await p.locator('[data-overview-category=site]').click();
+    const site=p.locator('#overviewSite411');
+    await site.selectOption('s01');
+    assert.equal(await p.locator('[data-safety-inc]').count(),2);
     await image(p,name+'-sites');await noOverflow(p);
-    await p.locator('[data-safety-site="s01"]').click();await p.locator('#backSafetyHome411').waitFor();
-    assert.ok((await p.locator('#view').innerText()).includes('2건'));
-    await p.locator('#backSafetyHome411').click();
-    const quiet=p.locator('[data-safety-site="s03"]'),fold=p.locator('[data-fold="quiet"]');
-    if(!baseline){
-      assert.equal(await p.locator('.site-quiet-card:visible').count(),5);
-      if(!await quiet.isVisible())await fold.locator('summary').click();
-    }
-    await quiet.scrollIntoViewIfNeeded();
-    await p.evaluate(()=>document.addEventListener('click',e=>{if(e.target.closest('[data-safety-site]'))window.qaSiteOrigin=scrollY},true));
-    await quiet.click();
-    await p.locator('#backSafetyHome411').waitFor();assert.ok((await p.locator('#view').innerText()).includes('0건'));
-    if(!baseline){
-      await p.locator('#backSafetyHome411').click();
-      await quiet.waitFor();
-      await p.waitForFunction(()=>Math.abs(scrollY-window.qaSiteOrigin)<5);
-    }
+    await site.selectOption('s03');
+    assert.equal(await p.locator('[data-safety-inc]').count(),0);
+    await p.locator('#overviewRecords411 .empty').waitFor();
     await p.locator('[data-lifecycle-closed]').click();
     if(!baseline){
       await p.locator('[data-closed-site]').selectOption('s02');
@@ -142,7 +98,7 @@ async function check(engine,width,name){
       return box.left>=parent.left-1&&box.right<=parent.right+1;
     })));
     await image(field.p,name+'-action');
-    await field.c.close();console.log('PASS',name,'dashboard, site counts and drill-down, field reporting, viewport');
+    await field.c.close();console.log('PASS',name,'dashboard, site filter, field reporting, viewport');
   } finally { await browser.close(); }
 }
 async function workflowListsAndFiles(browser,role){
@@ -153,12 +109,10 @@ async function workflowListsAndFiles(browser,role){
   try{
     await p.evaluate(()=>enlIncidentPullNow(false));
     await p.locator('[data-shell-view="home"]').click();
-    const recent=p.locator('[data-safety-inc]:visible'),active=p.locator('.site-report-card:visible');
+    const recent=p.locator('[data-safety-inc]:visible');
     assert.equal(await recent.count(),8);assert.equal(await recent.first().getAttribute('data-safety-inc'),'closed-7');
-    assert.equal(await active.count(),5);assert.equal(await active.first().getAttribute('data-safety-site'),'s08');
     assert.equal(await p.locator('.overview-more').isVisible(),false);
-    const summary=p.locator('[data-fold="active"] summary');
-    await summary.focus();await summary.press('Enter');assert.equal(await active.count(),8);await summary.press('Enter');
+    assert.equal(await p.locator('.site-overview').count(),0);
     const nav=p.locator('.shell411-nav');
     assert.ok(await nav.evaluate(n=>n.scrollWidth<=n.clientWidth+1 && [...n.querySelectorAll('button')].every(b=>b.getBoundingClientRect().right<=innerWidth+1)));
     await p.locator('[data-lifecycle-closed]').click();
@@ -180,7 +134,7 @@ async function workflowListsAndFiles(browser,role){
       execFileSync('python3',['-c',
         "import zipfile,sys; a,b=[zipfile.ZipFile(sys.argv[1]+'/'+n+'.xlsx') for n in ('outside','inside')]; assert a.namelist()==b.namelist(); assert all(a.read(n)==b.read(n) for n in a.namelist() if n!='docProps/core.xml'); assert '최종 사고보고서' in a.read('xl/workbook.xml').decode()",dir]);
     }finally{fs.rmSync(dir,{recursive:true,force:true})}
-    console.log('PASS',role,'ten reports per page, five sites per group, mobile menu and matching closed list/modal XLSX');
+    console.log('PASS',role,'short report list without summaries, mobile menu and matching closed list/modal XLSX');
   }finally{await c.close()}
 }
 (async()=>{for(const [engine,w,name] of [[chromium,1440,'desktop'],[chromium,390,'mobile'],[chromium,820,'tablet'],[webkit,390,'iphone-webkit']]){

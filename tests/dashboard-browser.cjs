@@ -16,6 +16,7 @@ let activePage;try{for(const profile of [{engine:'chromium',width:1280,touch:fal
  await page.evaluate(()=>{
   window.app=document.getElementById('app');window.currentView='home';window.qaUser={id:'qa-safety',role:'safety',name:'안전관리자'};window.currentUser=()=>qaUser;
   window.data={sites:[],incidents:[]};window.roleName=x=>x;window.siteById=id=>data.sites.find(s=>s.id===id);window.fmt=x=>String(x).slice(0,10);window.statusBadge=x=>x;window.priorityBadge=x=>x||'';
+  window.enlRenderWorker=root=>{root.textContent='Worker portal'};
   window.renderLogin=()=>{app.innerHTML='<div>LOGIN</div>'};window.saveSession=()=>{};
   window.enlIncidentTable=(arr,edit)=>'<div data-qa-table data-edit="'+edit+'">'+arr.map(i=>'<button data-inc-id="'+i.id+'">'+i.id+'</button>').join(',')+'</div>';window.enlOpenIncidentReview=(id,edit)=>{window.qaReview={id,edit}};
  });
@@ -183,8 +184,10 @@ let activePage;try{for(const profile of [{engine:'chromium',width:1280,touch:fal
  assert.equal(await page.locator('[data-qa-table]').innerText(),'urgent-prior-year');
  await page.locator('[data-shell-view="incidents"]').click();assert.equal(await page.locator('[data-sd450-info]').count(),0,'no stale site profile on all incidents');
  await page.locator('[data-shell-view="home"]').click();assert.equal(await page.locator('[data-sd450-map]').count(),0);
- assert.equal(await page.locator('[data-safety-site="s34"]').count(),1,'ended site remains in historical incident view');
- await page.locator('[data-safety-site="s01"]').click();await page.locator('[data-sd450-info]').waitFor();assert.equal(await page.locator('[data-qa-table]').innerText(),'ordinary-current');
+ await page.locator('[data-overview-category=site]').click();
+ assert.equal(await page.locator('#overviewSite411 option[value="s34"]').count(),1,'ended site remains in historical incident view');
+ await page.locator('#overviewSite411').selectOption('s01');
+ assert.deepEqual(await page.locator('[data-safety-inc]').evaluateAll(es=>es.map(e=>e.dataset.safetyInc)),['ordinary-current']);
  await page.locator('[data-shell-view="stats"]').click();await page.locator('#sd450Site').selectOption('s99');assert.ok((await page.locator('[data-sd450-summary]').innerText()).includes('좌표 확인 필요'));
  await page.locator('#stats426Year').selectOption(String(new Date().getFullYear()-1));await page.locator('[data-sd450-map]').waitFor();await verifyDashboard();
  await page.locator('[data-stats-filter="all"]').click();assert.ok((await page.locator('#stats426Drill').innerText()).includes('1건'));

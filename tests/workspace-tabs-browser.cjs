@@ -121,9 +121,9 @@ async function check(browser, role, width) {
       const tileBoxes=selector=>page.locator(selector).evaluateAll(es=>es.map(e=>[e.offsetWidth,e.offsetHeight]));
       const dashboardTiles=await tileBoxes('.stats426-card');
       await page.locator('[data-shell-view=home]').click();
-      const [reference]=await tileBoxes('[data-safety-status=all]');
-      assert.equal(await page.locator('[data-safety-status]').count(),8);
-      assert.ok(reference[0]>0,'status cards are visible');
+      const [reference]=dashboardTiles;
+      assert.equal(await page.locator('#overviewRecords411').count(),1);
+      assert.equal(await page.locator('[data-safety-status]').count(),0);
       await page.locator('[data-shell-view=report]').click();
       const choices=await tileBoxes('.report-type-card');
       assert.ok(choices.length>=2&&choices.every(([w])=>w>reference[0]),'report choices retain their larger card layout');

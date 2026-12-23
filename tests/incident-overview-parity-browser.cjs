@@ -34,12 +34,13 @@ async function overview(browser,width,role){
       document.querySelector('.platform-hub')?.remove();
       currentView='home';window.enlRenderApp(currentUser());
     });
-    const grid=p.locator('.shell411-stat');
+    const grid=p.locator('.incident-list411');
     await grid.waitFor();
     await p.evaluate(()=>document.fonts.ready);
     await noOverflow(p);
-    assert.deepEqual(await grid.locator('button b').allTextContents(),['43','1','0','28','11','1','1','1']);
-    assert.deepEqual(await grid.locator('.task-required .task-chip').allTextContents(),['처리 필요 1건','처리 필요 28건']);
+    assert.equal(await p.locator('.shell411-safety-home > *').count(),1);
+    assert.equal(await grid.locator('[data-safety-inc]').count(),10);
+    assert.deepEqual(await grid.locator('[data-overview-category] span').allTextContents(),['43','21','22','0']);
     assert.equal(await grid.locator('.enl424-nav-count').count(),0);
     const report=p.locator('[data-shell-view=report]');
     assert.equal(await report.isDisabled(),role!=='safety');
@@ -48,15 +49,14 @@ async function overview(browser,width,role){
       assert.equal(await p.evaluate(()=>currentView),'home');
     }
     // The separate platform header has an extra administrator control. Compare from the incident menu.
-    const layout=await p.locator('.shell411-nav,.shell411-safety-home .shell411-head h2,[data-overview-category],[data-safety-status]').evaluateAll(els=>els.map(el=>{
+    const layout=await p.locator('.shell411-nav,.shell411-safety-home .shell411-head h2,[data-overview-category],[data-safety-inc],.overview-more').evaluateAll(els=>els.map(el=>{
       const {x,y,width,height}=el.getBoundingClientRect();
       const s=getComputedStyle(el),icon=getComputedStyle(el,'::before');
-      return [el.matches('.shell411-nav')?null:el.textContent,x,y-els[0].getBoundingClientRect().top,width,height,s.fontSize,s.borderColor,icon.backgroundImage];
+      return [el.matches('.shell411-nav,[data-safety-inc]')?null:el.textContent,x,y-els[0].getBoundingClientRect().top,width,height,s.fontSize,s.borderColor,icon.backgroundImage];
     }));
-    if(process.env.SAVE_QA)await grid.screenshot({path:'../'+role+width+'-292.png'});
-    await grid.locator('[data-safety-status=action_progress]').click();
-    await p.locator('.shell411-filter-head').waitFor();
-    assert.equal(await p.locator('#view [data-inc-id]').count(),11);
+    if(process.env.SAVE_QA)await grid.screenshot({path:'../'+role+width+'-list.png'});
+    await grid.locator('.overview-more').click();
+    assert.equal(await grid.locator('[data-safety-inc]').count(),20);
     return layout;
   }finally{await c.close()}
 }
@@ -66,7 +66,7 @@ async function overview(browser,width,role){
     try{
       const safety=await overview(b,width,'safety');
       for(const role of ['executive','manager'])assert.deepEqual(await overview(b,width,role),safety);
-      console.log('PASS',engine.name(),width,'same layout and stages, restricted registration');
+      console.log('PASS',engine.name(),width,'same list layout and pagination, restricted registration');
     }finally{await b.close()}
   }
 })().catch(err=>{console.error(err);process.exitCode=1});

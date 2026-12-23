@@ -87,15 +87,13 @@ body.safety-ui {background:var(--canvas);color:var(--ink)}
 .safety-ui #app .prev429-card.rejected {border-left:4px solid var(--red)}
 .safety-ui #app .report410-active-orange {border-left:4px solid #cb7a23}
 .safety-ui #app .report410-active-blue {border-left:4px solid #377fb3}
-.safety-ui #app :is(.shell411-stat,.stats426-cards) {gap:12px}
-.safety-ui #app :is(.shell411-stat>button,.stats426-card,.field-six-btn,.report-type-card) {position:relative;text-align:left;border:1px solid var(--rule);border-radius:15px;background:#fff;box-shadow:var(--lift);color:var(--ink)}
-.safety-ui #app :is(.shell411-stat>button,.stats426-card) {padding:16px!important;border-top:3px solid #afcde5}
-.safety-ui #app :is(.shell411-stat>button,.stats426-card)::before,.safety-ui #app :is(.field-six-btn,.report-type-card)::before {
+.safety-ui #app :is(.stats426-cards) {gap:12px}
+.safety-ui #app :is(.stats426-card,.field-six-btn,.report-type-card) {position:relative;text-align:left;border:1px solid var(--rule);border-radius:15px;background:#fff;box-shadow:var(--lift);color:var(--ink)}
+.safety-ui #app :is(.stats426-card) {padding:16px!important;border-top:3px solid #afcde5}
+.safety-ui #app :is(.stats426-card)::before,.safety-ui #app :is(.field-six-btn,.report-type-card)::before {
   content:"";display:block;width:32px;height:32px;border-radius:9px;margin-bottom:10px;background:var(--glyph,var(--icon-report)) center/19px no-repeat var(--tile,var(--sky))
 }
-.safety-ui #app :is(.shell411-stat>button,.stats426-card)>b {font-size:clamp(24px,2vw,32px)!important;letter-spacing:-.05em;color:var(--strong)}
-.safety-ui #app .shell411-stat .shell411-attention {border-color:#d59a57;background:#fffaf4}
-.safety-ui #app .shell411-stat .shell411-attention b {color:var(--amber)}
+.safety-ui #app :is(.stats426-card)>b {font-size:clamp(24px,2vw,32px)!important;letter-spacing:-.05em;color:var(--strong)}
 .safety-ui #app :is(.field-six-head,.report-type-picker,.stats426-head,.shell411-safety-home>.panel:first-child) {background:var(--paper);border-color:var(--rule);box-shadow:var(--lift)}
 .safety-ui #app .field-six-head {color:var(--ink);border:1px solid var(--rule);border-left:4px solid #4086b8;border-radius:16px}
 .safety-ui #app .field-six-head p {color:var(--mute)}
@@ -109,59 +107,16 @@ body.safety-ui {background:var(--canvas);color:var(--ink)}
 .safety-ui #enl418Overlay .enl418-modal {background:var(--paper);border-radius:18px;color:var(--ink)}
 .safety-ui #enl418Overlay .enl418-head {background:var(--sky);color:var(--strong)}
 .safety-ui #app :is(table thead th,.enl-approval486 th) {background:#eff5fb;color:#365571}
-.safety-ui #app .site-overview {color:var(--ink);padding-block:8px}
-.safety-ui .site-heading {margin:0 0 16px}
-.safety-ui .site-heading h2 {margin:5px 0;font-size:clamp(22px,2.1vw,30px)}
-.safety-ui .site-heading p,.safety-ui .overview-note {margin:0;color:var(--mute);font-size:13px}
-.safety-ui .overview-metrics,.safety-ui .site-report-grid,.safety-ui .site-quiet-grid {display:grid;gap:12px}
-.safety-ui .overview-metrics,.safety-ui .site-quiet-grid {grid-template-columns:repeat(4,minmax(0,1fr))}
-.safety-ui .site-report-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
-.safety-ui .overview-metric {--accent:#7793ab;min-width:0;display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center;padding:18px;border:1px solid var(--rule);border-top:3px solid var(--accent);border-radius:var(--round);background:#fff;box-shadow:var(--lift)}
 .safety-ui .tone-blue {--accent:#347ac2;--tile:var(--sky)}
 .safety-ui .tone-amber {--accent:#c97b24;--tile:var(--cream)}
 .safety-ui .tone-mint {--accent:#389b79;--tile:var(--mint)}
-.safety-ui .overview-metric strong,.safety-ui .overview-note {grid-column:1/-1}
-.safety-ui .overview-label {font-weight:700;font-size:13px;line-height:1.4}
-.safety-ui .overview-metric strong {font-size:32px;line-height:1.2;letter-spacing:-.045em}
-.safety-ui .overview-metric.tone-amber strong {color:var(--amber)}
-.safety-ui .overview-metric.tone-mint strong {color:var(--green)}
-.safety-ui .overview-metric small {margin-left:4px;font-size:14px;color:var(--mute)}
 .safety-ui .ui-icon {width:32px;height:32px;border-radius:10px;background:var(--glyph) center/18px no-repeat var(--tile,#edf3f8)}
 .safety-ui [data-icon="site"] {--glyph:var(--icon-site)}
 .safety-ui [data-icon="report"] {--glyph:var(--icon-report)}
 .safety-ui [data-icon="alert"] {--glyph:var(--icon-alert)}
 .safety-ui [data-icon="closed"] {--glyph:var(--icon-closed)}
-.safety-ui .site-group-title {display:flex;align-items:center;gap:9px;margin:22px 0 10px;font-size:18px;color:var(--ink)}
-.safety-ui .site-group-title small {padding:3px 8px;border-radius:20px;background:var(--sky);color:var(--blue);font-size:12px}
-.safety-ui #app :is(.site-report-card,.site-quiet-card) {box-sizing:border-box;min-width:0;width:100%;text-align:left;color:var(--ink);background:white;border:1px solid var(--rule);border-radius:14px;box-shadow:var(--lift);overflow-wrap:anywhere}
-.safety-ui #app .site-report-card {padding:18px;border-left:4px solid #5c9dce}
-.safety-ui #app .site-report-card.needs-action {border-left-color:#cc812c}
-.safety-ui .site-line,.safety-ui .site-volume,.safety-ui .site-foot,.safety-ui #app .site-quiet-card {display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}
-.safety-ui .site-title {font-size:17px;font-weight:750}
-.safety-ui .site-state {background:var(--sky);color:var(--blue);font-size:12px;font-weight:700;border-radius:20px;padding:4px 9px}
-.safety-ui .needs-action .site-state {color:var(--amber);background:var(--cream)}
-.safety-ui .site-volume {justify-content:flex-start;margin:14px 0;color:var(--mute);font-size:13px}
-.safety-ui .site-volume>b {font-size:29px;letter-spacing:-.04em;color:var(--ink)}
-.safety-ui .site-volume>span {border-left:1px solid var(--rule);padding-left:12px}
-.safety-ui .site-progress {display:flex;gap:5px 13px;flex-wrap:wrap;font-size:13px;color:var(--mute)}
-.safety-ui .site-progress .pending {color:var(--amber)}
-.safety-ui .site-foot {margin-top:15px;padding-top:10px;border-top:1px solid var(--rule);font-size:12px;color:var(--mute)}
-.safety-ui .site-foot>span:last-child {padding:4px 8px;border-radius:7px;background:var(--sky);color:var(--blue)}
-.safety-ui #app .site-quiet-card {min-height:58px;padding:12px}
-.safety-ui .site-quiet-card .site-title {font-size:14px}
-.safety-ui .site-quiet-card>span {font-size:12px;color:#546779}
-@media (min-width:721px) and (max-width:1050px) {
-  .safety-ui .site-quiet-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
-}
 @media (max-width:720px) {
-  .safety-ui .overview-metrics {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-  .safety-ui .overview-metric {padding:13px;gap:5px;grid-template-columns:minmax(0,1fr) auto}
-  .safety-ui .overview-metric strong {font-size:27px}
-  .safety-ui .overview-metric .ui-icon {width:26px;height:26px;background-size:16px}
-  .safety-ui .overview-note {font-size:12px}
-  .safety-ui .site-report-grid,.safety-ui .site-quiet-grid {grid-template-columns:minmax(0,1fr);gap:8px}
   .safety-ui #app .shell411-nav button {min-height:44px}
-  .safety-ui .site-heading p {line-height:1.6}
   .safety-ui #app :is(.prev429-grid,.report410-grid,.sa415-grid)>* {min-width:0}
 }
 /* Keep status text available in compact headers, including devices without emoji fonts. */
@@ -239,14 +194,14 @@ body.safety-ui {background:var(--canvas);color:var(--ink)}
 .safety-ui #app .lifecycle413-closed-card {border-color:#c9e1d6;border-left:3px solid #70ac98;background:#fff}
 
 /* Keep the label and the pictogram on the same row on every action tile. */
-.safety-ui #app :is(.field-six-grid .field-six-btn,.report-type-card,.stats426-card,.shell411-stat>button) {
+.safety-ui #app :is(.field-six-grid .field-six-btn,.report-type-card,.stats426-card) {
   position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:6px;
   padding:16px!important;border-top:3px solid var(--edge,#4191d0);min-width:0;text-align:left
 }
-.safety-ui #app :is(.field-six-grid .field-six-btn,.report-type-card,.stats426-card,.shell411-stat>button)::before {
+.safety-ui #app :is(.field-six-grid .field-six-btn,.report-type-card,.stats426-card)::before {
   position:absolute;top:12px;right:12px;margin:0;width:30px;height:30px;background-size:18px
 }
-.safety-ui #app :is(.field-six-btn,.report-type-card)>strong,.safety-ui #app :is(.shell411-stat>button,.stats426-card)>span:first-of-type {
+.safety-ui #app :is(.field-six-btn,.report-type-card)>strong,.safety-ui #app :is(.stats426-card)>span:first-of-type {
   align-self:stretch;margin:0;min-height:30px;padding-right:38px;display:flex;align-items:center;line-height:1.3
 }
 .safety-ui #app :is(.field-six-grid .field-six-btn,.report-type-card) {min-height:118px!important;aspect-ratio:auto}
@@ -256,9 +211,6 @@ body.safety-ui {background:var(--canvas);color:var(--ink)}
 .safety-ui #app :is([data-field-task="accident_action"],[data-safety-status="closed"],[data-safety-status="approval"]) {--edge:#459f80;--tile:var(--mint)}
 .safety-ui #app :is([data-stats-filter="unresolved"],[data-safety-status="supplement_any"],[data-safety-status="plan_missing"]) {--edge:#dd923a;--tile:var(--cream)}
 .safety-ui #app .tone-slate {--accent:#75a8d0;--tile:var(--sky)}
-.safety-ui #app .site-quiet-card {display:flex;flex-wrap:nowrap;min-height:58px;gap:10px}
-.safety-ui #app .site-quiet-card>span {display:flex;align-items:center;gap:5px;color:var(--green);white-space:nowrap}
-.safety-ui #app .site-quiet-card i {width:16px;height:16px;background:var(--green);mask:var(--icon-closed) center/contain no-repeat;-webkit-mask:var(--icon-closed) center/contain no-repeat}
 .safety-ui .list-fold {margin:8px 0 0}
 .safety-ui .list-fold>summary {cursor:pointer;list-style:none;text-align:center;min-height:44px;padding:10px;border:1px solid var(--rule);border-radius:10px;background:white;color:var(--blue);font-weight:700}
 .safety-ui .list-fold>summary::-webkit-details-marker {display:none}
@@ -297,9 +249,8 @@ body.safety-ui {background:var(--canvas);color:var(--ink)}
   .safety-ui #app .shell411-nav button {min-width:0;max-width:100%;height:auto;white-space:normal;word-break:keep-all;line-height:1.22;padding:6px 3px;font-size:12px;gap:4px}
   .safety-ui #app .shell411-nav button:has(>.enl424-nav-count) {padding-right:17px}
   .safety-ui #app .shell411-nav .enl424-nav-count {top:-3px;right:-1px}
-  .safety-ui #app .site-quiet-grid {grid-template-columns:minmax(0,1fr)}
-  .safety-ui #app :is(.stats426-card,.shell411-stat>button,.field-six-grid .field-six-btn) {padding:12px!important}
-  .safety-ui #app :is(.field-six-grid .field-six-btn,.stats426-card,.shell411-stat>button)::before {width:24px;height:24px;right:9px;top:12px}
+  .safety-ui #app :is(.stats426-card,.field-six-grid .field-six-btn) {padding:12px!important}
+  .safety-ui #app :is(.field-six-grid .field-six-btn,.stats426-card)::before {width:24px;height:24px;right:9px;top:12px}
 }
 
 /* Home restores the saved viewport after its asynchronous navigation badges render. */
@@ -425,18 +376,6 @@ dialog.draft-resume-dialog{position:fixed;inset:0;box-sizing:border-box;width:mi
 .safety-ui #app .enl-system-mark{display:block;width:100%;height:100%;object-fit:contain;flex:none}
 .safety-ui #app :is(.brand,.login-brand) .logo.system-brand-logo{width:clamp(42px,5vw,68px);flex:none;background:transparent;border:0;border-radius:0;box-shadow:none;padding:0;overflow:visible}
 
-/* Reserve the task badge row on every accident-status card. */
-.safety-ui #app .shell411-safety-home > .shell411-stat {
-  --status-card-height:136px;
-  grid-auto-rows:minmax(var(--status-card-height),1fr);
-}
-@media (max-width:1100px) {
-  .safety-ui #app .shell411-safety-home > .shell411-stat {--status-card-height:133px}
-}
-@media (max-width:760px) {
-  .safety-ui #app .shell411-safety-home > .shell411-stat {--status-card-height:125px}
-}
-
 .safety-ui #app .report-type-picker {width:100%;max-width:none;box-sizing:border-box}
 .safety-ui #app .report-type-picker .report-type-grid {column-gap:12px}
 .safety-ui #app .report-type-picker .report-type-card[data-report-type] {
@@ -495,8 +434,6 @@ dialog.draft-resume-dialog{position:fixed;inset:0;box-sizing:border-box;width:mi
  .overview-categories button{grid-column:span 2;padding-inline:2px}
  .overview-categories button:nth-child(-n+2):not(:has(~ button:nth-child(6))){grid-column:span 3}
 }
-.safety-ui #app .shell411-safety-home>.shell411-stat{grid-template-columns:repeat(4,minmax(0,1fr))!important}
-@media(max-width:720px){.safety-ui #app .shell411-safety-home>.shell411-stat{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 
 /* Account draft status and a readable conflict comparison on phones and desktops. */
 .draft-save-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;padding:10px 0;border-top:1px solid #d7e4ee}

@@ -28,7 +28,12 @@ async function run(engine,width,role){
   await list.first().waitFor();await p.evaluate(()=>document.fonts.ready);
   assert.match(await p.locator('[data-shell-view=home]').innerText(),/전체 사고목록/);
   assert.equal(await p.locator('.shell411-safety-home > :first-child #overviewRecords411').count(),1);
-  await expect(desc.slice(0,10));await noOverflow(p);
+  const onlyList=async()=>{
+   assert.equal(await p.locator('.shell411-safety-home > *').count(),1);
+   assert.equal(await p.locator('#view :is(.shell411-stat,.site-overview,[data-safety-status],[data-safety-site])').count(),0);
+   assert.equal(await p.locator('.incident-list411 > .overview-more:last-child').count(),1);
+  };
+  await onlyList();await expect(desc.slice(0,10));await noOverflow(p);
   assert.ok(await list.first().evaluate(el=>el.clientWidth>el.closest('.panel').clientWidth*.8&&el.clientHeight<270));
   assert.ok((await more.boundingBox()).y>(await list.last().boundingBox()).y);
   assert.equal(await p.locator('.overview-categories button').count(),5);
@@ -45,25 +50,24 @@ async function run(engine,width,role){
   await p.locator('#overviewRecords411 .p-customer').first().waitFor();
   assert.equal(await p.locator('#overviewRecords411 .p-customer').count(),5);
   assert.equal(await p.locator('#overviewRecords411 :is(.p-person,.p-property)').count(),0);
-  assert.equal(await p.locator('[data-safety-status=all] b').textContent(),'5');
-  await p.locator('[data-safety-status=all]').click();
-  await p.locator('[data-overview-list] .p-customer').first().waitFor();
-  assert.equal(await p.locator('[data-overview-list] [data-inc-id]').count(),5);
-  await p.locator('#backSafetyHome411').click();await expect(desc.slice(-5));
+  await onlyList();assert.ok(await more.isHidden());
   await tabFor('site').click();const select=p.locator('#overviewSite411');
   await select.selectOption('s02');await noOverflow(p);
   const site=desc.filter(i=>i.siteId==='s02');
   await expect(site.slice(0,10));await more.click();await expect(site);
-  assert.equal(await p.locator('[data-safety-status=all] b').textContent(),String(site.length));
-  await p.locator('[data-safety-status=all]').click();
-  assert.equal(await p.locator('#view [data-inc-id]').count(),site.length);
-  await p.locator('#backSafetyHome411').click();await expect(site);
+  await onlyList();assert.ok(await more.isHidden());
   await select.selectOption('s03');await expect([]);assert.ok(await more.isHidden());
   await tabFor('all').click();await expect(desc.slice(0,10));await more.click();
   await p.evaluate(()=>{window.enlOpenIncidentReview=(id,write)=>window.qaDetail=[id,write]});
   await list.nth(13).click();assert.deepEqual(await p.evaluate(()=>window.qaDetail),[desc[13].id,role==='safety']);
-  await noOverflow(p);assert.deepEqual(errors,[]);
-  console.log('PASS',engine.name(),width,role,'date order, pages, exclusive customer, site, stage, return, detail');
+  await onlyList();await noOverflow(p);
+  if(role==='safety'){
+   await p.locator('[data-shell-view=report]').click();
+   await p.locator('[data-report-type=person]').waitFor();
+   assert.deepEqual(await p.locator('[data-report-type]').evaluateAll(es=>es.map(e=>e.dataset.reportType)),['person','property']);
+  }
+  assert.deepEqual(errors,[]);
+  console.log('PASS',engine.name(),width,role,'date order, pages, exclusive customer, site, detail, list only');
  }finally{await b.close()}
 }
 (async()=>{for(const args of [[chromium,1440,'safety'],[webkit,390,'executive'],[chromium,320,'manager'],[webkit,820,'safety']])await run(...args)})().catch(e=>{console.error(e);process.exitCode=1});

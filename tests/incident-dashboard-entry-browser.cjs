@@ -32,7 +32,7 @@ async function verify(engine,mobile) {
    const navKeys=['stats','home','report','incidents','actions','approval-wait','closed','analysis'];
    const menu=p.locator('.shell411-nav');
    const keys=()=>menu.locator('button').evaluateAll(nodes=>nodes.map(b=>b.hasAttribute('data-lifecycle-closed')?'closed':b.dataset.shellView));
-   const expected={home:'.shell411-stat',incidents:'.shell411-filter-head',actions:'#prev429Status','approval-wait':'.shell411-filter-head',closed:'[data-closed-site]',analysis:'[data-analysis-year]',stats:'.stats426-head'};
+   const expected={home:'#overviewRecords411',incidents:'.shell411-filter-head',actions:'#prev429Status','approval-wait':'.shell411-filter-head',closed:'[data-closed-site]',analysis:'[data-analysis-year]',stats:'.stats426-head'};
    for(const view of Object.keys(expected)){
     assert.deepEqual(await keys(),navKeys);
     assert.equal(await menu.locator('[data-shell-view=report]').isDisabled(),role!=='safety');
