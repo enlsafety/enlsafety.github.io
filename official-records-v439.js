@@ -46,10 +46,6 @@
     `;document.head.appendChild(s);
   }
 
-  function actionLabel(v){
-    const m={create:'즉시보고 등록',update:'수정',supplement_request:'보완요청',supplement_submit:'보완자료 제출',supplement_resubmit:'보완자료 재제출',approve:'사고보고 최종승인',reject:'보고 반려',final_approval:'최종 종결승인',post_approval_revision:'승인 후 수정',corrective_submit:'재발방지조치 제출',corrective_reject:'재발방지조치 반려',corrective_approve:'재발방지조치 승인',attachment_add:'첨부 등록',attachment_delete:'첨부 삭제',delete:'삭제',restore:'복원'};
-    return m[v]||v||'기록';
-  }
   function officialBox(i){
     const a=i.externalInitialApproval||{},erpInfo=isBulkImported(i)?a.state==='unverifiable'?`<div class="official439-note">과거사고 자료 이관 · 기존 결재 확인 불가<br>사유: ${esc(a.basis==='pre_erp'?'ERP 도입 전 사고':a.basis==='pre_employment'?'입사 전 결재 이력 조회 불가':'확인 필요')} · ${esc(a.reason||'사유 미기재')}<br>과거 승인은 검증되지 않았으며, 신규 안전관리자 검토 이력과 구분해 기록합니다.</div>`:`<div class="official439-note">ERP 기결재 · 앱 신규 최초결재 제외<br>ERP 문서번호: ${esc(a.documentNo||'확인자료 참조')} · 결재일: ${esc(a.approvalDate||'원문 미기재')}</div>`:'';
     if(historical(i)){
@@ -85,9 +81,6 @@
     </div><div class="official439-note" style="margin:0 10px 10px">산업안전보건법상 산업재해 기록·보존 핵심항목만 표시합니다. 산업재해조사표 제출대상은 별도 법정 서식을 기준으로 관리합니다.</div></section>`;
   }
 
-  function attachments(i){
-    return [...(Array.isArray(i?.photos)?i.photos:[]),...(Array.isArray(i?.corrective?.afterPhotos)?i.corrective.afterPhotos:[])];
-  }
   function printReport(i,button){
     if(window.enlIncidentFinalized?.(i)&&isSafety(current()))return window.enlDownloadFinalIncidentExcel(i.id);
     if(typeof window.enlDownloadOnePageIncidentExcel!=='function')return alert('엑셀 출력 기능을 불러오지 못했습니다. 앱을 새로고침해 주세요.');

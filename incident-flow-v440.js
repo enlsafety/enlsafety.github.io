@@ -3,8 +3,6 @@
   'use strict';
 
   const VERSION='4.8.13-r23';
-  const PUSH_API='https://wjelumpbjklfrdjxbesj.supabase.co/functions/v1/enl-push-v418';
-  const CLIENT='incident-report-v2';
   const MANAGER_POSITIONS=['현장소장','파트장','서무'];
   const roleNorm=v=>String(v||'')==='final'?'manager':String(v||'');
   const uid=u=>String(u?.personnelId||u?.id||u?.username||'');
@@ -13,9 +11,7 @@
   const now=()=>typeof nowISO==='function'?nowISO():new Date().toISOString();
   const isSafety=u=>roleNorm(u?.role)==='safety';
   const isReader=u=>['manager','executive'].includes(roleNorm(u?.role));
-  const isField=u=>['field','worker'].includes(String(u?.role||''));
   const isFieldManager=u=>String(u?.role||'')==='field'&&MANAGER_POSITIONS.includes(String(u?.position||u?.jobTitle||''));
-  const canConfirm=u=>isSafety(u)||isReader(u)||isFieldManager(u);
   const siteName=id=>{try{return siteById?.(id)?.name||window.ENL_SITE_DIRECTORY?.find(s=>String(s.id)===String(id))?.name||id||'-'}catch(e){return id||'-'}};
   const incident=id=>(data?.incidents||[]).find(i=>String(i.id)===String(id));
   const persistAttachments=arr=>(arr||[]).map(a=>typeof window.enlPersistAttachment==='function'?window.enlPersistAttachment(a):a);
@@ -46,7 +42,6 @@
       .wf440-request-list{display:grid;gap:7px;margin:10px 0}.wf440-request{display:flex;align-items:flex-start;gap:9px;padding:10px;border:1px solid #d7e3ec;border-radius:10px;background:#fff}.wf440-request input{width:21px;height:21px;flex:0 0 auto}
       .wf440-filebox{margin-top:10px;padding:11px;border:2px solid #d1e0ea;border-radius:11px;background:#f8fbfd}.wf440-filebox.required-empty{border-color:#d84646;background:#fffafa}
       .wf440-file-list{display:grid;gap:5px;margin-top:8px}.wf440-file{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;border:1px solid #dbe5ed;border-radius:8px;background:#fff;font-size:11px}.wf440-file button{border:0;background:#fff0f0;color:#9d3838;border-radius:7px;padding:5px 8px;font-weight:850}
-      .wf440-queue{margin-bottom:12px;border:2px solid #e3bd69!important;background:#fffbef!important}.wf440-queue-list{display:grid;gap:7px;margin-top:9px}.wf440-queue-row{width:100%;display:grid;grid-template-columns:100px minmax(0,1fr) auto;gap:9px;align-items:center;border:1px solid #e3cf9c;border-radius:10px;background:#fff;padding:10px;text-align:left;color:inherit}.wf440-queue-row b{color:#5f470d}.wf440-queue-row span{font-size:11px;color:#6b7f91}.wf440-queue-row strong{color:#9a6500;font-size:11px}
       .wf440-confirm{margin:12px 0;border:2px solid #b7d5c2;border-radius:13px;background:#f4fbf6;padding:12px}.wf440-confirm h3{margin:0;color:#286044;font-size:15px}.wf440-confirm p{margin:5px 0 9px;color:#537363;font-size:11px;line-height:1.5}
       .wf440-confirm-list{display:grid;gap:5px;margin:8px 0}.wf440-confirm-person{display:flex;justify-content:space-between;gap:8px;padding:7px 8px;border-radius:8px;background:#fff;border:1px solid #d6e8dc;font-size:11px}.wf440-confirm-person b{color:#2c5f43}.wf440-confirm-person span{color:#637b6d}
       .wf440-confirm button{width:100%;min-height:46px;border:0;border-radius:10px;background:#216b48;color:#fff;font-weight:950}.wf440-confirm button.done{background:#fff;border:1px solid #a8cfb6;color:#286044}
@@ -64,13 +59,10 @@
       .wf440-cause [data-wf440-cause-message]{color:#a13939;min-height:17px;font-weight:750}
       .wf440-cause .wf440-auto-note{padding:9px 11px;background:#e9f3fc;border:1px solid #c4dbec;border-radius:9px;color:#285d80;font-weight:650}
       .wf440-cause [data-wf440-cause-generate]{background:#fff;color:#1e5d91;border:1px solid #a8c9df}
-      @media(max-width:620px){.wf440-form-grid{grid-template-columns:1fr}.wf440-wide{grid-column:auto}.wf440-safety-actions button{flex:1 1 140px}.wf440-queue-row{grid-template-columns:80px minmax(0,1fr)}.wf440-queue-row strong{grid-column:1/-1}}
+      @media(max-width:620px){.wf440-form-grid{grid-template-columns:1fr}.wf440-wide{grid-column:auto}.wf440-safety-actions button{flex:1 1 140px}}
     `;document.head.appendChild(s)
   }
 
-  function actor(u=currentUser?.()){
-    return u?{id:uid(u),name:u.name||'',role:roleNorm(u.role),position:u.position||u.jobTitle||'',siteId:u.siteId||''}:null;
-  }
 
   function workflow(i){
     if(!i)return {};
@@ -305,13 +297,6 @@
     window.openUnifiedCorrectiveModal?.(i.id,u);
   }
 
-  async function pushApi(action,extra={}){
-    const u=currentUser?.();if(!u)return null;
-    try{
-      const r=await fetch(PUSH_API,{method:'POST',headers:{'Content-Type':'application/json','X-ENL-App':CLIENT},body:JSON.stringify({action,actor:actor(u),...extra}),cache:'no-store'});
-      const j=await r.json().catch(()=>({}));if(!r.ok||j?.ok===false)throw new Error(j?.message||'push_api_error');return j;
-    }catch(e){return null}
-  }
   function stageBanner(i){
     const s=String(i.status||''),w=i.reportWorkflow||{},delay=w.immediateDelayMinutes==null?NaN:Number(w.immediateDelayMinutes);
     if(s==='approved')return '<section class="wf440-stage approved"><b>사고보고 승인 완료</b></section>';
@@ -377,17 +362,6 @@
     }
   }
 
-  function injectSupplementQueue(root,u){
-    if(!root||!isFieldManager(u))return;
-    const arr=[...(data?.incidents||[])].filter(i=>String(i.siteId)===String(u.siteId)&&['supplement','supplement_submitted'].includes(String(i.status||''))).sort((a,b)=>new Date(b.occurredAt||0)-new Date(a.occurredAt||0));
-    const sig=arr.map(i=>`${i.id}:${i.status}:${i.updatedAt||''}`).join('|');
-    if(root.dataset.wf440QueueSig===sig)return;root.dataset.wf440QueueSig=sig;
-    root.querySelector('.wf440-queue')?.remove();
-    if(!arr.length)return;
-    const panel=document.createElement('section');panel.className='panel wf440-queue';panel.innerHTML=`<div class="section-head"><div><div class="ey">SUPPLEMENT</div><h2>사고보고 보완대기</h2><p>즉시보고 후 진단·병원비·견적 등 사후 확인자료를 보완합니다.</p></div></div><div class="wf440-queue-list">${arr.map(i=>`<button type="button" class="wf440-queue-row" data-wf440-supp-open="${ex(i.id)}" ${i.status==='supplement_submitted'?'disabled':''}><span>${ex(String(i.occurredAt||'').slice(0,10))}</span><b>${ex(i.eventType||'사고')} · ${ex(i.category==='person'?'대인사고':'대물사고')}</b><strong>${i.status==='supplement'?'보완자료 입력':'안전관리자 검토 중'}</strong></button>`).join('')}</div>`;
-    const screen=root.querySelector('.field411-screen');if(screen)screen.insertBefore(panel,screen.children[1]||null);else root.prepend(panel);
-    panel.querySelectorAll('[data-wf440-supp-open]').forEach(b=>{if(!b.disabled)b.onclick=()=>openSupplementForm(incident(b.dataset.wf440SuppOpen),u)});
-  }
 
   function patchReaderPending(){
     const u=currentUser?.();if(!(isSafety(u)||isReader(u)))return;

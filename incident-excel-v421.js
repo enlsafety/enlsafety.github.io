@@ -16,7 +16,6 @@
   const priorityText=v=>v==='urgent'?'긴급':v==='important'?'중요':'일반';
   const severityText=v=>v==='major'?'중대':v==='moderate'?'보통':'경미';
   const leaveText=v=>v==='fatal'?'사망':v==='unknown'?'아직 확인 중':v==='none'?'휴업 없음':v==='under3'?'3일 미만 예상':v==='3plus'?'3일 이상 예상':v==='longterm'?'장기치료 / 중상 가능':'미확인';
-  const yesNo=v=>v?'예':'아니오';
   const money=v=>{if(v===null||v===undefined||v==='')return '-';const n=Number(v);return Number.isSafeInteger(n)&&n>=0?n:'-'};
   const fmtDate=v=>{if(!v)return '-';try{return new Intl.DateTimeFormat('ko-KR',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Asia/Seoul'}).format(new Date(v))}catch(e){return String(v)}};
   const dateKey=v=>{const d=v?new Date(v):new Date();if(Number.isNaN(d.getTime()))return new Date().toISOString().slice(0,10).replace(/-/g,'');return `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`};
@@ -77,11 +76,8 @@
   function SharedStrings(){const map=new Map(),items=[];return {index(v){const s=stripInvalidXml(v??'');if(map.has(s))return map.get(s);const i=items.length;map.set(s,i);items.push(s);return i},xml(){return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${items.length}" uniqueCount="${items.length}">${items.map(s=>`<si><t xml:space="preserve">${xmlEsc(s)}</t></si>`).join('')}</sst>`}}}
   const visualUnits=text=>{let n=0;for(const ch of String(text??''))n+=ch==='\t'?4:(ch.codePointAt(0)>127?1.75:1);return n};
   const lineCount=(text,capacity)=>Math.max(1,String(text??'-').split(/\r\n|\r|\n/).reduce((n,line)=>n+Math.max(1,Math.ceil(visualUnits(line)/Math.max(8,capacity))),0));
-  const rowHeight=(text,min=28,max=210,capacity=68)=>Math.min(max,Math.max(min,10+lineCount(text,capacity)*18));
   function cellXml(ref,val,style,sst){if(typeof val==='number'&&Number.isFinite(val))return `<c r="${ref}" s="${style}"><v>${val}</v></c>`;if(val==null||val==='')return `<c r="${ref}" s="${style}"/>`;return `<c r="${ref}" s="${style}" t="s"><v>${sst.index(val)}</v></c>`}
   function row(cells,height=28,merge=''){return {cells,height,merge}}
-  function titleRow(text){return row([{c:'A',v:text,s:1},{c:'B',v:'',s:1}],44,'A:B')}
-  function sectionRow(text){return row([{c:'A',v:text,s:2},{c:'B',v:'',s:2}],31,'A:B')}
   function fieldRow(label,value,min=20,mode='text'){
     const style=typeof value==='number'?11:mode==='center'?5:4;
     const lines=[];for(const line of String(value??'-').split(/\r\n|\r|\n/)){let part='';for(const ch of line){if(visualUnits(part+ch)>64){lines.push(part);part='';}part+=ch;}lines.push(part);}
@@ -91,7 +87,6 @@
     const result=row([{c:'A',v:label,s:3},{c:'B',v:typeof value==='number'?value:chunks[0],s:style}],height(chunks[0],label));
     result.continuations=chunks.slice(1).map(v=>row([{c:'A',v:label+' (계속)',s:3},{c:'B',v,s:style}],height(v,label+' (계속)')));return result;
   }
-  function noteRow(text){return row([{c:'A',v:'안내',s:3},{c:'B',v:text,s:6}],rowHeight(text,32,100,66))}
   function spacerRow(h=10){return row([],h)}
   function genericSheetXml(rows,sst,opts={}){const maxCol=opts.maxCol||'B',endRow=opts.endRow||rows.length||1;const body=rows.map((r,idx)=>{const rn=idx+1,cells=(r.cells||[]).map(x=>cellXml(`${x.c}${rn}`,x.v,x.s,sst)).join('');return `<row r="${rn}" ht="${r.height||28}" customHeight="1">${cells}</row>`}).join('');const merges=rows.flatMap((r,idx)=>{const list=Array.isArray(r.merge)?r.merge:(r.merge?[r.merge]:[]);return list.map(m=>`<mergeCell ref="${m.split(':')[0]}${idx+1}:${m.split(':')[1]}${idx+1}"/>`)});const mergeXml=merges.length?`<mergeCells count="${merges.length}">${merges.join('')}</mergeCells>`:'';const cols=(opts.colWidths||[21,66]).map((w,n)=>`<col min="${n+1}" max="${n+1}" width="${w}" customWidth="1"/>`).join('');const breaks=[];if(opts.paginate){let height=0;rows.forEach((r,n)=>{const h=r.height||28,section=r.cells?.[0]?.s===2,next=section?(rows[n+1]?.height||22):0;if(n&&height+h+next>750){breaks.push(n);height=0;}height+=h;});}const breakXml=breaks.length?`<rowBreaks count="${breaks.length}" manualBreakCount="${breaks.length}">${breaks.map(n=>`<brk id="${n}" max="16383" man="1"/>`).join('')}</rowBreaks>`:'';const drawing=opts.hasDrawing?'<drawing r:id="rId1"/>':'';const footer=opts.footer===false?'':`<headerFooter><oddFooter>&amp;L이앤엘 사고보고앱 자동생성&amp;C&amp;P / &amp;N&amp;R${xmlEsc(opts.footerRight||'')}</oddFooter></headerFooter>`;return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:${maxCol}${Math.max(1,endRow)}"/><sheetViews><sheetView workbookViewId="0" showGridLines="0" zoomScale="90" zoomScaleNormal="90"/></sheetViews><sheetFormatPr defaultRowHeight="20"/><cols>${cols}</cols><sheetData>${body}</sheetData>${mergeXml}<printOptions horizontalCentered="1"/><pageMargins left="0.38" right="0.38" top="0.45" bottom="0.48" header="0.2" footer="0.25"/><pageSetup paperSize="9" orientation="${opts.orientation||'portrait'}" fitToWidth="1" fitToHeight="${opts.fitToHeight==null?0:opts.fitToHeight}"/>${footer}${breakXml}${drawing}</worksheet>`}
   function reportModel(i){

@@ -10,7 +10,6 @@
     if(!u)return null;
     return {id:u.id||u.personnelId||u.username||'',name:u.name||'',role:roleNorm(u.role),position:u.position||u.jobTitle||'',siteId:u.siteId||''};
   };
-  const esc=v=>String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
   async function call(url,action,extra={}){
     const a=actor();if(!a)throw new Error('login_required');
     const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-ENL-App':CLIENT},body:JSON.stringify({action,actor:a,...extra,...window.enlIncidentAuthProof?.()}),cache:'no-store'});

@@ -29,43 +29,60 @@
    badge.className='sb-dot';if(button.classList.contains('sb-worker'))badge.textContent=n;button.append(badge);
   }
  }
+ function refreshCount(u,apply,force=false){
+  const identity=key(u),expires=window.enlDeviceAuth.active()?.expires,now=Date.now();
+  if(force||cache?.identity!==identity||cache.expires!==expires||now-cache.at>45000){
+   cache={identity,expires,at:now,request:api(u,'brief_count')};
+  }
+  const current=cache;
+  current.request.then(({pending})=>{
+   if(cache!==current||!valid(u)||window.enlDeviceAuth.active()?.expires!==expires)return;
+   if(!Number.isInteger(pending)||pending<0){cache=null;return}
+   apply(pending);
+  }).catch(()=>{if(cache===current)cache=null});
+ }
  function mount(parent,u,icon,worker=false){
   if(!parent||parent.querySelector('[data-briefs]'))return;
   const b=document.createElement('button');b.type='button';b.dataset.briefs='';b.innerHTML=icon+'<span>안전 안내</span>';
   if(worker){b.className='sb-worker';parent.prepend(b)}else parent.append(b);
   b.onclick=()=>open(u);
   if(!valid(u))return;
-  const identity=key(u),now=Date.now();
-  if(cache?.identity!==identity||now-cache.at>45000)cache={identity,at:now,request:api(u,'brief_count')};
-  cache.request.then(({pending})=>{
-   if(!b.isConnected||!valid(u)||!Number.isInteger(pending))return;
+  const identity=key(u);
+  refreshCount(u,pending=>{
+   if(!b.isConnected)return;
    mark(b,pending);
    if(!pending||worker||prompted===identity||document.querySelector('dialog[open],.sb-prompt'))return;
    prompted=identity;
    const notice=document.createElement('button');notice.className='sb-prompt';notice.textContent='새 안전 안내 '+pending+'건 보기 ›';
-   notice.onclick=()=>{notice.remove();open(u)};
+   notice.onclick=()=>{notice.remove();open(u,'in')};
    parent.closest('.platform-hub')?.append(notice);setTimeout(()=>notice.remove(),12000);
-  }).catch(()=>{});
+  });
  }
- function open(u){
+ function open(u,initial){
   if(activeDialog?.open||!valid(u))return;
   const admin=u.role==='safety',d=document.createElement('dialog');activeDialog=d;d.className='sb-dialog';d.setAttribute('aria-label','안전 안내');
   document.querySelector('.sb-prompt')?.remove();
   d.innerHTML=`<header><h2>안전 안내</h2><button type="button" aria-label="닫기" data-exit>✕</button></header>
    <nav>${admin?'<button data-tab="write">알림톡 보내기</button><button data-tab="out">발송 내역</button>':''}<button data-tab="in">받은 안내</button></nav><main></main>`;
   document.body.append(d);d.showModal();
-  const q=s=>d.querySelector(s),box=q('main');let busy=false,epoch=0;
+  const q=s=>d.querySelector(s),box=q('main');let busy=false,epoch=0,blob;
+  function discard(){if(blob){URL.revokeObjectURL(blob);blob=null}}
+  function release(){
+   discard();
+   const video=q('video');
+   if(video){video.pause();video.removeAttribute('src');video.load()}
+  }
   const live=t=>t===epoch&&d.open&&valid(u);
   const watch=setInterval(()=>{if(!valid(u))d.close()},500);
-  d.onclose=()=>{clearInterval(watch);q('video')?.pause();d.remove();cache=null};
+  d.onclose=()=>{clearInterval(watch);release();d.remove();if(activeDialog===d)activeDialog=null};
   d.oncancel=e=>{if(busy)e.preventDefault()};
   q('[data-exit]').onclick=()=>{if(!busy)d.close()};
   function lock(state){busy=state;d.querySelectorAll('nav button,[data-exit]').forEach(b=>b.disabled=state)}
   function reset(tab){
-   q('video')?.pause();box.innerHTML='<p role="status">불러오는 중…</p>';box.scrollTop=0;
+   release();box.innerHTML='<p role="status">불러오는 중…</p>';box.scrollTop=0;
    d.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===tab)));return ++epoch;
   }
-  async function show(tab,id){
+  async function show(tab,id,submitted=false){
    if(busy)return;
    const t=reset(tab),sent=tab==='out';
    try{
@@ -89,7 +106,7 @@
       box.insertAdjacentHTML('beforeend',`<h3>알림톡 접수 ${n('accepted')}건 · 열람 ${rows.filter(r=>r.opened_at).length}/${rows.length}명</h3><p>솔라피 접수와 실제 수신은 다릅니다. 열람은 안내를 연 기록이며 영상 시청 완료나 교육 이수를 의미하지 않습니다.</p>
        ${rows.map(r=>`<div class="sb-result"><b>${esc(r.recipient)} <small>${esc(r.affiliation)}</small></b><span>${results[r.state]} · ${r.opened_at?time(r.opened_at)+' 열람':'미열람'}</span></div>`).join('')}`);
      }else{
-      cache=null;api(u,'brief_count').then(x=>document.querySelectorAll('[data-briefs]').forEach(b=>mark(b,x.pending))).catch(()=>{});
+      refreshCount(u,n=>document.querySelectorAll('[data-briefs]').forEach(b=>mark(b,n)),true);
      }
      return;
     }
@@ -98,10 +115,10 @@
     box.innerHTML=rows.length?rows.map(x=>`<button class="sb-row" data-id="${esc(x.id)}"><small>${labels[x.kind]} · ${time(x.created_at)}</small><b>${esc(x.title)}</b>
      <span>${sent?'접수 '+x.accepted+'/'+x.total+'건 · 실패 '+x.failed+'건 · 미확인 '+(x.total-x.accepted-x.failed)+'건 · 열람 '+x.opened+'명':x.opened_at?'열람함':'새 안내'}</span></button>`).join(''):'<p>아직 '+(sent?'보낸':'받은')+' 안전 안내가 없습니다.</p>';
     box.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>show(tab,b.dataset.id));
-   }catch(e){if(live(t))box.textContent=msg(e)}
+   }catch(e){if(live(t))box.textContent=submitted?'발송 요청은 등록됐지만 결과를 불러오지 못했습니다. 다시 보내지 말고 발송 내역을 확인해 주세요.':msg(e)}
   }
   d.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.tab));
-  show(admin?'write':'in');
+  show(initial||(admin?'write':'in'));
   function compose(data,t){
    const rows=data.rows||[],selected=new Map();
    let id=crypto.randomUUID(),visible=[];
@@ -161,12 +178,9 @@
     const video=f.kind.value==='video';
     f.file.required=video;f.file.accept=video?'video/mp4':Object.keys(formats).join(',');
     q('[data-file-title]').textContent=video?'교육영상 첨부 (MP4 필수)':'첨부파일 (PDF, JPG, PNG, MP4 선택)';
-    f.file.value='';q('[data-local]').replaceChildren();
+    discard();f.file.value='';q('[data-local]').replaceChildren();
    }
    type();f.kind.onchange=type;
-   let blob;
-   function discard(){if(blob){URL.revokeObjectURL(blob);blob=null}}
-   d.addEventListener('close',discard,{once:true});
    f.file.onchange=()=>{
     discard();const file=f.file.files[0],local=q('[data-local]');local.replaceChildren();
     if(!file)return;
@@ -207,7 +221,7 @@
       if(!live(t))return;
       status.textContent='알림톡 접수를 요청하고 있습니다.';sent=true;
       await api(u,'brief_send',{id,media,title,kind,body,people:people.map(({id,stamp})=>({id,stamp})),confirmPaid:true});
-      if(live(t)){discard();lock(false);show('out',id)}
+      if(live(t)){lock(false);show('out',id,true)}
      }catch(e){
       if(!live(t))return;
       if(sent&&!['changed','template','file','invalid','duplicate'].includes(e.message)||e.message==='already'){

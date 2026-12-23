@@ -1,6 +1,39 @@
 'use strict';
 const {chromium,webkit}=require('playwright'),assert=require('node:assert/strict');
 const {tab,noOverflow}=require('./field-entry-table-browser.cjs');
+async function checkCounts(b){
+ const p=await b.newPage();
+ try{
+  await p.setContent('<main></main>');
+  await p.evaluate(()=>{
+   const user={id:'sample',role:'worker'};
+   window.enlCurrentActor=()=>user;
+   window.enlDeviceAuth={validFor:()=>true,keyOf:u=>u.id,active:()=>({expires:1})};
+   window.mountBriefs=()=>{
+    const main=document.querySelector('main');
+    main.replaceChildren();window.enlSafetyBriefs.mount(main,user,'',true);
+   };
+   window.counts=[];
+   window.fetch=async(_,opts)=>{
+    const {action}=JSON.parse(opts.body);
+    if(action==='brief_count')return new Promise(resolve=>counts.push(n=>resolve({ok:n>=0,json:async()=>({ok:n>=0,pending:n})})));
+    const item={id:'demo',title:'안내',created_at:'2026-12-23',kind:'ppe'};
+    return {ok:true,json:async()=>({ok:true,rows:[item],item})};
+   };
+  });
+  await p.addScriptTag({path:'safety-briefs.js'});
+  await p.evaluate(()=>{mountBriefs();mountBriefs();counts[0](-1)});
+  await p.evaluate(()=>mountBriefs());
+  assert.equal(await p.evaluate(()=>counts.length),2);
+  await p.locator('[data-briefs]').click();
+  await p.locator('.sb-row').click();
+  await p.locator('article').waitFor();
+  await p.evaluate(()=>counts[2](0));
+  await p.evaluate(()=>counts[1](3));
+  assert.equal(await p.locator('.sb-dot').count(),0);
+  console.log('PASS retry after count failure and ignore stale count after reading');
+ }finally{await p.close()}
+}
 async function run(b,width,role){
  const {p,c}=await tab(b,width,role,[]);
  const rows=['이하늘','김가람','이하늘','정수림'].map((name,i)=>({id:'user'+i,group:'phone'+(i%2),stamp:'sample',
@@ -20,12 +53,21 @@ async function run(b,width,role){
     case 'brief_upload':assert.equal(x.media,'pdf');return send({url:base+'upload/sign/sample'});
     case 'brief_send':assert.ok(x.confirmPaid);assert.equal(x.people.length,2);assert.ok(x.people.every(r=>r.stamp&&!r.phone));sends++;return send({id:'demo'});
     case 'brief_inbox':case 'brief_outbox':return send({rows:[item]});
-    case 'brief_report':return send({item:{...item,url:base+'sign/test.pdf'},rows:rows.slice(0,2).map((r,i)=>({recipient:r.name,affiliation:r.site,state:i?'failed':'accepted'}))});
+    case 'brief_report':
+     if(width===320)return r.fulfill({status:503,json:{ok:false}});
+     return send({item:{...item,url:base+'sign/test.pdf'},rows:rows.slice(0,2).map((r,i)=>({recipient:r.name,affiliation:r.site,state:i?'failed':'accepted'}))});
     case 'brief_open':opened++;return send({item:{...item,media:role==='worker'?'mp4':'pdf',url:base+'sign/test'}});
     default:return r.abort();
    }
   });
-  await p.reload();await p.waitForLoadState('networkidle');
+  await p.waitForLoadState('networkidle');await p.reload();await p.waitForLoadState('networkidle');
+  if(role==='safety'&&width===1440){
+   await p.locator('.sb-prompt').click();
+   await p.locator('.sb-dialog [data-tab=in][aria-pressed=true]').waitFor();
+   await p.locator('.sb-row').waitFor();
+   await p.locator('.sb-dialog [data-exit]').click();
+   await p.locator('.sb-dialog').waitFor({state:'detached'});
+  }
   if(role!=='worker')await p.evaluate(()=>window.enlReturnToPlatform(currentUser()));
   const btn=p.locator('button[data-briefs]').first();
   await btn.waitFor({state:'attached'});
@@ -34,6 +76,21 @@ async function run(b,width,role){
   const d=p.locator('.sb-dialog');
   const fit=async()=>{await noOverflow(p);assert.ok(await d.locator('main').evaluate(e=>e.scrollWidth<=e.clientWidth+1))};
   if(role==='safety'){
+   if(width===1440){
+    await p.evaluate(()=>{
+     window.qaRevoked=[];const revoke=URL.revokeObjectURL.bind(URL);
+     URL.revokeObjectURL=x=>{window.qaRevoked.push(x);revoke(x)};
+    });
+    for(const change of ['type','tab']){
+     await d.locator('select[name=kind]').selectOption('ppe');
+     await d.locator('input[type=file]').setInputFiles({name:'test.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7 preview QA only')});
+     const href=await d.locator('[data-local] a').getAttribute('href');
+     if(change==='type')await d.locator('select[name=kind]').selectOption('safety');
+     else{await d.locator('[data-tab=out]').click();await d.locator('[data-tab=write]').click()}
+     assert.ok(await p.evaluate(url=>window.qaRevoked.includes(url),href));
+     assert.equal(await d.locator('input[type=file]').inputValue(),'');
+    }
+   }
    await d.locator('select[name=kind]').selectOption('ppe');
    await d.locator('[name=title]').fill(item.title);await d.locator('textarea').fill(item.body);
    await d.locator('input[type=file]').setInputFiles({name:'안내문.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7 test document for QA only')});
@@ -48,11 +105,14 @@ async function run(b,width,role){
    await fit();assert.ok(await d.locator('[data-send]').isDisabled());
    assert.match(await d.locator('.sb-bubble').innerText(),/절단방지/);
    await d.locator('.sb-check input').check();await d.locator('[data-send]').click();
-   await d.locator('.sb-result').first().waitFor();assert.equal(sends,1);assert.equal(uploads,1);
+   if(width===320)await d.getByText(/다시 보내지 말고 발송 내역/).waitFor();
+   else await d.locator('.sb-result').first().waitFor();
+   assert.equal(sends,1);assert.equal(uploads,1);
    await d.locator('[data-tab=in]').click();
   }else assert.equal(await d.locator('[data-tab=write],form').count(),0);
   await d.locator('.sb-row').first().click();
   await d.locator('article a').waitFor();assert.equal(opened,1);await fit();
+  await btn.locator('.sb-dot').waitFor({state:'detached'});
   if(role==='worker')assert.equal(await d.locator('video[controls]').count(),1);
   await d.locator('[data-exit]').click();assert.deepEqual(errors,[]);
   console.log('PASS',role,width,'selection/dedup, confirmation, isolated mock upload, inbox and access controls');
@@ -60,6 +120,6 @@ async function run(b,width,role){
 }
 (async()=>{
  for(const [engine,width,role] of [[chromium,1440,'safety'],[chromium,320,'safety'],[webkit,390,'safety'],[webkit,390,'worker'],[chromium,820,'field'],[chromium,1365,'manager']]){
-  const b=await engine.launch();try{await run(b,width,role)}finally{await b.close()}
+  const b=await engine.launch();try{if(width===1440)await checkCounts(b);await run(b,width,role)}finally{await b.close()}
  }
 })().catch(e=>{console.error(e);process.exitCode=1});

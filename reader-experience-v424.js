@@ -10,7 +10,6 @@
   const uid=u=>String(u?.id||u?.personnelId||u?.username||'');
   const actor=u=>{try{return window.enlCurrentActor?.()||{id:uid(u),name:u?.name||'',role:roleNorm(u?.role),position:u?.position||u?.jobTitle||'',siteId:u?.siteId||''}}catch(e){return null}};
   const historicalClosed=i=>!!i&&i?.historicalImport?.enabled===true&&i?.historicalImport?.erpApproved===true&&i?.historicalImport?.workflowExempt===true&&String(i?.historicalImport?.transferState||'')==='closed'&&String(i?.status||'')==='closed';
-  const finalized=i=>historicalClosed(i)||!!i&&String(i.status||'')==='closed'&&String(i.corrective?.status||'')==='approved';
   const INQUIRY_SEEN_PREFIX='enl_reader_inquiry_seen_v424_';
   const commentOwners=new Map();
   let inquiryBusy=false,inquiryLastAt=0,inquiryUnread=false;
