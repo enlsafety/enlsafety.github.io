@@ -154,12 +154,11 @@ async function workflowListsAndFiles(browser,role){
     await p.evaluate(()=>enlIncidentPullNow(false));
     await p.locator('[data-shell-view="home"]').click();
     const recent=p.locator('[data-safety-inc]:visible'),active=p.locator('.site-report-card:visible');
-    assert.equal(await recent.count(),5);assert.equal(await recent.first().getAttribute('data-safety-inc'),'closed-7');
+    assert.equal(await recent.count(),8);assert.equal(await recent.first().getAttribute('data-safety-inc'),'closed-7');
     assert.equal(await active.count(),5);assert.equal(await active.first().getAttribute('data-safety-site'),'s08');
-    for(const key of ['recent','active']){
-      const summary=p.locator('[data-fold="'+key+'"] summary');
-      await summary.focus();await summary.press('Enter');assert.equal(await (key==='recent'?recent:active).count(),8);await summary.press('Enter');
-    }
+    assert.equal(await p.locator('.overview-more').isVisible(),false);
+    const summary=p.locator('[data-fold="active"] summary');
+    await summary.focus();await summary.press('Enter');assert.equal(await active.count(),8);await summary.press('Enter');
     const nav=p.locator('.shell411-nav');
     assert.ok(await nav.evaluate(n=>n.scrollWidth<=n.clientWidth+1 && [...n.querySelectorAll('button')].every(b=>b.getBoundingClientRect().right<=innerWidth+1)));
     await p.locator('[data-lifecycle-closed]').click();
@@ -181,7 +180,7 @@ async function workflowListsAndFiles(browser,role){
       execFileSync('python3',['-c',
         "import zipfile,sys; a,b=[zipfile.ZipFile(sys.argv[1]+'/'+n+'.xlsx') for n in ('outside','inside')]; assert a.namelist()==b.namelist(); assert all(a.read(n)==b.read(n) for n in a.namelist() if n!='docProps/core.xml'); assert '최종 사고보고서' in a.read('xl/workbook.xml').decode()",dir]);
     }finally{fs.rmSync(dir,{recursive:true,force:true})}
-    console.log('PASS',role,'five-item ordering, mobile menu and matching closed list/modal XLSX');
+    console.log('PASS',role,'ten reports per page, five sites per group, mobile menu and matching closed list/modal XLSX');
   }finally{await c.close()}
 }
 (async()=>{for(const [engine,w,name] of [[chromium,1440,'desktop'],[chromium,390,'mobile'],[chromium,820,'tablet'],[webkit,390,'iphone-webkit']]){

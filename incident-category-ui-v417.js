@@ -10,7 +10,14 @@
     return !!i&&['person','property'].includes(String(i.category||''));
   }
   function addCategoryBadge(target,i){
-    if(!target||!validCategory(i)||target.querySelector('.p-person,.p-property'))return;
+    if(!target||!i)return;
+    if(target.closest('[data-safety-inc],[data-overview-list]')&&window.enlIncidentListCategory?.(i)==='customer'){
+      if(target.querySelector('.p-customer'))return;
+      target.querySelector('.p-person,.p-property')?.remove();
+      target.insertAdjacentHTML('afterbegin','<span class="pill p-customer">고객 사고</span>');
+      return;
+    }
+    if(!validCategory(i)||target.querySelector('.p-person,.p-property'))return;
     if(typeof categoryBadge!=='function')return;
     target.insertAdjacentHTML('afterbegin',categoryBadge(i.category));
   }

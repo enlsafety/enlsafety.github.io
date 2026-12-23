@@ -453,10 +453,48 @@ dialog.draft-resume-dialog{position:fixed;inset:0;box-sizing:border-box;width:mi
   .safety-ui #app .report-type-picker .report-type-card[data-report-type] {min-height:156px!important}
 }
 
-.overview-categories{display:flex;flex-wrap:wrap;gap:6px}
-.overview-categories button{min-height:44px;padding:6px 19px;border:1px solid #bbcede;border-radius:10px;background:white;color:#365576;font:inherit;font-weight:700;cursor:pointer}
+.safety-ui #app .incident-list411{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0}
+.safety-ui #app .incident-list411 .shell411-head{align-items:center}
+.safety-ui #app .incident-list411 h2{margin:0}
+.overview-order{display:flex;align-items:center;gap:10px;font-size:14px;color:#516b84;font-weight:600}
+.overview-order b{color:#134e7d;background:#eaf4fc;border-radius:20px;padding:5px 12px;font-size:15px}
+.overview-tools,.overview-categories{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.overview-tools{justify-content:space-between;gap:10px}
+.overview-tools label{display:flex;align-items:center;gap:10px;color:#365576;font-weight:700;max-width:100%}
+.overview-tools select{min-height:44px;min-width:0;max-width:240px;border-radius:10px;border:1px solid #bbcede;color:#173b66;background:white;padding:6px 12px;font:inherit}
+.overview-categories button{min-height:44px;padding:6px 16px;border:1px solid #bbcede;border-radius:10px;background:white;color:#365576;font:inherit;font-weight:700;cursor:pointer;white-space:nowrap}
+.overview-categories button span{margin-left:3px;font-size:.9em;font-variant-numeric:tabular-nums}
+.overview-categories button:hover{background:#f1f7fc}
 .overview-categories button[aria-pressed="true"]{background:#1e5d91;border-color:#1e5d91;color:white}
-.overview-categories button:focus-visible{outline:3px solid #699dc7;outline-offset:2px}
+.overview-categories button:focus-visible,.overview-more:focus-visible{outline:3px solid #699dc7;outline-offset:2px}
+.safety-ui #app .overview-more{min-height:46px;cursor:pointer;border:1px solid #bad5eb;border-radius:11px;background:#f2f8fd;color:#145683;font:inherit;font-weight:750}
+.safety-ui #app .overview-more:hover{background:#e4f2fd;border-color:#81afd2}
+.overview-more span{font-size:14px;font-weight:600;margin-left:6px}
+.overview-more::after{content:"";display:inline-block;width:7px;height:7px;border-right:2px solid;border-bottom:2px solid;transform:translateY(-3px) rotate(45deg);margin-left:12px}
+.safety-ui #app .pill.p-customer{background:#f1ebff;color:#604195;border:1px solid #dacaf9;white-space:nowrap}
+.safety-ui #app .incident-list411 .shell411-recent button{overflow-wrap:anywhere;border-width:2px}
+.safety-ui #app .incident-list411 .shell411-recent-meta span{color:#32546f;font-size:14px;font-weight:700}
+.safety-ui #app .incident-list411 .shell411-recent-main small{font-size:14px}
+.safety-ui #app .site-volume{flex-wrap:wrap}
+.safety-ui #app .incident-list411 .shell411-recent-status{align-items:center;min-height:36px}
+@media(max-width:700px){
+ .safety-ui #app .incident-list411{gap:10px;padding:12px}
+ .overview-tools label,.overview-categories{width:100%}
+ .overview-tools select{flex:1;max-width:none}
+ .overview-categories{gap:5px}
+ .overview-categories button{flex:1 0 auto;font-size:14px;padding:6px 10px}
+ .overview-order{font-size:13px;gap:5px}
+ .overview-order b{font-size:13px;padding:4px 8px}
+ .safety-ui #app .incident-list411 .shell411-recent button{grid-template-columns:minmax(0,1fr) 36px;grid-template-areas:'meta meta' 'main main' 'status approval';gap:8px}
+ .safety-ui #app .incident-list411 .shell411-recent-meta{display:flex;align-items:baseline;justify-content:space-between;gap:5px;flex-wrap:wrap}
+ .safety-ui #app .incident-list411 .shell411-recent-meta span{margin:0}
+ .safety-ui #app .incident-list411 .shell411-recent-status{justify-content:flex-start}
+}
+@media(max-width:520px){
+ .overview-categories{display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+ .overview-categories button{grid-column:span 2;padding-inline:2px}
+ .overview-categories button:nth-child(-n+2):not(:has(~ button:nth-child(6))){grid-column:span 3}
+}
 .safety-ui #app .shell411-safety-home>.shell411-stat{grid-template-columns:repeat(4,minmax(0,1fr))!important}
 @media(max-width:720px){.safety-ui #app .shell411-safety-home>.shell411-stat{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 
