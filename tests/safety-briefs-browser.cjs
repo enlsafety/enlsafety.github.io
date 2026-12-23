@@ -35,7 +35,7 @@ async function checkCounts(b){
  }finally{await p.close()}
 }
 async function directEntry(b,role){
- const {p,c}=await tab(b,390,role,[]);
+ const {p,c,entryUrl}=await tab(b,390,role,[],true,{deferNavigation:true});
  const id=crypto.randomUUID(),calls=[],errors=[];
  p.on('pageerror',e=>errors.push(e.message));
  try{
@@ -55,7 +55,7 @@ async function directEntry(b,role){
    }
    return r.fallback();
   });
-  await p.goto(new URL('/stable412.html?brief='+id,p.url()).href);
+  await p.goto(entryUrl+'?brief='+id);
   if(role==='field')await p.locator('[data-list-workspace=risk]').first().waitFor();
   else{
    await p.locator('.sb-dialog article video').waitFor({state:'attached'});
@@ -69,7 +69,7 @@ async function directEntry(b,role){
 }
 
 async function run(b,width,role){
- const {p,c}=await tab(b,width,role,[]);
+ const {p,c,entryUrl}=await tab(b,width,role,[],true,{deferNavigation:true});
  const rows=['이하늘','김가람','이하늘','정수림'].map((name,i)=>({id:'user'+i,group:'phone'+(i%2),stamp:'sample',
    name,site:i===1?'본사':'가상현장',job:i===1?'대리':'사원',role:i===1?'hq_worker':'worker',reason:i===3?'번호 확인 필요':''}));
  const item={kind:'ppe',author_name:'안전관리자',id:'demo',title:'절단방지 보호구 안내',media:'pdf',body:'작업 전 확인하세요.',created_at:'2026-12-23T00:00:00Z'};
@@ -94,7 +94,7 @@ async function run(b,width,role){
     default:return r.abort();
    }
   });
-  await p.waitForLoadState('networkidle');await p.reload();await p.waitForLoadState('networkidle');
+  await p.goto(entryUrl);await p.waitForLoadState('networkidle');
   if(role==='safety'&&width===1440){
    await p.locator('.sb-prompt').click();
    await p.locator('.sb-dialog [data-tab=in][aria-pressed=true]').waitFor();

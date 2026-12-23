@@ -1,7 +1,9 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 let code=fs.readFileSync('site-dashboard-v450.js','utf8');
 code=code.slice(0,code.indexOf('const base=window.renderShell'))+'window.test={mapHtml,ranking,summary,marker,color,spreadPoints,canDashboard,risk,pos,rows,dashboardRows,master,cnt,mapXY,info,setMasters:v=>{masters=v;loaded=true;window.ENLContracts.setSites(v)}};})();';
-const ctx={data:{sites:[],incidents:[]},Date,console};ctx.window=ctx;vm.createContext(ctx);vm.runInContext(fs.readFileSync('site-contract-v451.js','utf8'),ctx);vm.runInContext(code,ctx);
+const ctx={data:{sites:[],incidents:[]},Date,console};ctx.window=ctx;vm.createContext(ctx);
+vm.runInContext(fs.readFileSync('incident-damage.js','utf8'),ctx);
+vm.runInContext(fs.readFileSync('site-contract-v451.js','utf8'),ctx);vm.runInContext(code,ctx);
 const t=ctx.window.test,y=new Date().getFullYear();
 const incident=(extra={})=>({siteId:'s01',occurredAt:`${y}-05-01`,status:'reported',...extra});
 ctx.data.incidents=[incident({occurredAt:`${y-1}-12-01`,priority:'urgent'})];
