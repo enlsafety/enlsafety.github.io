@@ -1,3 +1,4 @@
+import {createBriefHandler} from './briefs.ts';
 import postgres from 'npm:postgres@3.4.5';
 const env=(name:string)=>Deno.env.get(name)||'';
 const encoder=new TextEncoder();
@@ -174,7 +175,12 @@ async function dispatchReminder(db:any,id:string,spec:any){
  await db`update private.enl_talk_reminders set state=${result},group_id=${group} where id=${id}::uuid and state='sending'`;
  return {state:result};
 }
+let briefs:ReturnType<typeof createBriefHandler>;
 Deno.serve(async(req:Request)=>{
+ if(/\/briefs(?:\/health)?$/.test(new URL(req.url).pathname)){
+  briefs??=createBriefHandler(postgres,solapi,hash,env);
+  return briefs(req);
+ }
  const out=(data:any,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
  if(req.method!=='POST')return out({},405);
  if(req.headers.has('x-receipt-key')){

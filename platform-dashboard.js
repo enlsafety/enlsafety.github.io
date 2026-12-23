@@ -759,6 +759,7 @@
      b.innerHTML=sidebarIcon('approvals')+'<span>통합결재 대기</span>';
      b.onclick=()=>selectMenu('approvals');nav.append(b);
     }
+    window.enlSafetyBriefs?.mount(nav,u,sidebarIcon('notices'));
     const scheduleButton=document.createElement('button');scheduleButton.type='button';scheduleButton.dataset.hub='schedule';scheduleButton.innerHTML=sidebarIcon('schedule')+'<span>일정관리</span>';scheduleButton.onclick=()=>selectMenu('schedule');nav.append(scheduleButton);
     if(canRegister()){
       const register=document.createElement('button');register.type='button';register.dataset.hub='personnel';

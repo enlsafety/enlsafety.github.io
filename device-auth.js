@@ -32,7 +32,8 @@
    // Never substitute a previously open session for a pending login's own token.
    if((body.action==='password_change_self'||body.action==='device_logout')&&valid(body.deviceSession))
      return fetchOriginal(input,{...init,redirect:'error'});
-   if(body.actor.role==='worker'&&!['worker_list','worker_sign','signature_template','device_logout','password_change_self','password_schedule'].includes(body.action))
+   const briefRead=url===base+'enl-incident-notify/briefs'&&['brief_count','brief_inbox','brief_open'].includes(body.action);
+   if(body.actor.role==='worker'&&!briefRead&&!['worker_list','worker_sign','signature_template','device_logout','password_change_self','password_schedule'].includes(body.action))
      return new Response(JSON.stringify({ok:false,message:'forbidden'}),{status:403,headers:{'Content-Type':'application/json'}});
    const response=await fetchOriginal(input,{...init,redirect:'error',body:JSON.stringify({...body,deviceSession:a.token})});
    if(response.status===403&&(await response.clone().json().catch(()=>({}))).message==='device_session_required')expire(a.token);

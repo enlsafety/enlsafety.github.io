@@ -74,6 +74,7 @@
     ${window.enlDeviceAuth.active()?.policy?.initial?`<div id="workerInitial">${glyph('M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3')}<span>초기 비밀번호를 사용 중입니다.</span><button data-change>비밀번호 변경</button></div>`:''}
    </div>`;
   app.replaceChildren(root);
+  window.enlSafetyBriefs?.mount(root.querySelector('.wp-page'),u,icon('notices'),true);
   const q=s=>root.querySelector(s),live=()=>root.isConnected&&current(u);
   const drawer=q('.wp-drawer'),account=q('[data-account]'),pop=q('.wp-pop'),search=q('input[type=search]'),find=q('[data-search]');
   function profile(open){pop.hidden=!open;account.setAttribute('aria-expanded',String(open))}

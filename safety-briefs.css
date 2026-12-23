@@ -1,0 +1,75 @@
+/* Personal safety notices, shared by the worker portal and the integrated sidebar. */
+button[data-briefs] .sb-dot{display:inline-block;width:11px;height:11px;flex:none;margin-left:auto;border:1px solid white;border-radius:50%;background:#d42f3a}
+#workerPortal button.sb-worker{width:100%;display:flex;align-items:center;gap:9px;background:white;color:#124e82;min-height:51px;border:1px solid #b3cde2;border-radius:13px;margin-bottom:12px;text-align:left;padding:10px 16px;font-size:18px;font-weight:800}
+#workerPortal .sb-worker svg{width:22px;height:22px}
+#workerPortal .sb-worker .sb-dot{height:auto;width:auto;min-width:26px;border-radius:18px;color:white;text-align:center;font:700 15px/24px system-ui}
+.platform-hub button.sb-prompt{position:fixed;z-index:100;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));background:#125486;color:white;border:2px solid white;box-shadow:0 6px 24px #173d6433;border-radius:14px;padding:14px 18px;font:bold 16px system-ui}
+dialog.sb-dialog{padding:0;color:#153955;background:#f4f8fc;border:1px solid #d1e0eb;border-radius:20px;box-shadow:0 22px 64px #082c5040;width:min(944px,96vw);max-width:none;max-height:92dvh;overflow:hidden;text-align:left;word-break:keep-all;overflow-wrap:anywhere;font:16px/1.5 system-ui,sans-serif;margin:auto}
+.sb-dialog[open]{display:flex;flex-direction:column}
+.sb-dialog::backdrop{background:#09203e84}
+.sb-dialog *{box-sizing:border-box;min-width:0}
+.sb-dialog [hidden]{display:none!important}
+.sb-dialog header,.sb-dialog nav,.sb-dialog footer,.sb-dialog .sb-tools,.sb-dialog .sb-result{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sb-dialog header{justify-content:space-between;padding:12px 20px 4px;background:white}
+.sb-dialog h2,.sb-dialog h3{margin:0;color:#0f3556;letter-spacing:-.04em}
+.sb-dialog h2{font-size:23px}
+.sb-dialog h3{font-size:19px;margin:4px 0 13px}
+.sb-dialog h3 b{color:#1266ad}
+.sb-dialog p,.sb-dialog small{color:#49647b;margin:6px 0 12px}
+.sb-dialog small{font-size:14px}
+.sb-dialog button,.sb-dialog a{display:inline-block;font:700 15px/1.3 system-ui,sans-serif;color:#124e82;background:#fff;border:1px solid #bdd1e4;border-radius:10px;padding:10px 14px;min-height:44px;cursor:pointer;text-decoration:none}
+.sb-dialog button:hover:not(:disabled){background:#eaf4ff}
+.sb-dialog button:disabled{opacity:.55;cursor:not-allowed}
+.sb-dialog header button{border:none;font-size:19px}
+.sb-dialog nav{background:white;padding:0 16px;border-bottom:1px solid #cfdeeb}
+.sb-dialog nav button{border:0;border-bottom:3px solid transparent;border-radius:0;color:#47617b;font-size:16px;background:none}
+.sb-dialog nav button[aria-pressed=true]{color:#075a9f;border-color:#1276bf}
+.sb-dialog main{overflow:auto;overscroll-behavior:contain;padding:18px;min-height:160px}
+.sb-dialog .sb-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:14px}
+.sb-dialog section,.sb-dialog article,.sb-dialog .sb-result{background:white;border:1px solid #d5e2ee;border-radius:14px;padding:16px}
+.sb-dialog label{display:block;font-size:15px;font-weight:700;margin-bottom:12px}
+.sb-dialog input,.sb-dialog textarea,.sb-dialog select{font:400 16px/1.45 system-ui,sans-serif;width:100%;border:1px solid #aec7db;border-radius:9px;padding:10px;background:white;color:#102f4a;margin-top:4px;min-height:44px}
+.sb-dialog textarea{resize:vertical}
+.sb-dialog input[type=checkbox]{width:20px;height:20px;min-height:20px;accent-color:#1163a4;flex:none;margin:0}
+.sb-dialog .sb-filter{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.sb-dialog input[type=search]{grid-column:1/-1}
+.sb-dialog .sb-tools{margin:10px 0}
+.sb-dialog .sb-tools button{font-size:14px;padding:7px 10px}
+.sb-dialog .sb-people,.sb-dialog .sb-targets{border:1px solid #c9dceb;border-radius:10px;overflow:auto;height:248px;overscroll-behavior:contain}
+.sb-dialog .sb-people label,.sb-dialog .sb-check{display:flex;gap:12px;align-items:center;padding:10px 12px;cursor:pointer;border-bottom:1px solid #e0eaf2;margin:0;font-weight:500}
+.sb-dialog .sb-people label:has(:checked){background:#e6f3ff}
+.sb-dialog .sb-people small,.sb-dialog .sb-people em{display:block;margin:0}
+.sb-dialog [data-chips]{max-height:90px;overflow:auto;margin-top:8px}
+.sb-dialog [data-chips] button{border:none;border-radius:20px;background:#e4f1fc;min-height:32px;padding:6px 10px;margin:2px;font-size:14px}
+.sb-dialog footer{justify-content:flex-end;padding:14px 0 0}
+.sb-dialog footer p{flex:1}
+.sb-dialog [role=alert],.sb-dialog em,.sb-dialog [data-skip]{color:#ad2635;font-style:normal;font-size:14px}
+.sb-dialog .sb-go,.sb-dialog article a{background:#095d9d;color:white;border-color:#095d9d;font-size:17px;padding:12px 18px}
+.sb-dialog button.sb-go:not(:disabled):hover{background:#03447c}
+.sb-dialog .sb-review{max-width:680px;margin:auto}
+.sb-dialog .sb-body,.sb-dialog .sb-bubble{white-space:pre-wrap;line-height:1.75;font-size:17px;margin:12px 0}
+.sb-dialog .sb-bubble{background:#fff8d4;color:#362f1d;border-radius:12px;padding:16px}
+.sb-dialog details{margin-bottom:18px}
+.sb-dialog summary{cursor:pointer;color:#0b5996;font-weight:700}
+.sb-dialog .sb-targets{height:auto;max-height:165px;padding:12px}
+.sb-dialog .sb-check{font-weight:700;color:#922331;padding:16px 0}
+.sb-dialog .sb-row{display:grid;text-align:left;gap:5px;width:100%;padding:16px;margin-bottom:10px}
+.sb-dialog .sb-row b{color:#112f4e;font-size:18px}
+.sb-dialog .sb-row small{margin:0;font-weight:500}
+.sb-dialog article{margin:14px 0}
+.sb-dialog article h3{font-size:22px}
+.sb-dialog :is(video,img){display:block;border-radius:10px;max-height:58dvh;max-width:100%;margin:14px auto}
+.sb-dialog video{background:#071829;width:100%}
+.sb-dialog .sb-result{justify-content:space-between;margin-top:6px;padding:12px}
+@media(max-width:720px){
+ dialog.sb-dialog{width:100%;height:100dvh;max-height:100dvh;border:0;border-radius:0;padding-top:env(safe-area-inset-top)}
+ .sb-dialog .sb-grid{grid-template-columns:1fr}
+ .sb-dialog main{padding:10px 10px calc(14px + env(safe-area-inset-bottom))}
+ .sb-dialog header{padding:5px 11px 0}
+ .sb-dialog section,.sb-dialog article{padding:12px}
+ .sb-dialog nav{gap:0;padding:0 5px}
+ .sb-dialog nav button{font-size:14px;padding:7px;flex:auto}
+ .sb-dialog footer p{flex-basis:100%;margin:0}
+ .sb-dialog footer .sb-go{flex:1}
+ .sb-dialog .sb-people{height:230px}
+}
