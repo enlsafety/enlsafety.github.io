@@ -112,12 +112,12 @@
     put('사고 직전 작업',d.workAction,true);put('사고 발생 경위',d.incidentHow||i.summary,true);
     if(d.incidentHow&&i.summary&&i.summary!==d.generatedSummary&&i.summary!==d.incidentHow)put('사고 요약',i.summary);
     if(person){
-      put('피해 직원 / 직무',join([d.injuredName||i.injuredName,d.job||i.job]),true);
+      put(d.damageParty==='customer'?'피해 고객':'피해 직원 / 직무',d.damageParty==='customer'?window.ENLDamage.impact(i):join([d.injuredName||i.injuredName,d.job||i.job]),true);
       put('부상 내용',d.injuryDetail,true);put('진단명',d.diagnosis);put('의사 소견 / 치료기간',d.doctorOpinion);
       put('진료비',d.medicalCostPending?'사후 보완 예정':money(d.medicalCost),true);put('진료비 상세',d.medicalCostDetail);
       if(i.leaveEstimate)put('휴업기간 또는 사망 여부',leaveText(i.leaveEstimate));
     }else{
-      put('작업자 / 직무',join([d.workerName,d.job||i.job]));put('파손 물품 / 내용',join([d.damagedItem,d.damageDetail]),true);
+      put('작업자 / 직무',join([d.workerName,d.job||i.job]));put('파손 물품 / 내용',join([d.damageParty==='customer'?'고객 물품 · '+window.ENLDamage.impact(i):d.damagedItem,d.damageDetail]),true);
       put('복구 예상 비용',d.repairCostPending?'사후 보완 예정':money(d.repairCost),true);put('견적 / 비용 상세',d.repairCostDetail);
     }
     put('사고 직후 조치',i.immediateAction,true);put('특이사항',d.specialNote);

@@ -15,18 +15,7 @@
     category=key;overviewSite='';overviewLimit=overviewStep;
   }
   let categoryOwner='',category='all',safetyListFilter={queue:'incidents',title:'승인 전 사고'};
-  // Classify the affected party or item, never a passing reference in the narrative.
-  // Preserve the original report type for forms, approvals and signed records.
-  function categoryOf(i){
-    const d=i.reportDetails||{};
-    const customer=/고객(?!사(?!고)|센터|지원|응대|관리|서비스)|내장객|이용객|방문객/;
-    if(i.category==='customer')return 'customer';
-    if(i.category==='person'){
-      return [d.injuredName||i.injuredName,d.job||i.job].some(v=>customer.test(v||''))?'customer':'person';
-    }
-    if(i.category==='property')return customer.test(d.damagedItem||i.damagedItem||'')?'customer':'property';
-    return 'other';
-  }
+  const categoryOf=i=>window.ENLDamage?.bucket(i)??i.category;
   window.enlIncidentListCategory=categoryOf;
   function matchesOverview(i,filter){
     return (!filter.siteId||String(i.siteId)===String(filter.siteId))&&

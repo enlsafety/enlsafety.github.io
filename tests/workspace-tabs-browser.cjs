@@ -63,10 +63,11 @@ async function check(browser, role, width) {
         const map=page.locator('.incident-overview .sd450-map-viewport');await map.waitFor();
         await page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
         const boxes=await page.locator('.incident-overview .stats426-card,.incident-overview .sd450-map-viewport').evaluateAll(es=>es.map(e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.right,r.bottom]}));
-        assert.equal(boxes.length,5);assert.ok(boxes.every(([x,y,right,bottom],i)=>x>=0&&right<=w+1&&(w<=900||y>=0&&(i<4&&h<850||bottom<=h))),JSON.stringify({w,h,boxes}));
-        const cards=boxes.slice(0,4),mapBox=boxes[4],mapSize=Math.round(mapBox[2]-mapBox[0]);
+        assert.equal(boxes.length,6);assert.ok(boxes.every(([x,y,right,bottom],i)=>x>=0&&right<=w+1&&(w<=900||y>=0&&(i<5&&h<850||bottom<=h))),JSON.stringify({w,h,boxes}));
+        const cards=boxes.slice(0,5),mapBox=boxes[5],mapSize=Math.round(mapBox[2]-mapBox[0]);
         if(w<=900){
-          assert.ok(cards.every(([x,y,,bottom],i)=>Math.abs(y-cards[0][1])<1&&bottom<=mapBox[1]&&(!i||x>=cards[i-1][2])),'four cards share one row above the map');
+          const columns=w<=600?2:4;
+          assert.ok(cards.every(([x,y,,bottom],i)=>bottom<=mapBox[1]&&(i%columns?x>=cards[i-1][2]:!i||y>=cards[i-1][3])),'category cards and cost total fit above the map');
           assert.ok(await page.locator('#sd450Site').evaluate(el=>el.getBoundingClientRect().top>=document.querySelector('.sd450-map-frame').getBoundingClientRect().bottom));
           assert.ok(await page.locator('.shell411-nav').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
         }else assert.ok(cards.every(([left,,right],i)=>left===cards[0][0]&&right<=mapBox[0]&&(!i||cards[i-1][3]<=cards[i][1])),'cards stack to the left of the map');

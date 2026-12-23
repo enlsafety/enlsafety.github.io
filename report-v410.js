@@ -151,10 +151,13 @@
     row('발생 일시 / 장소',join([when,d.place]));
     if(i.pastReport){row('담당 기안자',i.pastReport.drafterName);row('담당 안전관리자',i.pastReport.safetyManagerName);}
     row('보고자',i.historicalImport?.originalReporterName||i.historicalTransfer?.originalReporterName||i.reporterName);
-    row(person?'부상자':'작업자',join([person?d.injuredName||i.injuredName:d.workerName,d.job||i.job]));
+    const customer=d.damageParty==='customer';
+    if(d.damageParty)row('사고 구분',customer?'고객 사고':'일반 사고');
+    if(customer&&person)row('피해 고객 수',d.customerCount+'명');
+    else row(person?'부상자':'작업자',join([person?d.injuredName||i.injuredName:d.workerName,d.job||i.job]));
     row('사고 전 작업',d.workAction);
     row('발생 경위',clean(d.incidentHow)||i.summary,true);
-    row(person?'부상 내용':'파손 피해',person?d.injuryDetail:join([d.damagedItem,d.damageDetail]));
+    row(person?'부상 내용':'파손 피해',person?d.injuryDetail:join([customer?window.ENLDamage.impact(i):d.damagedItem,d.damageDetail]));
     if(person){
       const raw=clean(d.medicalCost).replace(/,/g,''),amount=Number(raw);
       row('진료비',d.medicalCostPending===true?'확인 중':raw&&Number.isFinite(amount)&&amount>=0?amount.toLocaleString('ko-KR')+'원':'',true);
@@ -204,6 +207,14 @@
     const root=document.createElement('div');root.className='incident410-form report410-readonly';
     root.innerHTML=reportSectionsHtml({role:'field',siteId:i.siteId},i.category,i);
     prepareReportLayout(root,i);
+    const party=i.reportDetails?.damageParty;
+    if(party){
+      const damage=root.querySelector('.report410-damage'),customer=party==='customer';
+      const person=i.category==='person';
+      if(customer&&person)damage.querySelectorAll('#injuredName,#job').forEach(el=>el.closest('label').remove());
+      damage.querySelector('.report410-section-head').insertAdjacentHTML('afterend',
+        reportRow('사고 구분',customer?'고객 사고':'일반 사고')+(customer?reportRow(person?'피해 고객 수':'파손 수량',i.reportDetails.customerCount+(person?'명':'개')):''));
+    }
     root.querySelectorAll('.report410-picker-placeholder').forEach(x=>x.remove());
     root.querySelectorAll('input,select,textarea').forEach(el=>{
       if(el.type==='hidden'){el.remove();return;}
@@ -365,13 +376,48 @@
     if(editing){const form=root.querySelector('#unifiedReportForm');form._initialValues=Object.fromEntries([...form.querySelectorAll('input[id],textarea[id],select[id]')].map(el=>[el.id,el.type==='checkbox'?el.checked:el.value]));}
     root.querySelectorAll('[data-report410-picker]').forEach(w=>{const input=w.querySelector('input'),ph=w.querySelector('.report410-picker-placeholder');if(!input)return;const sync=()=>w.classList.toggle('has-value',!!String(input.value||'').trim());const focus=()=>w.classList.add('is-focus'),blur=()=>{w.classList.remove('is-focus');sync()};input.addEventListener('input',sync);input.addEventListener('change',sync);input.addEventListener('focus',focus);input.addEventListener('blur',blur);ph?.addEventListener('click',()=>{try{input.focus();input.showPicker?.()}catch(e){input.focus()}});sync()});
     root.querySelectorAll('[data-auto-pending]').forEach(el=>{const base=String(el.dataset.autoPending||PENDING_COST);el.addEventListener('focus',()=>{if(String(el.value||'').trim()===base)el.value=''});el.addEventListener('blur',()=>{if(!String(el.value||'').trim())el.value=base})});
+    bindDamageParty(root.querySelector('#unifiedReportForm'),type,i);
     window.ENLFormDrafts?.bind(root.querySelector('#unifiedReportForm'),u,type,i);
     root.querySelector('[data-report-home]')?.addEventListener('click',()=>backHome(u));root.querySelector('[data-change-type]')?.addEventListener('click',()=>renderTypePicker(root,u));root.querySelector('[data-cancel-edit]')?.addEventListener('click',()=>backRecords(u));root.querySelector('#unifiedReportForm')?.addEventListener('submit',async e=>submitIncident410(e,u,type,i));
   }
 
   function required(id,label){const el=document.getElementById(id);if(el?.dataset.allowExistingBlank==='1')return true;if(el&&String(el.value||'').trim())return true;el?.focus();el?.scrollIntoView({behavior:'smooth',block:'center'});alert(`${label}을(를) 입력해 주세요.`);return false}
   function formatOccurred(date,time){if(!date)return '';const p=date.split('-');return p.length===3?`${Number(p[0])}년 ${Number(p[1])}월 ${Number(p[2])}일 ${time?time+'경':'(시간 미상)'}`.trim():`${date} ${time}`.trim()}
-  function buildSummary(type,siteId){const when=formatOccurred(value('occurredDate410'),value('occurredTime410')),site=currentSiteName(siteId),place=value('incidentPlace410'),work=value('workAction410'),how=value('incidentHow410'),prevention=value('preventionPlan410'),special=value('specialNote410');let damage='';if(type==='person'){const cost=money(value('medicalCost410'));damage=[`${value('injuredName')||'피해 직원'}: ${value('injuryDetail410')}`,value('diagnosis410')&&`진단명: ${value('diagnosis410')}`,value('doctorOpinion410')&&`의사 소견: ${value('doctorOpinion410')}`,cost&&`진료비: ${moneyText(cost)}`].filter(Boolean).join(' / ')}else{const raw=value('repairCost410'),cost=money(raw),costText=raw===PENDING_COST||!cost?PENDING_COST:moneyText(cost);damage=[value('propertyWorker410')&&`작업자: ${value('propertyWorker410')}`,`${value('damagedItem410')}: ${value('damageDetail410')}`,`복구 예상비용: ${costText}`,value('repairCostDetail410')&&`견적 상세: ${value('repairCostDetail410')}`].filter(Boolean).join(' / ')}return [`[사고 개요] ${when} ${site} ${place}`,`[사고 경위] ${work} 중 ${how}`,`[피해 상황] ${damage}`,prevention&&`[재발 방지 대책] ${prevention}`,special&&`[특이사항] ${special}`].filter(Boolean).join('  ')}
+  function bindDamageParty(form,type,i){
+    const section=form.querySelector('.report410-damage'),person=type==='person';
+    const old=i?.reportDetails||{},isCustomer=i&&window.ENLDamage.bucket(i)==='customer';
+    const label=person?'피해 고객 수':'파손 수량',unit=person?'명':'개';
+    const table=section.querySelector('table'),body=table.tBodies[0];
+    const choice=body.insertRow(0),amount=body.insertRow(1);
+    choice.innerHTML=`<th scope="row" id="damageLabel410">사고 구분 *</th><td><div class="damage-choices" role="radiogroup" aria-labelledby="damageLabel410">
+      <label><input type="radio" name="damageParty" id="damageGeneral410" value="general" required><span>일반 사고</span></label>
+      <label><input type="radio" name="damageParty" id="damageCustomer410" value="customer" required><span>고객 사고</span></label>
+    </div></td>`;
+    amount.innerHTML=`<th scope="row"><label for="customerCount410">${label}${isCustomer&&!old.customerCount?'':' *'}</label></th>
+      <td><div class="damage-amount"><input id="customerCount410" type="text" inputmode="numeric" pattern="[0-9]*[1-9][0-9]*" placeholder="${isCustomer&&!old.customerCount?'기존 수량 미상':'예) 2'}" aria-label="${label} (${unit})"><b>${unit}</b></div></td>`;
+    const name=form.querySelector('#injuredName'),job=person&&form.querySelector('#job');
+    const count=form.querySelector('#customerCount410'),item=form.querySelector('#damagedItem410');
+    if(i)form.querySelector(isCustomer?'#damageCustomer410':'#damageGeneral410').checked=true;
+    count.value=old.customerCount||'';
+    function sync(){
+      const customer=form.querySelector('#damageCustomer410').checked;
+      amount.hidden=!customer;
+      count.disabled=!customer;
+      count.required=customer&&!(isCustomer&&!old.customerCount);
+      if(person){
+        for(const el of [name,job]){
+          el.closest('tr').hidden=customer;
+          el.disabled=customer;
+        }
+        name.required=!customer&&name.dataset.allowExistingBlank!=='1';
+      }else item.placeholder=customer?'예) 골프백':'예) 3번홀 홀맵 지주';
+      window.enlRefreshRequiredFields453?.();
+    }
+    choice.addEventListener('change',sync);
+    form.addEventListener('enl-draft-restored',sync);
+    sync();
+  }
+  function buildSummary(type,siteId,customer,count){const when=formatOccurred(value('occurredDate410'),value('occurredTime410')),site=currentSiteName(siteId),place=value('incidentPlace410'),work=value('workAction410'),how=value('incidentHow410'),prevention=value('preventionPlan410'),special=value('specialNote410');let damage='';if(type==='person'){const cost=money(value('medicalCost410'));damage=[`${customer?(count?'고객 '+count+'명':'고객'):value('injuredName')||'피해 직원'}: ${value('injuryDetail410')}`,value('diagnosis410')&&`진단명: ${value('diagnosis410')}`,value('doctorOpinion410')&&`의사 소견: ${value('doctorOpinion410')}`,cost&&`진료비: ${moneyText(cost)}`].filter(Boolean).join(' / ')}else{const raw=value('repairCost410'),cost=money(raw),costText=raw===PENDING_COST||!cost?PENDING_COST:moneyText(cost);damage=[value('propertyWorker410')&&`작업자: ${value('propertyWorker410')}`,`${customer?'고객 물품 · ':''}${value('damagedItem410')}${customer&&count?' '+count+'개':''}: ${value('damageDetail410')}`,`복구 예상비용: ${costText}`,value('repairCostDetail410')&&`견적 상세: ${value('repairCostDetail410')}`].filter(Boolean).join(' / ')}return [`[사고 개요] ${when} ${site} ${place}`,`[사고 경위] ${work} 중 ${how}`,`[피해 상황] ${damage}`,prevention&&`[재발 방지 대책] ${prevention}`,special&&`[특이사항] ${special}`].filter(Boolean).join('  ')}
 
   async function submitIncident410(e,u,type,existing=null){
     const form=e.currentTarget,draftStore=window.ENLFormDrafts?.forForm(form);
@@ -381,7 +427,14 @@
     if(window.enlValidateOccurrenceInputs&&!window.enlValidateOccurrenceInputs())return;
     if(existing&&accepted(existing)&&u?.role!=='safety')return alert('승인된 사고는 안전관리자만 정정할 수 있습니다.');if(!canCreate(u))return alert('사고보고 등록 권한이 없습니다.');
     for(const [id,label] of [['reportSite','사업장'],['occurredDate410','발생 날짜'],['occurredTime410','발생 시간'],['incidentPlace410','사고 장소'],['workAction410','사고 직전 작업'],['incidentHow410','사고 발생 과정'],['immediateAction','사고 직후 조치']])if(!required(id,label))return;
-    if(type==='person'){if(!required('injuredName','피해 직원 성명')||!required('injuryDetail410','부상 내용')||!required('leaveEstimate','휴업기간 또는 사망 여부'))return}else if(!required('damagedItem410','파손된 물품 또는 시설')||!required('damageDetail410','파손 내용'))return;
+    const party=form.querySelector('input[name=damageParty]:checked')?.value;
+    if(!party){form.querySelector('#damageGeneral410').focus();return alert('일반 사고 또는 고객 사고를 선택해 주세요.')}
+    const customer=party==='customer',rawCount=customer?value('customerCount410'):'',count=rawCount?Number(rawCount):null;
+    const legacyCustomer=existing&&!existing.reportDetails?.damageParty&&window.ENLDamage.bucket(existing)==='customer';
+    if(customer&&!(legacyCustomer&&!rawCount)&&(!/^[0-9]+$/.test(rawCount)||!Number.isSafeInteger(count)||count<1)){
+      form.querySelector('#customerCount410').focus();return alert(type==='person'?'피해 고객 수를 1명 이상 입력해 주세요.':'파손 수량을 1개 이상 입력해 주세요.');
+    }
+    if(type==='person'){if((!customer&&!required('injuredName','피해 직원 성명'))||!required('injuryDetail410','부상 내용')||!required('leaveEstimate','휴업기간 또는 사망 여부'))return}else if(!required('damagedItem410','파손된 물품 또는 시설')||!required('damageDetail410','파손 내용'))return;
     if(existing&&!accepted(existing)&&typeof window.enlCanEditIncident==='function'&&!window.enlCanEditIncident(existing,u))return alert('현재 상태에서는 이 사고보고를 수정할 수 없습니다.');
 
     if((!existing||hasSceneEvidence(existing.photos))&&!hasSceneEvidence(incidentPhotos)){
@@ -391,9 +444,19 @@
     const safetyReason=existing&&u?.role==='safety'?value('safetyFactEditReason'):'';
     if(existing&&u?.role==='safety'&&safetyReason.length<2)return alert('수정 사유를 2자 이상 입력해 주세요.');
 
-    const siteId=value('reportSite'),date=value('occurredDate410'),time=value('occurredTime410'),severity=value('severity')||'minor',leaveEstimate=type==='person'?value('leaveEstimate'):'none',potentialMajor=!!document.getElementById('potentialMajor')?.checked,summary=buildSummary(type,siteId),eventType=value('eventType'),autoPriority=computePriority(type,severity,eventType,potentialMajor,leaveEstimate),priorityChoice=u?.role==='safety'?(value('priorityManual411')||'auto'):'auto',priority=priorityChoice==='auto'?autoPriority:priorityChoice,prioritySource=priorityChoice==='auto'?'auto':'manual',details={...(existing?.reportDetails||{}),templateVersion:'v411',reportType:type,place:value('incidentPlace410'),workAction:value('workAction410'),incidentHow:value('incidentHow410'),preventionPlan:existing?.reportDetails?.preventionPlan||'',specialNote:value('specialNote410'),generatedSummary:summary,recordedAt:existing?.reportDetails?.recordedAt||nowISO()};
-    if(type==='person')Object.assign(details,{injuredName:value('injuredName'),job:value('job'),injuryDetail:value('injuryDetail410'),diagnosis:value('diagnosis410'),doctorOpinion:value('doctorOpinion410'),medicalCost:money(value('medicalCost410')),medicalCostPending:!value('medicalCost410'),medicalCostDetail:value('medicalCostDetail410')});else{const repairRaw=value('repairCost410'),repairValue=money(repairRaw),repairPending=!repairRaw||repairRaw===PENDING_COST||repairValue<=0,repairDetail=value('repairCostDetail410')||PENDING_COST;Object.assign(details,{workerName:value('propertyWorker410'),job:value('job'),damagedItem:value('damagedItem410'),damageDetail:value('damageDetail410'),repairCost:repairPending?0:repairValue,repairCostPending:repairPending,repairCostDetail:repairDetail})}
-    const common={siteId,category:type,eventType,severity,leaveEstimate,potentialMajor,injuredName:type==='person'?value('injuredName'):'',job:value('job'),summary,immediateAction:value('immediateAction'),photos:[...incidentPhotos].map(persistAttachment),occurredAt:time?new Date(`${date}T${time}:00+09:00`).toISOString():date,updatedAt:nowISO(),priority,prioritySource,prioritySetBy:prioritySource==='manual'?u.name:'',prioritySetAt:prioritySource==='manual'?nowISO():null,legalReview:computeLegalReview(type,severity,leaveEstimate),reportDetails:details};
+    const siteId=value('reportSite'),date=value('occurredDate410'),time=value('occurredTime410'),severity=value('severity')||'minor',leaveEstimate=type==='person'?value('leaveEstimate'):'none',potentialMajor=!!document.getElementById('potentialMajor')?.checked,summary=buildSummary(type,siteId,customer,count),eventType=value('eventType'),autoPriority=computePriority(type,severity,eventType,potentialMajor,leaveEstimate),priorityChoice=u?.role==='safety'?(value('priorityManual411')||'auto'):'auto',priority=priorityChoice==='auto'?autoPriority:priorityChoice,prioritySource=priorityChoice==='auto'?'auto':'manual',details={...(existing?.reportDetails||{}),templateVersion:'v411',reportType:type,place:value('incidentPlace410'),workAction:value('workAction410'),incidentHow:value('incidentHow410'),preventionPlan:existing?.reportDetails?.preventionPlan||'',specialNote:value('specialNote410'),generatedSummary:summary,recordedAt:existing?.reportDetails?.recordedAt||nowISO()};
+    const oldParty=existing&&(window.ENLDamage.bucket(existing)==='customer'?'customer':'general');
+    const changeParty=!!existing&&oldParty!==party;
+    if(!existing||changeParty||details.damageParty||count!==null||(!customer&&['injuredName','job','damagedItem410'].some(id=>{
+      const el=form.querySelector('#'+id);return el&&el.value!==form._initialValues?.[id];
+    }))) {
+      details.damageParty=party;
+      details.customerCount=count;
+    }
+    const hideIdentity=customer&&type==='person';
+    const injuredName=type==='person'&&!hideIdentity?value('injuredName'):'',job=hideIdentity?'':value('job');
+    if(type==='person')Object.assign(details,{injuredName,job,injuryDetail:value('injuryDetail410'),diagnosis:value('diagnosis410'),doctorOpinion:value('doctorOpinion410'),medicalCost:money(value('medicalCost410')),medicalCostPending:!value('medicalCost410'),medicalCostDetail:value('medicalCostDetail410')});else{const repairRaw=value('repairCost410'),repairValue=money(repairRaw),repairPending=!repairRaw||repairRaw===PENDING_COST||repairValue<=0,repairDetail=value('repairCostDetail410')||PENDING_COST;Object.assign(details,{workerName:value('propertyWorker410'),job:value('job'),damagedItem:value('damagedItem410'),damageDetail:value('damageDetail410'),repairCost:repairPending?0:repairValue,repairCostPending:repairPending,repairCostDetail:repairDetail})}
+    const common={siteId,category:type,eventType,severity,leaveEstimate,potentialMajor,injuredName,job,summary,immediateAction:value('immediateAction'),photos:[...incidentPhotos].map(persistAttachment),occurredAt:time?new Date(`${date}T${time}:00+09:00`).toISOString():date,updatedAt:nowISO(),priority,prioritySource,prioritySetBy:prioritySource==='manual'?u.name:'',prioritySetAt:prioritySource==='manual'?nowISO():null,legalReview:computeLegalReview(type,severity,leaveEstimate),reportDetails:details};
     if(u.role==='safety'&&(!existing||existing.pastReport)&&form.querySelector('#pastReportMode:checked')){
       if(!required('pastReportDrafter','담당 기안자')||!required('pastReportSafety','담당 안전관리자'))return;
       common.pastReport={drafterName:value('pastReportDrafter'),safetyManagerName:value('pastReportSafety')};
@@ -407,7 +470,7 @@
     }
     if(existing){
       // Defaults help first-time entry; opening an existing report must never persist them as new facts.
-      const initial=form._initialValues||{},unchanged=id=>{const el=form.querySelector('#'+id);return !el||(el.type==='checkbox'?el.checked:el.value)===initial[id];};
+      const initial=form._initialValues||{},unchanged=id=>{if(type==='person'&&['injuredName','job'].includes(id)){if(changeParty)return false;if(hideIdentity)return true;}const el=form.querySelector('#'+id);return !el||(el.type==='checkbox'?el.checked:el.value)===initial[id];};
       const preserve=(object,previous,key)=>{if(Object.hasOwn(previous||{},key))object[key]=previous[key];else delete object[key];};
       const fields={place:'incidentPlace410',workAction:'workAction410',incidentHow:'incidentHow410',specialNote:'specialNote410',job:'job',injuredName:'injuredName',injuryDetail:'injuryDetail410',diagnosis:'diagnosis410',doctorOpinion:'doctorOpinion410',medicalCost:'medicalCost410',medicalCostPending:'medicalCost410',medicalCostDetail:'medicalCostDetail410',workerName:'propertyWorker410',damagedItem:'damagedItem410',damageDetail:'damageDetail410',repairCost:'repairCost410',repairCostPending:'repairCost410',repairCostDetail:'repairCostDetail410'};
       for(const [key,id] of Object.entries(fields))if(unchanged(id))preserve(details,existing.reportDetails,key);
@@ -426,7 +489,7 @@
         if(review&&review.value!==initial.safetyReviewNote410&&review.value.trim()!==String(existing.safetyNote||''))changes.safetyNote=review.value.trim();
         const top=[...(common.pastReport?['pastReport']:[]),'occurredAt','eventType','summary','injuredName','job','severity','potentialMajor','leaveEstimate','immediateAction','photos'];
         for(const k of top)if(JSON.stringify(existing[k]??null)!==JSON.stringify(common[k]??null))changes[k]=common[k];
-        const allowed=['place','workAction','incidentHow','preventionPlan','specialNote','job','injuredName','injuryDetail','diagnosis','doctorOpinion','medicalCost','medicalCostPending','medicalCostDetail','workerName','damagedItem','damageDetail','repairCost','repairCostPending','repairCostDetail','environmentCause','behaviorCause','causeAnalysisNote','causeAnalysisStatus'];
+        const allowed=['damageParty','customerCount','place','workAction','incidentHow','preventionPlan','specialNote','job','injuredName','injuryDetail','diagnosis','doctorOpinion','medicalCost','medicalCostPending','medicalCostDetail','workerName','damagedItem','damageDetail','repairCost','repairCostPending','repairCostDetail','environmentCause','behaviorCause','causeAnalysisNote','causeAnalysisStatus'];
         for(const k of allowed)if(JSON.stringify(details[k]??'')!==JSON.stringify(existing.reportDetails?.[k]??'')){(changes.reportDetails||(changes.reportDetails={}))[k]=details[k];}
         if(window.enlIsHistoricalCorrectionSupported?.(existing))Object.assign(changes,window.enlCollectHistoricalMetadata?.(existing,form)||{});
         if(!Object.keys(changes).length)return alert('변경된 내용이 없습니다.');
@@ -452,7 +515,7 @@
       alert(bySafety?'안전관리자 수정사항이 저장되었습니다. 기존 검토상태는 유지됩니다.':'수정된 사고보고서가 다시 제출되었습니다.');
       currentView='incidents';return renderShell(u);
     }
-    const submissionKey=JSON.stringify({...common,updatedAt:undefined,reportDetails:{...details,recordedAt:undefined}});form._draftIncidentId=form._draftIncidentId||uid('inc');const incident=form._pendingIncident&&form._submissionKey===submissionKey?form._pendingIncident:{id:form._draftIncidentId,...common,reporterName:u.name,reporterId:u.personnelId||u.id||'',createdAt:nowISO(),status:'reported',safetyNote:'',approvedBy:'',approvedAt:null,closedAt:null,corrective:null,readReceipts:[]};form._pendingIncident=incident;form._submissionKey=submissionKey;draftStore?.capture();if(!await window.enlCommitOrNotify({...incident,_formDraft:formDraft}))return;draftStore?.clear();incidentPhotos=[];activeType=null;activeEditId=null;alert(`${type==='person'?'대인사고':'대물사고'} 경위서가 접수되었습니다.`);currentView='incidents';renderShell(u)
+    const submissionKey=JSON.stringify({...common,updatedAt:undefined,reportDetails:{...details,recordedAt:undefined}});form._draftIncidentId=form._draftIncidentId||uid('inc');const incident=form._pendingIncident&&form._submissionKey===submissionKey?form._pendingIncident:{id:form._draftIncidentId,...common,reporterName:u.name,reporterId:u.personnelId||u.id||'',createdAt:nowISO(),status:'reported',safetyNote:'',approvedBy:'',approvedAt:null,closedAt:null,corrective:null,readReceipts:[]};form._pendingIncident=incident;form._submissionKey=submissionKey;draftStore?.capture();if(!await window.enlCommitOrNotify({...incident,_formDraft:formDraft}))return;draftStore?.clear();incidentPhotos=[];activeType=null;activeEditId=null;alert(`${customer?'고객 사고':type==='person'?'대인사고':'대물사고'} 경위서가 접수되었습니다.`);currentView='incidents';renderShell(u)
   }
 
   function renderReport(root,u){if(!root)return;if(!canCreate(u)){root.innerHTML='<div class="panel permission-empty"><div class="lock-icon">🔒</div><h2>사고보고 등록 권한이 없습니다.</h2></div>';return}const edit=activeEdit();if(edit){activeType=edit.category;return renderTypeForm(root,u,activeType,edit)}if(activeType)return renderTypeForm(root,u,activeType,null);return renderTypePicker(root,u)}

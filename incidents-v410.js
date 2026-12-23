@@ -37,6 +37,7 @@
     let impact='',headline='';
     if(person){impact=cut(d.injuryDetail||i?.injuredName||'부상내용 미입력',54);headline=`${i?.eventType||'대인사고'} · ${impact}`}
     else{const item=d.damagedItem||'파손 물품',cost=won(d.repairCost);impact=cut(d.damageDetail||item,54);headline=`${i?.eventType||'대물사고'} · ${item}${cost?' · '+cost:''}`}
+    if(d.damageParty==='customer')headline=[i.eventType||'고객 사고',window.ENLDamage.impact(i),person?impact:''].filter(Boolean).join(' · ');
     const circumstance=cut(d.incidentHow||d.workAction||i?.summary||'',88);
     return {when,site:siteName(i?.siteId),place:place||'장소 미입력',headline,impact,circumstance,person};
   }

@@ -50,6 +50,7 @@ function info(id){
 }
 function metricIncidents(){return metrics||data&&data.incidents||[]}
 function siteInc(id){return metricIncidents().filter(i=>String(i.siteId||'')===String(id))}
+const damageBucket=i=>window.ENLDamage.bucket(i);
 function yearInc(id){const y=new Date().getFullYear();return metricIncidents().filter(i=>String(i.siteId||'')===String(id)&&new Date(i.occurredAt||0).getFullYear()===y)}
 function risk(id){
  const count=yearInc(id).length;
@@ -174,9 +175,9 @@ function bindMap(root,a){
  return {reset(){mapState={zoom:DEFAULT_MAP_ZOOM,x:0,y:0,home:true};setInteractive(false);draw()}};
 }
 function ranking(){
- const ranked=dashboardRows().map(s=>{const items=yearInc(s.site_id);return {s,total:items.length,person:items.filter(i=>i.category==='person').length,property:items.filter(i=>i.category==='property').length}}).filter(r=>r.total>0).sort((a,b)=>b.total-a.total||T(a.s.site_name).localeCompare(T(b.s.site_name),'ko'));
+ const ranked=dashboardRows().map(s=>{const items=yearInc(s.site_id);return {s,total:items.length,person:items.filter(i=>damageBucket(i)==='person').length,property:items.filter(i=>damageBucket(i)==='property').length,customer:items.filter(i=>damageBucket(i)==='customer').length}}).filter(r=>r.total>0).sort((a,b)=>b.total-a.total||T(a.s.site_name).localeCompare(T(b.s.site_name),'ko'));
  if(!ranked.length)return '<section class="sd450-ranking"><h3>올해 사고 발생 순위</h3><p>올해 발생한 사고가 없습니다.</p></section>';
- return '<section class="sd450-ranking"><h3>올해 사고 발생 순위</h3><p>사업장을 누르면 정보와 사고를 확인할 수 있습니다.</p><div class="sd450-ranked-list">'+ranked.map((r,idx)=>'<button type="button"'+(window.ENLIncidentAnalysis?.rankAttr(ranked.map(x=>x.total),r.total)||'')+' data-sd450-select="'+E(r.s.site_id)+'"><span class="sd450-rank-number">'+(window.ENLIncidentAnalysis?.rankMeta(ranked.map(x=>x.total),r.total).rank||'—')+'</span><span><strong>'+E(r.s.site_name||r.s.site_id)+'</strong><small>대인 '+r.person+'건 / 대물 '+r.property+'건'+(r.total-r.person-r.property?' / 기타 '+(r.total-r.person-r.property)+'건':'')+'</small></span><b>'+r.total+'건</b></button>').join('')+'</div></section>';
+ return '<section class="sd450-ranking"><h3>올해 사고 발생 순위</h3><p>사업장을 누르면 정보와 사고를 확인할 수 있습니다.</p><div class="sd450-ranked-list">'+ranked.map((r,idx)=>'<button type="button"'+(window.ENLIncidentAnalysis?.rankAttr(ranked.map(x=>x.total),r.total)||'')+' data-sd450-select="'+E(r.s.site_id)+'"><span class="sd450-rank-number">'+(window.ENLIncidentAnalysis?.rankMeta(ranked.map(x=>x.total),r.total).rank||'—')+'</span><span><strong>'+E(r.s.site_name||r.s.site_id)+'</strong><small>대인 '+r.person+'건 / 대물 '+r.property+'건 / 고객 '+r.customer+'건'+(r.total-r.person-r.property-r.customer?' / 기타 '+(r.total-r.person-r.property-r.customer)+'건':'')+'</small></span><b>'+r.total+'건</b></button>').join('')+'</div></section>';
 }
 function summary(id){
  const s=master(id),r=risk(id),c=cnt(s),a=window.ENLIncidentAnalysis;
@@ -184,7 +185,7 @@ function summary(id){
  const hasOpenUrgent=open.some(i=>!isHistorical(i)&&String(i.priority||'')==='urgent');
  const items=a?a.records(window.enlIncidentAnalysisRecords?.()||[]).filter(i=>String(i.siteId)===String(id)&&a.dateKey(i).slice(0,4)===String(new Date().getFullYear())).sort((x,y)=>a.dateKey(y).localeCompare(a.dateKey(x))):[];
  const profile='<section class="sd450-compact-info"><h3>'+E(s.site_name||id)+'</h3><p>'+E(addr(s))+'</p><dl><div><dt>인원</dt><dd>'+c.total+'명 (상용 '+c.regular+' / 일용 '+c.daily+')</dd></div><div><dt>현장소장</dt><dd>'+E(T(s.manager_name)||'미등록')+'</dd></div></dl><details><summary>사업장 정보 더 보기</summary><dl><div><dt>사업장 구분</dt><dd>'+E(T(s.site_type)||'미등록')+'</dd></div><div><dt>반장 / 파트장</dt><dd>'+E(T(s.part_name)||'미등록')+'</dd></div><div><dt>서무</dt><dd>'+E(T(s.clerk_name)||'미등록')+'</dd></div></dl></details></section>';
- const list='<section class="sd450-inline-incidents"><h3>올해 사고목록</h3><p>조회 가능한 사고 '+items.length+'건</p><div>'+items.map(i=>'<button type="button" data-sd450-incident="'+E(i.id)+'"><span>'+E(a.dateKey(i))+' / '+(i.category==='person'?'대인':i.category==='property'?'대물':'기타')+'</span><strong>'+E(i.eventType||'사고유형 미입력')+'</strong></button>').join('')+(items.length?'':'<p>조회 가능한 올해 사고가 없습니다.</p>')+'</div></section>';
+ const list='<section class="sd450-inline-incidents"><h3>올해 사고목록</h3><p>조회 가능한 사고 '+items.length+'건</p><div>'+items.map(i=>'<button type="button" data-sd450-incident="'+E(i.id)+'"><span>'+E(a.dateKey(i))+' / '+(damageBucket(i)==='customer'?'고객 사고':damageBucket(i)==='person'?'대인':damageBucket(i)==='property'?'대물':'기타')+'</span><strong>'+E(i.eventType||'사고유형 미입력')+'</strong></button>').join('')+(items.length?'':'<p>조회 가능한 올해 사고가 없습니다.</p>')+'</div></section>';
  return profile+'<div class="sd450-summary-stats"><b>올해 사고 '+r.count+'건</b><b>현재 미종결 '+open.length+'건</b><b class="'+(r.high?'sd450-high':r.warning?'sd450-warning':'')+'">위험도: '+r.level+'</b>'+(hasOpenUrgent?'<span class="sd450-high">미종결 긴급 관리등급 사고 있음</span>':'')+'</div>'+(!pos(s)?'<small>좌표 확인 필요</small>':'')+list+'<button type="button" class="primary" data-sd450-open="'+E(id)+'">이전 연도 포함 전체 사고목록</button>';
 }
 function injectInfo(){

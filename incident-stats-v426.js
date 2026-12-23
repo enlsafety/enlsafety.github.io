@@ -3,6 +3,7 @@
   'use strict';
   const VERSION='4.8.13-management-points-r140';
   let rememberedKey='',rememberedYear;
+  const bucket=i=>window.ENLDamage.bucket(i);
   const roleNorm=v=>String(v||'')==='final'?'manager':String(v||'');
   const escx=v=>typeof esc==='function'?esc(v):String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
   const canUseStats=u=>!!u&&['safety','manager','executive'].includes(roleNorm(u.role));
@@ -49,16 +50,21 @@
       return '<button type="button"'+a.rankAttr(values,amount)+' data-inc-id="'+escx(i.id)+'"><span>'+a.rankBadge(values,amount)+'<small>'+escx(a.dateKey(i)||'발생일 미입력')+' / '+escx(site)+'</small><strong>'+escx(i.eventType||'사고유형 미입력')+'</strong><small>사고보고서 열기</small></span><b>'+ (amount===null?'금액 미확인':amount.toLocaleString('ko-KR')+'원')+'</b></button>';
     }).join('')+'</div>';
   }
-  function ratioChart(title,person,property,unit){
-    const total=person+property,circ=2*Math.PI*42;
-    const percentage=key=>total?(key==='person'?Math.round(person/total*100):100-Math.round(person/total*100)):0;
-    const slices=[['person','대인',person,'#c84550'],['property','대물',property,'#287caf']];let offset=0;
+  function ratioChart(title,person,property,customer,unit){
+    const total=person+property+customer,circ=2*Math.PI*42;
+    const slices=[['person','대인',person,'#c84550'],['property','대물',property,'#287caf'],['customer','고객',customer,'#178477']];
+    let offset=0,cumulative=0;
+    const shares=new Map(slices.map(([key,,value])=>{
+      const from=cumulative;cumulative+=value;
+      return [key,total?Math.round(cumulative*100/total)-Math.round(from*100/total):0];
+    }));
+    const percentage=key=>shares.get(key);
     const svg=slices.map(([key,label,value,color])=>{const length=total?value/total*circ:0,start=offset;offset+=length;if(!length)return '';return '<circle class="analysis-donut-segment" cx="60" cy="60" r="42" fill="none" stroke="'+color+'" stroke-width="16" stroke-dasharray="'+length+' '+(circ-length)+'" stroke-dashoffset="'+(-start)+'" transform="rotate(-90 60 60)" data-cost-category="'+key+'" role="button" tabindex="0" aria-label="'+label+' 사고 금액 큰 순서로 보기"><title>'+label+' '+percentage(key)+'%</title></circle>';}).join('');
-    return '<section class="analysis-ratio"><h4>'+title+'</h4><div class="analysis-ratio-body"><svg viewBox="0 0 120 120" class="analysis-donut" aria-label="'+title+'"><circle cx="60" cy="60" r="42" fill="none" stroke="#e8eef3" stroke-width="16"/>'+svg+'<text x="60" y="58" text-anchor="middle">'+(total?'대인 / 대물':'자료 없음')+'</text><text x="60" y="75" text-anchor="middle">'+(total?'100%':'—')+'</text></svg><div class="analysis-ratio-legend">'+slices.map(([key,label,value,color])=>'<button type="button" data-cost-category="'+key+'"><span><i style="background:'+color+'"></i>'+label+'</span><strong>'+value.toLocaleString('ko-KR')+unit+'</strong><small>'+(total?percentage(key)+'%':'비율 없음')+'</small></button>').join('')+'</div></div></section>';
+    return '<section class="analysis-ratio"><h4>'+title+'</h4><div class="analysis-ratio-body"><svg viewBox="0 0 120 120" class="analysis-donut" aria-label="'+title+'"><circle cx="60" cy="60" r="42" fill="none" stroke="#e8eef3" stroke-width="16"/>'+svg+'<text x="60" y="58" text-anchor="middle">'+(total?'합계':'자료 없음')+'</text><text x="60" y="75" text-anchor="middle">'+(total?'100%':'—')+'</text></svg><div class="analysis-ratio-legend">'+slices.map(([key,label,value,color])=>'<button type="button" data-cost-category="'+key+'"><span><i style="background:'+color+'"></i>'+label+'</span><strong>'+value.toLocaleString('ko-KR')+unit+'</strong><small>'+(total?percentage(key)+'%':'비율 없음')+'</small></button>').join('')+'</div></div></section>';
   }
   function costPanel(s){
     const n=v=>v.toLocaleString('ko-KR');
-    return '<section class="analysis-card analysis-dashboard-cost"><div class="analysis-cost-layout"><div class="analysis-cost-heading"><div><h3>발생된 피해비용</h3><strong class="analysis-cost-total">'+(s.knownCost?n(s.cost)+'원':'미확인')+'</strong><p>'+s.knownCost+'건 금액 확인</p></div><div class="analysis-cost-breakdown">'+[['person','대인',s.personCost,s.knownPersonCost],['property','대물',s.propertyCost,s.knownPropertyCost]].map(([key,label,amount,known])=>'<button type="button" data-cost-category="'+key+'"><span>'+label+'</span><strong>'+(known?n(amount)+'원':'미확인')+'</strong></button>').join('')+'</div><button type="button" class="analysis-cost-followup" data-cost-unknown><span>추가 확인</span><strong>피해비용 미확인 '+(s.total-s.knownCost)+'건 보기</strong><small>해당 사고보고서에서 금액을 확인할 수 있습니다.</small></button></div><div class="analysis-ratios">'+ratioChart('대인 / 대물 사고 비율',s.person,s.property,'건')+ratioChart('대인 / 대물 사고금액 비율',s.personCost,s.propertyCost,'원')+'</div></div><p class="analysis-ratio-note">사고 비율은 대인과 대물 사고 기준입니다. 금액 비율은 확인된 금액만 반영합니다. 대인이나 대물을 누르면 금액이 큰 순서로 볼 수 있습니다.</p><section class="stats426-drill" data-cost-drill aria-live="polite"></section></section>';
+    return '<section class="analysis-card analysis-dashboard-cost"><div class="analysis-cost-layout"><div class="analysis-cost-heading"><div><h3>발생된 피해비용</h3><strong class="analysis-cost-total">'+(s.knownCost?n(s.cost)+'원':'미확인')+'</strong><p>'+s.knownCost+'건 금액 확인</p></div><div class="analysis-cost-breakdown">'+[['person','대인',s.personCost,s.knownPersonCost],['property','대물',s.propertyCost,s.knownPropertyCost],['customer','고객',s.customerCost,s.knownCustomerCost]].map(([key,label,amount,known])=>'<button type="button" data-cost-category="'+key+'"><span>'+label+'</span><strong>'+(known?n(amount)+'원':'미확인')+'</strong></button>').join('')+'</div><button type="button" class="analysis-cost-followup" data-cost-unknown><span>추가 확인</span><strong>피해비용 미확인 '+(s.total-s.knownCost)+'건 보기</strong><small>해당 사고보고서에서 금액을 확인할 수 있습니다.</small></button></div><div class="analysis-ratios">'+ratioChart('사고 구분별 발생 비율',s.person,s.property,s.customer,'건')+ratioChart('사고 구분별 금액 비율',s.personCost,s.propertyCost,s.customerCost,'원')+'</div></div><p class="analysis-ratio-note">고객 사고는 대인·대물에서 제외해 별도로 집계합니다. 금액 비율은 확인된 금액만 반영합니다. 구분을 누르면 금액이 큰 순서로 볼 수 있습니다.</p><section class="stats426-drill" data-cost-drill aria-live="polite"></section></section>';
   }
   function renderStats(root,u,state={}){
     if(!root)return;
@@ -78,14 +84,15 @@
     root.innerHTML=`<section class="stats426"><header class="panel stats426-head"><h2>사고 대시보드</h2><select id="stats426Year" aria-label="통계 연도">${years.map(y=>`<option value="${y}" ${y===year?'selected':''}>${y}년</option>`).join('')}</select></header>
       <div class="stats426-cards">
         <button type="button" class="stats426-card" data-stats-filter="all"><span>전체 사고</span><b>${n(s.total)}건</b><small>${year}년 / 목록보기</small></button>
-        <button type="button" class="stats426-card" data-stats-filter="person"><span>인명사고</span><b>${n(s.person)}건</b><small>전체의 ${pct(s.person)}% / 목록보기</small></button>
+        <button type="button" class="stats426-card" data-stats-filter="person"><span>대인사고</span><b>${n(s.person)}건</b><small>전체의 ${pct(s.person)}% / 목록보기</small></button>
         <button type="button" class="stats426-card" data-stats-filter="property"><span>대물사고</span><b>${n(s.property)}건</b><small>전체의 ${pct(s.property)}% / 목록보기</small></button>
+        <button type="button" class="stats426-card" data-stats-filter="customer"><span>고객 사고</span><b>${n(s.customer)}건</b><small>전체의 ${pct(s.customer)}% / 목록보기</small></button>
         <article class="stats426-card stats426-cost"><span>피해비용</span><b title="${s.knownCost?n(s.cost)+'원':'미확인'}">${s.knownCost?compactCost:'미확인'}</b><small>상세금액은 아래에</small></article>
       </div>
       ${window.ENLManagementPoints?.html(window.ENLManagementPoints.build(all,year),{ready:window.enlIncidentServerReady?.()===true})||''}
       <section id="stats426Drill" class="stats426-drill" aria-live="polite"></section>
       <section class="incident-analysis analysis-dashboard-details" aria-label="사고 종합 현황">
-        <div class="analysis-dashboard-context"><div><h3>${year}년 사고 종합 현황</h3><p>전체 사업장의 최초사고보고 기준이며 과거사고 입력을 포함합니다. 지도는 기존 사업장 분포 기준을 유지합니다.</p><p>피해비용은 입력된 대인 진료비와 대물 복구 예상비용의 합계입니다. 미확인 금액은 제외하며 최종 확정 손실액은 아닙니다.</p></div><button type="button" data-stats-filter="unresolved">미종결 ${n(unresolved)}건 보기</button></div>
+        <div class="analysis-dashboard-context"><div><h3>${year}년 사고 종합 현황</h3><p>전체 사업장의 최초사고보고 기준이며 과거사고 입력을 포함합니다. 지도는 기존 사업장 분포 기준을 유지합니다.</p><p>피해비용은 고객 사고를 포함한 진료비와 복구 예상비용의 합계입니다. 미확인 금액은 제외하며 최종 확정 손실액은 아닙니다.</p></div><button type="button" data-stats-filter="unresolved">미종결 ${n(unresolved)}건 보기</button></div>
         ${costPanel(s)}
         <p class="analysis-sync" role="status">${window.enlIncidentServerReady?.()===true?'현재 동기화된 저장 자료 기준입니다.':'최신 서버 자료 확인 전입니다. 연결 상태에 따라 이전 자료가 표시될 수 있습니다.'}</p>
         ${s.total?'':'<p class="analysis-empty">선택한 연도의 사고보고가 없습니다.</p>'}
@@ -94,19 +101,20 @@
     if(['manager','executive'].includes(roleNorm(u.role))){
       for(const card of root.querySelectorAll('[data-stats-filter]')){
         const type=card.dataset.statsFilter;
-        card.readerReportIds=s.rows.filter(i=>type==='all'||(type==='unresolved'?i.status!=='closed':i.category===type)).map(i=>i.id);
+        card.readerReportIds=s.rows.filter(i=>type==='all'||(type==='unresolved'?i.status!=='closed':bucket(i)===type)).map(i=>i.id);
       }
     }
     const y=root.querySelector('#stats426Year');
     y.onchange=()=>renderStats(root,u,{year:y.value});
     root.querySelectorAll('[data-stats-filter]').forEach(b=>b.addEventListener('click',()=>{
       const k=b.dataset.statsFilter;
-      if(k==='person')return showDrill(root,u,s,`${year}년 인명사고`,i=>i.category==='person');
-      if(k==='property')return showDrill(root,u,s,`${year}년 대물사고`,i=>i.category==='property');
+      if(k==='person')return showDrill(root,u,s,`${year}년 대인사고`,i=>bucket(i)==='person');
+      if(k==='customer')return showDrill(root,u,s,`${year}년 고객 사고`,i=>bucket(i)==='customer');
+      if(k==='property')return showDrill(root,u,s,`${year}년 대물사고`,i=>bucket(i)==='property');
       if(k==='unresolved')return showDrill(root,u,s,`${year}년 미종결 사고`,i=>i.status!=='closed');
       showDrill(root,u,s,`${year}년 전체 사고`);
     }));
-    const openCost=category=>showDrill(root,u,s,`${year}년 ${category==='person'?'대인':'대물'} 사고`,i=>i.category===category,{target:root.querySelector('[data-cost-drill]'),costs:true});
+    const openCost=category=>showDrill(root,u,s,`${year}년 ${category==='customer'?'고객':category==='person'?'대인':'대물'} 사고`,i=>bucket(i)===category,{target:root.querySelector('[data-cost-drill]'),costs:true});
     root.querySelectorAll('[data-cost-category]').forEach(b=>{b.addEventListener('click',()=>openCost(b.dataset.costCategory));if(b.tagName.toLowerCase()==='circle')b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openCost(b.dataset.costCategory)}})});
     root.querySelectorAll('[data-cost-unknown]').forEach(b=>b.addEventListener('click',()=>showDrill(root,u,s,`${year}년 피해비용 미확인 사고`,i=>a.cost(i)===null,{target:b.closest('.analysis-card').querySelector('[data-missing-drill],[data-cost-drill]'),costs:true})));
     window.ENLManagementPoints?.mount(root);

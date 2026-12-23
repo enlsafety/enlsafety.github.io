@@ -29,6 +29,7 @@ async function register(browser, category) {
   await p.evaluate(()=>{window.enlCommitOrNotify=async record=>{window.qaSaved=structuredClone(record);return true;};});
   await p.locator(pdf?'[data-field-task="accident_report"]':'[data-shell-view="report"]').click();
   await p.locator('button[data-report-type="'+category+'"]').click();
+  await p.locator('#damageGeneral410').check();
   if(!pdf)await p.locator('#reportSite').selectOption('s01');
   const values={occurredDate410:'2026-11-03',occurredTime410:'13:20',incidentPlace410:'검수 현장',workAction410:'운전',incidentHow410:'접촉',immediateAction:'정지'};
   Object.assign(values,pdf?{injuredName:'가상 작업자',injuryDetail410:'찰과상'}:{damagedItem410:'시설',damageDetail410:'파손'});
@@ -49,6 +50,7 @@ async function register(browser, category) {
   if(pdf)await unknown.check();else await time.fill('00:00');
   const submit=p.locator('#unifiedReportForm button[type=submit]');
   await submit.click();
+  for(let n=0;n<60&&!dialogs.length;n++)await p.waitForTimeout(50);
   assert.match(dialogs.at(-1),/현장 첨부자료를 1개 이상/);
   await p.locator('#incidentPhotoInput').setInputFiles({name,mimeType:pdf?mime:'text/plain',buffer:bytes});
   await p.waitForFunction(()=>document.querySelector('#incidentPhotoBtn').getAttribute('aria-invalid')==='false');

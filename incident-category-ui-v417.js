@@ -11,7 +11,7 @@
   }
   function addCategoryBadge(target,i){
     if(!target||!i)return;
-    if(target.closest('[data-safety-inc]')&&window.enlIncidentListCategory?.(i)==='customer'){
+    if(window.enlIncidentListCategory?.(i)==='customer'){
       if(target.querySelector('.p-customer'))return;
       target.querySelector('.p-person,.p-property')?.remove();
       target.insertAdjacentHTML('afterbegin','<span class="pill p-customer">고객 사고</span>');

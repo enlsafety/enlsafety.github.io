@@ -62,7 +62,7 @@
       </div></section>`;
     }
     const d=i.reportDetails||{},c=i.corrective||{},person=String(i.category||'')==='person';
-    const worker=person?[d.injuredName||i.injuredName||'',d.job||i.job||''].filter(Boolean).join(' · '):[d.workerName||'',d.job||i.job||''].filter(Boolean).join(' · ');
+    const worker=d.damageParty==='customer'?person?window.ENLDamage.impact(i):[window.ENLDamage.impact(i),d.workerName&&'작업자 '+d.workerName,d.job||i.job].filter(Boolean).join(' · '):person?[d.injuredName||i.injuredName||'',d.job||i.job||''].filter(Boolean).join(' · '):[d.workerName||'',d.job||i.job||''].filter(Boolean).join(' · ');
     const causeStatus=d.causeAnalysisStatus==='investigating'?'조사 중 · 원인 미확정':d.causeAnalysisStatus==='analyzed'?'분석 완료':'원인분석 상태 미기록';
     const cause=[
       '분석상태: '+causeStatus,
@@ -73,7 +73,7 @@
     const plan=c.planDetail||d.preventionPlan||'-';
     return `${erpInfo}<section class="official439-box"><h3>법정 사고기록</h3><div class="official439-grid">
       <div><b>사업장</b><span>${esc(site(i.siteId))}</span></div>
-      <div><b>근로자 인적사항</b><span>${esc(worker||'-')}</span></div>
+      <div><b>${d.damageParty==='customer'?'고객 피해':'근로자 인적사항'}</b><span>${esc(worker||'-')}</span></div>
       <div><b>재해 발생 일시</b><span>${esc(occurrenceText(i))}</span></div>
       <div><b>재해 발생 장소</b><span>${esc(d.place||'-')}</span></div>
       <div><b>재해 발생 원인 및 과정</b><span>${esc([cause,process].filter(Boolean).join('\n')||'-')}</span></div>

@@ -17,9 +17,10 @@ function signDocument(d:any,hqUpload=false){
  const leave:Record<string,string>={none:'휴업 없음',under3:'3일 미만','3plus':'3일 이상',longterm:'장기치료·중상 가능',unknown:'확인 중',fatal:'사망'};
  const timeUnknown=d.occurrenceTimeKnown===false||d.historicalImport?.occurrenceTimeKnown===false||d.historicalTransfer?.occurredTimeKnown===false;
  const fields=[
-  ['발생 일시',d.occurredAt],['사고 구분',person?'대인':d.category==='property'?'대물':''],
+  ['발생 일시',d.occurredAt],['사고 구분',r.damageParty==='customer'?'고객 사고':person?'대인':d.category==='property'?'대물':''],
   ['사고 유형',d.eventType],['장소',r.place],['보고자',d.historicalImport?.originalReporterName||d.historicalTransfer?.originalReporterName||d.reporterName],
   ['담당 기안자',d.pastReport?.drafterName],['담당 안전관리자',d.pastReport?.safetyManagerName],
+  ...(r.damageParty==='customer'?[[person?'피해 고객 수':'파손 수량',String(r.customerCount)+(person?'명':'개')]]:[]),
   [person?'부상자':'작업자',person?r.injuredName||d.injuredName:r.workerName],['담당 업무',r.job||d.job],
   ['작업 내용',r.workAction],['사고 개요',d.summary],['사고 경위',r.incidentHow||r.incidentContent||r.generatedSummary],
   ['피해 대상',r.damagedItem],['피해 내용',r.damageDetail||r.injuryDetail],['진단명',r.diagnosis],['의사 소견',r.doctorOpinion],

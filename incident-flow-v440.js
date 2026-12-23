@@ -102,7 +102,7 @@
     const property=form.dataset.reportType==='property';
     const worker=form.querySelector('#propertyWorker410');if(worker){worker.required=false;const sp=worker.closest('label')?.querySelector('span');if(sp)sp.textContent='작업자 성명 (확인된 경우)'}
     const immediateIds=['reportSite','occurredDate410','occurredTime410','incidentPlace410','eventType','workAction410','incidentHow410','immediateAction'];
-    if(property)immediateIds.push('damagedItem410','damageDetail410');else immediateIds.push('injuredName','injuryDetail410');
+    if(property)immediateIds.push('damagedItem410','damageDetail410');else {immediateIds.push('injuryDetail410');if(!form.querySelector('#damageCustomer410:checked'))immediateIds.push('injuredName');}
     immediateIds.forEach(id=>{const el=form.querySelector('#'+id);if(el){el.required=el.dataset.allowExistingBlank!=='1';fieldState(el)}});
     const head=form.querySelector('.section-head');
     if(head&&!form.querySelector('.wf440-sla')){

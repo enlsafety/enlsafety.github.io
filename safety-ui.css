@@ -480,3 +480,22 @@ dialog.draft-resume-dialog{position:fixed;inset:0;box-sizing:border-box;width:mi
 .prevention-stage-filters button:hover,.prevention-stage-filters button:focus-visible{outline:2px solid #5293bd;outline-offset:1px}
 .prevention-stage-filters b{white-space:nowrap}
 @media(max-width:600px){.prevention-stage-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.prevention-stage-filters button{padding:6px;font-size:13px;word-break:keep-all}}
+
+/* Section 3. Two mutually exclusive choices stay visible at phone widths. */
+#unifiedReportForm .report410-damage tr[hidden]{display:none!important}
+#unifiedReportForm .damage-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#unifiedReportForm .damage-choices label{display:flex;align-items:center;justify-content:center;min-height:48px;gap:7px;padding:4px;border:1.5px solid #b8cbdc;border-radius:10px;background:#f6faff;color:#264969;cursor:pointer;font-size:16px;font-weight:750;word-break:keep-all}
+#unifiedReportForm .damage-choices label:last-child{border-color:#e3adae;color:#a32232;background:#fff8f8}
+#unifiedReportForm .damage-choices label:has(:checked){background:#175e92;color:white;border-color:#175e92}
+#unifiedReportForm .damage-choices label:last-child:has(:checked){background:#ae2938;color:white;border-color:#ae2938}
+#unifiedReportForm .damage-choices label:focus-within{outline:3px solid #80b4db;outline-offset:1px}
+#unifiedReportForm .damage-choices input[type=radio]{appearance:auto!important;width:18px!important;min-width:18px!important;height:18px!important;min-height:0!important;padding:0!important;flex:none;margin:0!important;accent-color:#143c5a;box-shadow:none!important}
+#unifiedReportForm .damage-amount{display:flex;align-items:center;gap:8px}
+#unifiedReportForm .damage-amount input{max-width:190px;min-width:0}
+@media(max-width:430px){
+ #unifiedReportForm .damage-choices{gap:5px}
+ #unifiedReportForm .damage-choices label{font-size:14px;gap:4px;padding:2px}
+}
+#unifiedReportForm .report410-damage .damage-choices label:first-child:not(:has(:checked)) span{color:#264969!important}
+#unifiedReportForm .report410-damage .damage-choices label:has(:checked) span{color:white!important}
+#unifiedReportForm .report410-damage .damage-amount input{max-width:190px!important}

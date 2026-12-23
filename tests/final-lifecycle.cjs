@@ -66,6 +66,7 @@ async function fixture({hubNotices=false,fetchMock}={}){
  vm.runInContext(read('risk-flow.js'),ctx);
  ctx.riskTemplates=JSON.parse(read('edge-functions/enl-incident-sync-v411/risk-templates.json'));
  vm.runInContext(stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/risk-assessment.ts').replace(/^import .*;\r?\n/gm,'').replace(/export /g,'')),ctx);
+ vm.runInContext(read('edge-functions/enl-incident-sync-v411/incident-damage.js'),ctx);
  vm.runInContext(read('edge-functions/enl-incident-sync-v411/analysis-target-policy.js'),ctx);
  vm.runInContext(stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/analysis-targets.ts').replace(/^import .*;\r?\n/gm,'').replace(/export /g,'')),ctx);
  vm.runInContext('{'+stripTypeScriptTypes(read('edge-functions/enl-incident-sync-v411/storage-usage.ts').replace(/export /g,''))+'globalThis.storageUsageRequest=storageUsageRequest;}',ctx);

@@ -16,6 +16,7 @@ async function setup(engine){
     window.nowISO=()=>new Date().toISOString();window.computePriority=()=> 'normal';window.computeLegalReview=()=>false;
     window.saveData=()=>{};window.enlCommitOrNotify=async i=>{const n=data.incidents.findIndex(x=>x.id===i.id);if(n<0)data.incidents.unshift(i);else data.incidents[n]=i;return true};window.uid=()=> 'qa-id';
   });
+  await page.addScriptTag({content:fs.readFileSync('incident-damage.js','utf8')});
   await page.addScriptTag({content:fs.readFileSync('report-v410.js','utf8')});
   return {browser,page};
 }
@@ -44,6 +45,7 @@ async function setup(engine){
       await detail.focus();assert.equal(await detail.inputValue(),'');await detail.blur();assert.equal(await detail.inputValue(),'사후 보완 예정');
       await cost.fill('0');
 
+      await page.locator('#damageGeneral410').check();
       const fill={occurredDate410:'2026-10-01',occurredTime410:'13:20',incidentPlace410:'3번홀 카트도로',workAction410:'작업차량 이동 중',incidentHow410:'회전 중 지주와 접촉',immediateAction:'차량 정지 후 현장 통제',damagedItem410:'홀맵 지주',damageDetail410:'지주 하단부 찌그러짐'};
       for(const [id,val] of Object.entries(fill))await page.locator('#'+id).fill(val);
       await page.evaluate(()=>window.incidentPhotos=[{name:'현장.png',mime:'image/png',path:'qa/scene.png'}]);

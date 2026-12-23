@@ -1,3 +1,4 @@
+import './incident-damage.js';
 import {inboxAction} from './approval-inbox.ts';
 import {passwordFlow} from "./incident-password.ts";
 import {talkAction,advanceTalk} from './incident-talk.ts';
@@ -516,8 +517,9 @@ Deno.serve(async(req:Request)=>{
       const verified=await verifyActor(sql,body,true);
       if(!verified)return json({ok:false,message:"auth_proof_required"},403);
       const sites=await sql`select site_id,site_name,site_type,region,address,regular_count,daily_count,total_count,manager_name,part_name,clerk_name,active,start_date,to_jsonb(enl_site_master)->>'contract_end_date' as contract_end_date,to_jsonb(enl_site_master)->>'contract_period' as contract_period from public.enl_site_master order by site_name`;
-      const metrics=await sql`select site_id as "siteId",payload->>'occurredAt' as "occurredAt",payload->>'status' as status,payload->>'category' as category,payload->>'priority' as priority,payload->>'severity' as severity,payload->'potentialMajor' as "potentialMajor",payload->>'recordMode' as "recordMode",payload->'historicalTransfer'->>'mode' as "transferMode",payload->'historicalImport'->'enabled' as "historicalEnabled" from public.enl_incident_active where not (coalesce(payload->'bulkInvalidation'->>'active','false')='true' and coalesce(payload->'historicalOrigin'->>'batchId','')<>'' and coalesce(payload->'historicalOrigin'->>'candidateId','')<>'' and coalesce(payload->'externalInitialApproval'->>'state','') in ('verified','unverifiable'))`;
-      return json({ok:true,sites,metrics:metrics.map((i:any)=>({...i,historicalTransfer:{mode:i.transferMode},historicalImport:{enabled:i.historicalEnabled===true}}))});
+      const metrics=await sql`select site_id as "siteId",payload->>'occurredAt' as "occurredAt",payload->>'status' as status,payload->>'category' as category,
+        jsonb_build_object('damageParty',payload#>>'{reportDetails,damageParty}','injuredName',coalesce(nullif(payload#>>'{reportDetails,injuredName}',''),payload->>'injuredName'),'job',coalesce(nullif(payload#>>'{reportDetails,job}',''),payload->>'job'),'damagedItem',coalesce(nullif(payload#>>'{reportDetails,damagedItem}',''),payload->>'damagedItem')) as "reportDetails",payload->>'priority' as priority,payload->>'severity' as severity,payload->'potentialMajor' as "potentialMajor",payload->>'recordMode' as "recordMode",payload->'historicalTransfer'->>'mode' as "transferMode",payload->'historicalImport'->'enabled' as "historicalEnabled" from public.enl_incident_active where not (coalesce(payload->'bulkInvalidation'->>'active','false')='true' and coalesce(payload->'historicalOrigin'->>'batchId','')<>'' and coalesce(payload->'historicalOrigin'->>'candidateId','')<>'' and coalesce(payload->'externalInitialApproval'->>'state','') in ('verified','unverifiable'))`;
+      return json({ok:true,sites,metrics:metrics.map(({reportDetails,...i}:any)=>({...i,category:(globalThis as any).ENLDamage.bucket({...i,reportDetails}),historicalTransfer:{mode:i.transferMode},historicalImport:{enabled:i.historicalEnabled===true}}))});
     }
 
     if(action==="approval_roster_legacy_disabled"){

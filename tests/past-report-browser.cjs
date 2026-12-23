@@ -14,6 +14,7 @@ const {tab}=require('./field-entry-table-browser.cjs');
     await p.locator('[data-shell-view="report"]').click();
     assert.equal(await p.locator('[data-hist449]').count(),0);
     await p.locator('button[data-report-type="'+category+'"]').click();
+    await p.locator('#damageGeneral410').check();
     const leave=p.locator('#leaveEstimate');
     if(category==='person'){
      assert.equal(await leave.inputValue(),'');
@@ -64,7 +65,7 @@ const {tab}=require('./field-entry-table-browser.cjs');
      assert.equal(signals.shorter,false);assert.equal(signals.property,'');assert.match(signals.legacy,/value="longterm"/);
     }
     assert.equal(saved.status,'reported');assert.equal(saved.approvedAt,null);
-    const html=await p.evaluate(i=>[enlExecutiveSummaryHtml(i),ENLApprovalSheet.render(i),enlCumulativeReportHtml(i)],saved);
+    const html=await p.evaluate(i=>[enlExecutiveSummaryHtml(i),ENLApprovalSheet.render({...i,corrective:{status:"approved"}}),enlCumulativeReportHtml(i)],saved);
     for(const doc of [html[0],html[2]]){assert.match(doc,/담당 기안자/);assert.match(doc,/담당 안전관리자/);}
     for(const doc of html){assert.match(doc,/가상 기안자/);assert.match(doc,/가상 안전관리자/);}
    }

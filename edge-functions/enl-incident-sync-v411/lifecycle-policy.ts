@@ -60,10 +60,19 @@ const stampKeys = ['approvedBy','approvedAt','closedAt','registeredAt','reporter
 const envelopeKeys = ['_syncBaseVersion','_syncVersion','_syncMutationId','updatedAt','lastModifiedBy','lastModifiedRole','lastModifiedPosition','lastModifiedAt'];
 const workflowKeys = ['corrective','reportWorkflow','reviewHistory','lifecycleHistory','safetyNote','priority','prioritySource','prioritySetBy','prioritySetAt','legalReview'];
 function reportFacts(i:any){const x=structuredClone(i||{});for(const k of [...managedKeys,...stampKeys,...envelopeKeys,...workflowKeys,'status'])delete x[k];return x;}
+function checkDamage(prev:any,next:any){
+  const d=next.reportDetails||{},old=prev?.reportDetails||{};
+  if(d.damageParty===undefined&&old.damageParty===undefined&&d.customerCount===undefined)return;
+  if(d.damageParty==='customer'){
+    if(!['person','property'].includes(next.category)||!Number.isSafeInteger(d.customerCount)||d.customerCount<1)fail('invalid_customer_count',400);
+    if(next.category==='property'&&!text(d.damagedItem))fail('missing_customer_item',400);
+  }else if(d.damageParty!=='general'||d.customerCount!=null)fail('invalid_damage_party',400);
+}
 export function validateLifecycle(prev:any,next:any,actor:any,now:string){
   if(!['field','worker','safety'].includes(actor.role))fail('forbidden',403);
   if(actor.role!=='safety'&&text(next.siteId)!==text(actor.siteId))fail('site_forbidden',403);
   if(prev&&text(prev.siteId)!==text(next.siteId))fail('incident_site_locked');
+  checkDamage(prev,next);
   if(!prev){
     normalizeCause(null,next,actor,now);
     if(next.recordMode||next.historicalImport||next.historicalOrigin||next.historicalTransfer)fail('historical_transfer_retired',410);
@@ -181,7 +190,7 @@ export function correctedIncident(prev:any,changes:any,reason:string,actor:any,n
   if(!text(reason)||text(reason).length>2000)fail('revision_reason_required',400);
   const allowed=new Set(['safetyNote','summary','occurredAt','eventType','category','injuredName','injuredAge','injuredGender','injuredPart','injuryType','job','severity','potentialMajor','leaveEstimate','immediateAction','reportDetails','photos','corrective',...(prev.pastReport?['pastReport']:[]),...(historical?['historicalImport']:[])]);
   const correctiveAllowed=new Set(['planDetail','ownerName','dueDate','actionDetail','actionDate','actionOwner','additionalNotes','afterPhotos']);
-  const historicalDetails=new Set(['place','workAction','incidentHow','environmentCause','behaviorCause','injuredName','workerName','job','injuryDetail','diagnosis','doctorOpinion','medicalCost','medicalCostPending','medicalCostDetail','repairCost','repairCostPending','repairCostDetail','damagedItem','damageDetail','preventionPlan','specialNote','causeAnalysisStatus','causeAnalysisNote']);
+  const historicalDetails=new Set(['damageParty','customerCount','place','workAction','incidentHow','environmentCause','behaviorCause','injuredName','workerName','job','injuryDetail','diagnosis','doctorOpinion','medicalCost','medicalCostPending','medicalCostDetail','repairCost','repairCostPending','repairCostDetail','damagedItem','damageDetail','preventionPlan','specialNote','causeAnalysisStatus','causeAnalysisNote']);
   const historicalMeta=new Set(['originalReporterName','erpApprovalRef','erpApprovalDate','existingActionNote','additionalActionNote','existingActionStatus']);
   const next=structuredClone(prev),diff:any[]=[];
   if(!changes||typeof changes!=='object'||Array.isArray(changes))fail('invalid_changes',400);
@@ -251,6 +260,7 @@ export function correctedIncident(prev:any,changes:any,reason:string,actor:any,n
       for(const [k,v] of Object.entries(value)){if(!correctiveAllowed.has(k))fail('revision_field_forbidden',400);if(!equal(prev.corrective[k],v)){diff.push({field:'corrective.'+k,before:prev.corrective[k]??null,after:v});next.corrective[k]=v;}}
     }else if(!equal(prev[key],value)){diff.push({field:key,before:prev[key]??null,after:value});next[key]=value;}
   }
+  checkDamage(prev,next);
   if(changes.summary!==undefined&&prev.summary===prev.reportDetails?.generatedSummary){
     next.reportDetails={...next.reportDetails,generatedSummary:next.summary};
     const detailDiff=diff.find(d=>d.field==='reportDetails');if(detailDiff)detailDiff.after=next.reportDetails;

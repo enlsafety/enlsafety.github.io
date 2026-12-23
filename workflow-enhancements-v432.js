@@ -38,6 +38,7 @@
     if(!i)return '미입력';
     const d=i.reportDetails||{};
     if(String(i.category||'')==='property')return txt(d.workerName||d.propertyWorker||i.workerName)||'미입력';
+    if(d.damageParty==='customer')return window.ENLDamage.impact(i);
     return txt(d.injuredName||i.injuredName)||'미입력';
   }
   function subjectWithJob(i){

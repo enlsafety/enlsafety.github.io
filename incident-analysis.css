@@ -234,3 +234,16 @@
  .stats426 .analysis-dashboard-context p+p {margin-top:4px}
 
 }
+
+.safety-ui #app .incident-overview [data-stats-filter="customer"]{--card-color:#178477;--card-tint:#ebfaf6;--tile:#d8f2e9;--glyph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23146562' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='10' cy='7' r='4'/%3E%3Cpath d='M2 21v-2a7 6 0 0 1 12-4M17 11l1.7 3.4 3.8.5-2.8 2.7.7 3.8-3.4-1.8-3.4 1.8.7-3.8-2.8-2.7 3.8-.5z'/%3E%3C/svg%3E")}
+[data-cost-category="customer"]{--category-color:#178477;--category-ink:#115f54;--category-tint:#ebfaf6}
+@media(min-width:901px){
+ .safety-ui #app .incident-overview .stats426-cards{gap:9px}
+ .safety-ui #app .incident-overview .stats426-card{grid-template-areas:"label icon" "value icon" "meta meta";min-height:92px;gap:1px}
+}
+@media(max-width:900px){
+ .safety-ui #app .incident-overview .stats426-cost{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;min-height:50px}
+ .safety-ui #app .incident-overview .stats426-cost>*{margin:0}
+}
+@media(min-width:1101px){.analysis-strategy .analysis-kpis{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(max-width:1100px){.analysis-strategy .analysis-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.analysis-strategy .analysis-kpis article:last-child{grid-column:1/-1}}

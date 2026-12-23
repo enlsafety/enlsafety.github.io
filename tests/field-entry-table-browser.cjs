@@ -22,6 +22,7 @@ async function tab(browser,width,role,dataset=cases,seedSession=true){
   const records=dataset.map(i=>role==='field' && i.id==='sample-1'
     ? {...i,corrective:{status:'planned',planDetail:'작업 전 이동 구역을 확인합니다.',actionOwner:'검수 소장',planAt:'2026-10-23T00:00:00Z'}}
     : i);
+  const drafts=new Map();
   await c.route('**/*',async route=>{
     const req=route.request(),url=new URL(req.url());
     if(url.origin===origin){
@@ -32,6 +33,11 @@ async function tab(browser,width,role,dataset=cases,seedSession=true){
     // Never forward a request to the real service, including reports, mail and push.
     const action=req.method()==='POST'?req.postDataJSON()?.action:'';
     const data={ok:true,drafts:[],epoch:1,incidents:dataset,sites,metrics:dataset,inquiries:[],count:0,users:[actor],readers:[]};
+    if(action==='draft_save'||action==='draft_get'){
+      const {id,kind,siteId,reportId,content,revision}=req.postDataJSON();
+      if(action==='draft_save')drafts.set(id,{id,kind,siteId,reportId,content,revision:revision+1,state:'active'});
+      return route.fulfill({json:{ok:true,draft:drafts.get(id)}});
+    }
     if(action==='export_snapshot')data.incident=dataset.find(i=>i.id===req.postDataJSON().incidentId);
     if(action==='export_completed')data.generated=true;
     if(action==='final_document'){data.incident=cases[2];data.documentNumber='검수-2026-001';}

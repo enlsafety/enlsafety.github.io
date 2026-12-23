@@ -91,6 +91,7 @@
     el.closest('[data-report410-picker]')?.classList.toggle('has-value',!!el.value);
    }
    if(type){const restored=(content.files||[]).map(a=>Object.hasOwn(a,'original')?initialPhotos[a.original]:a).filter(Boolean);if(type==='action')actionPhotos=restored;else incidentPhotos=restored;renderPhotoThumbs(type);}
+   form.dispatchEvent(new Event("enl-draft-restored"));
    form._draftIncidentId=row.reportId;window.enlRefreshRequiredFields453?.();changed++;restoring=false;
   }
   function capture(files){
@@ -169,7 +170,7 @@
     }else{form._draftIncidentId=row.reportId;base=snapshot();}
     ready=true;status.textContent=row.revision?'서버 초안을 불러왔습니다.':'작성 내용은 계정에 자동 임시저장됩니다.';
    }catch(e){form._draftIncidentId=row.reportId;base=snapshot();ready=true;status.textContent=explain(e);}
-   finally{locked.forEach(({el,disabled})=>el.disabled=disabled);}
+   finally{locked.forEach(({el,disabled})=>el.disabled=disabled);form.dispatchEvent(new Event("enl-draft-restored"));}
    if(dirty)flush().catch(()=>{});
   })();
   for(const event of ['input','change'])form.addEventListener(event,e=>{if(e.target.matches('input,textarea,select'))capture()});
