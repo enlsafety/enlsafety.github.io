@@ -2,7 +2,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict'),{stripTypeScriptTypes}=require('node:module'),{fixture}=require('./final-lifecycle.cjs');
 const migration=fs.readFileSync('supabase/migrations/20261030065258_first_incident_view_push.sql','utf8');
 async function setup(f){
- await f.db.exec(`alter table enl_hq_users add column email text,add column push_enabled boolean default true,add column email_enabled boolean default true;alter table enl_site_personnel add column email text,add column push_enabled boolean default true,add column email_enabled boolean default true;
+ await f.db.exec(`alter table enl_hq_users add column if not exists email text,add column push_enabled boolean default true,add column email_enabled boolean default true;alter table enl_site_personnel add column if not exists email text,add column push_enabled boolean default true,add column email_enabled boolean default true;
  create table enl_push_subscriptions(id bigint generated always as identity primary key,user_id text,endpoint text unique,p256dh text,auth text,role text,preferences jsonb,updated_at timestamptz,last_seen_at timestamptz,user_name text,user_position text,site_id text,user_agent text,created_at timestamptz);
  create table enl_push_deliveries(event_id bigint,subscription_id bigint,delivered_at timestamptz,last_attempt_at timestamptz,last_status int,last_error text,primary key(event_id,subscription_id));
  create table enl_push_config(id int,vapid_public_key text,vapid_private_key text,vapid_subject text,internal_token text);insert into enl_push_config values(1,'test','test','test','test-only');

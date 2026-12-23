@@ -182,7 +182,7 @@ body.safety-ui {background:var(--canvas);color:var(--ink)}
 .safety-ui #app .hf452-late,.safety-ui #app .hf452-error {color:var(--red);background:var(--rose)}
 .safety-ui #app :is(#prev429Reject,.btn-reject) {color:var(--red);border-color:#e5b6bf;background:var(--rose)}
 .safety-ui #app :is(.prev429-field,.wf412-inq-body,.hf452-pre,.report410-record-row) {line-height:1.6}
-.safety-ui #app :is(.report410-history,.hf452-history,.enl-approval486-reads) {border-color:var(--rule);border-radius:9px;background:#f6f9fc}
+.safety-ui #app :is(.report410-history,.hf452-history) {border-color:var(--rule);border-radius:9px;background:#f6f9fc}
 .safety-ui #app .report410-history summary {padding-block:9px;color:var(--blue)}
 .safety-ui #app .exec-queue-action {color:var(--blue);background:var(--sky)}
 .safety-ui #app :is([data-official439-excel],.official439-btn) {background:#edf7f2;color:#17664e;border-color:#bdddcf;border-radius:9px}
@@ -276,7 +276,19 @@ body.safety-ui {background:var(--canvas);color:var(--ink)}
 .safety-ui #app .shell411-nav .enl424-nav-count {box-sizing:border-box;min-width:26px;height:26px;padding:0;border-radius:999px;font:800 10px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .safety-ui #app .shell411-nav.reader-nav {flex-wrap:wrap}
 .safety-ui #app .shell411-nav.reader-nav button:has(>.enl424-nav-count) {padding-right:23px}
-.safety-ui #app :is([data-stats-filter],[data-safety-status]):has(>.enl424-nav-count)::before {visibility:hidden}
+/* The title owns the unread count. The pictogram keeps its own space. */
+.safety-ui #app :is([data-stats-filter],[data-safety-status])>span:first-of-type:has(>.enl424-nav-count) {
+  min-width:0;gap:7px;white-space:normal;word-break:keep-all;overflow-wrap:anywhere;
+}
+.safety-ui #app [data-stats-filter="unresolved"]{display:inline-flex;align-items:center;gap:7px}
+.safety-ui #app :is([data-stats-filter],[data-safety-status]) .enl424-nav-count {
+  position:static;display:inline-flex;align-items:center;justify-content:center;flex:none;box-sizing:border-box;min-width:22px;height:22px;padding:0 4px;
+  margin:0;border:0;border-radius:999px;box-shadow:none;background:#c93434;color:#fff;
+  font:750 11px/1 system-ui,sans-serif;letter-spacing:0;font-variant-numeric:tabular-nums;
+}
+@media(max-width:760px){
+  .safety-ui #app :is([data-stats-filter],[data-safety-status])>span:first-of-type:has(>.enl424-nav-count){padding-right:25px;column-gap:5px}
+}
 @media(min-width:901px) and (max-width:1150px){
   .safety-ui #app .shell411-nav.reader-nav button {font-size:14px;white-space:nowrap;flex-shrink:0;gap:5px}
 }
@@ -302,7 +314,8 @@ body.safety-ui:has(.shell411-safety-home) {overflow-anchor:none}
 .safety-ui #app .won-entry>small {display:none;position:absolute;right:12px;top:50%;transform:translateY(-50%);font-weight:600;color:var(--mute);pointer-events:none}
 .safety-ui #app .won-entry.has-amount>small {display:block}
 .safety-ui #app .wf412-inq.new {border:2px solid #b42335}
-.safety-ui #app :is(.wf412-nav-badge) {position:relative;z-index:8}
+.safety-ui #app [data-wf-inquiry-menu]>.wf412-nav-badge {position:relative;z-index:8}
+.safety-ui #app [data-wf-inquiry-sidebar]>.wf412-nav-badge {padding:0;min-width:0;font-size:0;overflow:hidden}
 .safety-ui #app #prev429PlanForm button[type=submit] {outline:2px solid #b42335;outline-offset:2px}
 
 /* The source remains available on authorized screens without replacing the summary. */
@@ -467,6 +480,7 @@ dialog.draft-resume-dialog{position:fixed;inset:0;box-sizing:border-box;width:mi
 
 /* One notification-dot treatment across navigation, documents and required steps. */
 :root{--enl-alert-dot-color:#d73740;--enl-alert-dot-ring:0 0 0 2px #fff}
+.hub-sidebar [data-wf-inquiry-sidebar]>.wf412-nav-badge,
 :is(.enl424-nav-dot,.org-dot,.org-document-dot,.policy-dot,.policy-document-dot):not(.is-approved),
 .org-state.pending::before,
 .org-flow-step[data-action-state=required]>.org-flow-heading::before,

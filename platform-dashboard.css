@@ -204,7 +204,7 @@
 .hub-worktab{display:flex;align-items:center;flex:none;border:1px solid transparent;border-radius:10px;color:#48617d}
 .hub-worktab.selected{color:#174f98;background:#fff;border-color:#b6d3f0;box-shadow:0 2px 5px #30588112}
 .hub-worktabs .hub-worktab button{display:flex;gap:7px;align-items:center;padding:6px 9px;min-height:32px;border:none;border-radius:8px;background:transparent;color:inherit;line-height:1.35;font-family:inherit;font-size:13px;font-weight:650;white-space:nowrap;cursor:pointer}
-.hub-worktab button>.hub-personal-count,.platform-hub .hub-sidebar button>.hub-personal-count{
+.hub-worktab button>.hub-personal-count{
  display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:23px;height:23px;
  padding:0 5px;box-sizing:border-box;border-radius:20px;color:white;background:#c93434;
  font:800 11px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;margin-left:auto;
@@ -301,8 +301,8 @@
  .incident-overview{grid-template-columns:minmax(0,1fr);grid-template-areas:"title" "cards" "points" "distribution";grid-template-rows:auto auto auto auto;gap:8px}
  .safety-ui #app .incident-overview .stats426-cards{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:5px}
  .safety-ui #app .incident-overview .stats426-card{min-width:0;padding:7px!important;gap:3px}
- .safety-ui #app .incident-overview .stats426-card::before{display:none}
- .safety-ui #app .incident-overview .stats426-card>span:first-of-type{min-height:0;padding:0;word-break:keep-all;line-height:1.3}
+ .safety-ui #app .incident-overview .stats426-card::before{top:8px;right:8px;width:23px;height:23px;background-size:16px}
+ .safety-ui #app .incident-overview .stats426-card>span:first-of-type{min-height:23px;padding:0 26px 0 0;word-break:keep-all;line-height:1.3}
  .safety-ui #app .incident-overview .stats426-card>b{font-size:22px!important}
  .safety-ui #app .incident-overview .stats426-card>small{line-height:1.25;overflow-wrap:anywhere}
  .incident-overview .sd450-map-panel{display:block}
@@ -863,8 +863,6 @@
  .safety-ui #app .main>.shell411-nav.reader-nav button{font-size:clamp(12px,1.65vw,13px);gap:4px;padding:6px 3px;overflow-wrap:anywhere}
  .safety-ui #app .main>.shell411-nav.reader-nav button:has(>.enl424-nav-count){padding-right:25px}
  .safety-ui #app .main>.shell411-nav.reader-nav .enl424-nav-count{top:-3px;right:-1px}
- .safety-ui #app .incident-overview .stats426-card:has(>.enl424-nav-count)>span:first-of-type{padding-right:28px;min-height:24px}
- #app #view .incident-overview .stats426-card>.enl424-nav-count{top:5px;right:4px}
 }
 @media(max-width:600px){
  .safety-ui #app .main:has(>.reader-nav) .incident-overview .stats426-cards{grid-template-columns:repeat(2,minmax(0,1fr))!important}

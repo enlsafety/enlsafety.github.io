@@ -9,20 +9,17 @@
   await wait(()=>typeof enlEditIncidentInReportForm==='function'&&data.incidents.length,'boot');
   if(profile==='visual'){open();return;}
   open();await wait(()=>document.querySelector('[data-approval-sheet]'),'approval sheet');
-  check(!!document.querySelector('[data-hq-readers] .enl-approval486-reads'),'reader and approval rows exist together');
-  check(!!document.querySelector('[data-hq-readers] [aria-busy="true"]'),'slow reader request has visible loading cells');
+  check(!document.querySelector('[data-hq-readers],[data-reader-person]'),'approval sheet has no staff read list');
   check(document.querySelector('[data-approval-sheet]').textContent.includes('기안자 / 제출대기'),'drafter status wording');
   check(document.querySelector('[data-approval-sheet]').textContent.includes('담당 / 승인대기'),'safety status wording');
   check(note()?.open&&note().textContent.includes('이 사고는 기 결재 완료 후 이관된 사고내용입니다.'),'nested historical notice shown');
   const bounds=note().getBoundingClientRect();check(bounds.left>=0&&bounds.right<=innerWidth+1,'notice fits viewport');
   note().querySelector('button').click();check(!note()&&!!document.querySelector('#modalRoot .modal'),'confirm dismisses only nested notice');
-  await wait(()=>document.querySelector('[data-hq-readers]')?.textContent.includes('검수 본사'),'reader response');
-  check(!note(),'reader refresh does not reopen dismissed notice');
-  const n=qa.readRequests;closeModal();open();await wait(()=>document.querySelector('[data-approval-sheet]'),'cached reopening');
-  check(document.querySelector('[data-hq-readers]').textContent.includes('검수 본사'),'cached reader names shown immediately');check(qa.readRequests===n,'reopening reuses response');
+  closeModal();open();await wait(()=>document.querySelector('[data-approval-sheet]'),'reopening');
+  check(!qa.readRequests,'no staff lookup on reopen');
   check(note()?.open,'notice shown again on new opening');note().dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));check(!note()&&!!document.querySelector('#modalRoot .modal'),'escape closes notice only');
-  qa.viewed=true;window.dispatchEvent(new CustomEvent('enl-report-view-saved',{detail:{incidentId:'sample-1'}}));await wait(()=>document.querySelector('[data-hq-readers] time'),'forced refresh after first view');check(qa.readRequests===n+1,'view save refreshes cache');
-  qa.failReads=true;window.dispatchEvent(new CustomEvent('enl-report-view-saved',{detail:{incidentId:'sample-1'}}));await wait(()=>document.querySelector('[data-hq-readers]')?.textContent.includes('확인 불가'),'failed refresh');check(!document.querySelector('[data-hq-readers]')?.textContent.includes('미조회'),'failure never claims unviewed');qa.failReads=false;
+  window.dispatchEvent(new CustomEvent('enl-report-view-saved',{detail:{incidentId:'sample-1'}}));
+  check(!qa.readRequests&&!document.querySelector('[data-hq-readers]'),'no staff lookup after personal read');
   closeModal();let i=data.incidents.find(x=>x.id==='sample-1');i.corrective={status:'submitted',planDetail:'등록 계획',submittedAt:'2026-11-01T00:00:00Z',actionDetail:'등록 조치'};open();await wait(()=>document.querySelector('[data-approval-sheet]'),'completed action open');check(!note(),'both plan and action registered suppress notice');
   closeModal();delete i.pastReport;open();await wait(()=>document.querySelector('[data-approval-sheet]'),'ordinary open');check(!note(),'ordinary accident has no transfer notice');closeModal();
   for(const type of ['property','person']){

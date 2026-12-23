@@ -107,8 +107,8 @@
 .safety-ui #app .incident-overview .stats426-card>span{color:#35516b;font-size:13px}
 @media(min-width:901px){
  .safety-ui #app .incident-overview .stats426-card{display:grid;grid-template-columns:minmax(0,1fr) 44px;grid-template-areas:"label icon" "value value" "meta meta";align-items:center;gap:3px;min-height:108px;padding:10px 12px!important}
- .safety-ui #app .incident-overview .stats426-card::before{grid-area:icon;width:44px;height:44px;border-radius:12px;background-size:30px;margin:0}
- .safety-ui #app .incident-overview .stats426-card>span{grid-area:label}.safety-ui #app .incident-overview .stats426-card>b{grid-area:value}.safety-ui #app .incident-overview .stats426-card>small{grid-area:meta}
+ .safety-ui #app .incident-overview .stats426-card::before{position:static;grid-area:icon;width:44px;height:44px;border-radius:12px;background-size:30px;margin:0}
+ .safety-ui #app .incident-overview .stats426-card>span:first-of-type{grid-area:label;padding-right:0}.safety-ui #app .incident-overview .stats426-card>b{grid-area:value}.safety-ui #app .incident-overview .stats426-card>small{grid-area:meta}
 }
 @media(prefers-reduced-motion:no-preference){.analysis-cost-list>button,.sd450-ranked-list>button,.analysis-ratio-legend button{transition:border-color .15s,box-shadow .15s}.analysis-cost-list>button:hover,.sd450-ranked-list>button:hover{box-shadow:0 3px 10px #163d6018;border-color:#759dbb}}
 .incident-analysis [data-analysis-section="missing"] tr[data-analysis-rank="1"],.incident-analysis [data-analysis-section="missing"] tr[data-analysis-rank="2"],.incident-analysis [data-analysis-section="missing"] tr[data-analysis-rank="3"]{background:var(--rank-tint)}

@@ -10,7 +10,7 @@
  function date(value){
   if(!value||!Number.isFinite(Date.parse(value)))return '';
   const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(value)).map(x=>[x.type,x.value]));
-  return {short:p.month+'.'+p.day+' '+p.hour+':'+p.minute,full:p.year+'.'+p.month+'.'+p.day+' '+p.hour+':'+p.minute};
+  return {full:p.year+'.'+p.month+'.'+p.day+' '+p.hour+':'+p.minute};
  }
  // Same renderer for the live pad and the tightly cropped image in both outputs.
  function paintInk(canvas,ink,crop=false){
@@ -125,18 +125,10 @@
   .enl-approval486-line .enl-approval486-status{padding:2px}
   .enl-approval486-person .enl-approval486-name{font-size:14px}
  }
- .enl-approval486-reads{display:flex;gap:6px;min-width:0;margin-top:8px}
- .enl-approval486-reads .enl-approval486-group{flex:1}
- .enl-approval486-reads td{height:auto;vertical-align:middle}
- .enl-approval486-reads p{margin:0;padding:7px;color:#586c7d;font-size:12px}
  .enl-approval486-name{display:block;font-weight:600}
  .enl-approval486-status{display:block;color:#687d8f;font-size:11px}
  .enl-approval486-status.done{color:#12876e}.enl-approval486-status.rejected{color:#b23b36}
  .enl-approval486 time{display:block;font-variant-numeric:tabular-nums;white-space:normal}
- .enl-approval486-reads time{color:#5b7184;font-size:10px}
- .enl-approval486-reads .enl-approval486-status{min-height:16px}
- .enl-approval486-reads .enl-reader486-time{display:block;min-height:14px}
- @container (max-width:285px){.enl-approval486-reads .enl-reader486-time{min-height:28px}}
  @media print{
   .enl-approval486-line{--person:32px;--ink:52px;--stamp:14px;flex-wrap:wrap}
   .enl-approval486 .enl-approval486-line th{font-size:12px;padding:4px 2px}
@@ -151,18 +143,17 @@
   .enl-approval486 time{font-size:9px}
  }`;
   const maxColumns=4;
-  const renderCell=(x,readOnly)=>{
+  const renderCell=x=>{
    const d=date(x.at);
-   const verified=!readOnly&&(x.passkey||x.password)&&d&&(x.done||x.rejected);
+   const verified=(x.passkey||x.password)&&d&&(x.done||x.rejected);
    const mark=verified?(x.password?' data-password-mark="true"':' data-passkey-mark="true"'):'';
    const ref=verified&&/^[a-f0-9]{64}$/.test(x.inkRef)?x.inkRef:'';
    const status=verified?(x.rejected?'반려':x.state==='승인'?'승인 · 전자서명':'전자서명 완료'):x.state;
-   const stamp=d&&(readOnly?e(d.short):d.full.split(' ').map(v=>'<span>'+e(v)+'</span>').join(' '));
-   const start='<td '+(readOnly?'data-reader-person':'data-approval-person')+'="'+e(x.id||x.role)+'"'+mark+(x.note?' title="'+e(x.note)+'"':'')+'>';
-   const name='<span class="enl-approval486-name">'+e(x.name||(readOnly?'미지정':'—'))+'</span>';
+   const stamp=d&&d.full.split(' ').map(v=>'<span>'+e(v)+'</span>').join(' ');
+   const start='<td data-approval-person="'+e(x.id||x.role)+'"'+mark+(x.note?' title="'+e(x.note)+'"':'')+'>';
+   const name='<span class="enl-approval486-name">'+e(x.name||'—')+'</span>';
    const badge='<span class="enl-approval486-status '+(x.done?'done':x.rejected?'rejected':'')+'">'+e(status)+'</span>';
    const when=d?'<time datetime="'+e(x.at)+'" title="'+e(d.full)+'" aria-label="'+e(d.full)+'">'+stamp+'</time>':'';
-   if(readOnly)return start+name+badge+'<span class="enl-reader486-time">'+when+'</span></td>';
    const person='<span class="enl-approval486-person">'+(x.duty?'<span class="enl-approval486-duty">'+e(x.duty)+'</span>':'')+name+
     (ref&&x.rejected?'<span class="enl-approval486-reject">반려</span>':'')+'</span>';
    const middle=ref?'<span data-ink-ref="'+ref+'" role="img" aria-label="'+e(status)+'">서명 불러오는 중</span>':badge;
@@ -173,16 +164,10 @@
    const tables=[];
    for(let start=0;start<items.length;start+=maxColumns){
     const row=items.slice(start,start+maxColumns);
-    tables.push('<table aria-label="'+label+'"><thead><tr>'+row.map(x=>'<th scope="col">'+e(x.role)+'</th>').join('')+'</tr></thead><tbody><tr>'+row.map(x=>renderCell(x,name==='readers')).join('')+'</tr></tbody></table>');
+    tables.push('<table aria-label="'+label+'"><thead><tr>'+row.map(x=>'<th scope="col">'+e(x.role)+'</th>').join('')+'</tr></thead><tbody><tr>'+row.map(renderCell).join('')+'</tr></tbody></table>');
    }
    return '<div class="enl-approval486-group" data-approval-group="'+name+'" style="--approval-cols:'+Math.min(items.length,maxColumns)+'">'+tables.join('')+'</div>';
   }
- function renderReaders(readers){
-  const cells=Array.isArray(readers)?readers.map(u=>({id:u.id,name:u.name,role:u.position||'본사실무자',state:u.loading?'확인 중':u.first_viewed_at?'조회':'미조회',at:u.first_viewed_at,done:!!u.first_viewed_at})):null;
-  const loading=readers===undefined;
-  const body=loading?group(Array.from({length:4},()=>({role:'본사실무자',name:'확인 중',state:'조회 기록 확인 중'})),'readers','본사 실무진 조회 기록 확인 중'):cells?(group(cells,'readers','본사 실무진 최초 조회')||'<p>대상자 없음</p>'):'<p>조회 기록 확인 불가</p>';
-  return '<div class="enl-approval486-reads"'+(loading?' aria-busy="true"':'')+'><div class="enl-approval486-label">조회</div>'+body+'</div>';
- }
  function activeMarks(i){
   const c=i?.corrective,m=i?.officialRecord?.siteSigns;
   if(!Array.isArray(m)||!m.length)return [];
@@ -192,7 +177,7 @@
  }
  function hasRequest(i){return i?.officialRecord?.signRequest?.version+activeMarks(i).length===i?._syncVersion}
  function nextLabel(i){return hasRequest(i)?'동시 서명':'조치 승인'}
- function render(i,users=[],reads){
+ function render(i){
   const c=i.corrective||{},a=i.executiveApproval;
   // Existing approvals always use the immutable roster/signature snapshot.
   // Before the server creates a roster, display layout slots rather than cached accounts.
@@ -225,8 +210,8 @@
   const approver=u=>{const s=!req&&(a?.signatures||[]).find(x=>x.id===u.id&&x.decision==='approve'),r=!req&&a?.state==='rejected'&&a.rejection?.id===u.id?a.rejection:null;return {id:u.id,role:u.position||'경영진',name:u.name||'',state:s?'승인':r?'반려':a?.state==='pending'?'결재대기':'예정',at:s?.at||r?.at,done:!!s,rejected:!!r,inkRef:(s||r)?.inkRef,password:(s||r)?.authentication==='password',passkey:(s||r)?.authentication==='passkey',note:s?.note||r?.note};};
   const decisionCols=Math.min(exec.length,maxColumns)+Math.min(final.length,maxColumns);
   const decisions=decisionCols?'<div class="enl-approval486-decisions" style="--decision-cols:'+decisionCols+'">'+group(exec.map(approver),'executives','경영진 결재')+group(final.map(approver),'president','사장 최종결재')+'</div>':'';
-  return '<section class="enl-approval486" data-approval-sheet aria-label="사고보고 결재란"><div class="enl-approval486-line"><div class="enl-approval486-prep"><div class="enl-approval486-label">결재</div>'+group(first,'origin','사고보고 작성 및 검토')+'</div>'+decisions+'</div><div data-hq-readers>'+renderReaders(reads)+'</div></section>';
+  return '<section class="enl-approval486" data-approval-sheet aria-label="사고보고 결재란"><div class="enl-approval486-line"><div class="enl-approval486-prep"><div class="enl-approval486-label">결재</div>'+group(first,'origin','사고보고 작성 및 검토')+'</div>'+decisions+'</div></section>';
  }
- root.ENLApprovalSheet={render,renderReaders,css,activeMarks,nextLabel,paintInk,inkImage,fillInk};
+ root.ENLApprovalSheet={render,css,activeMarks,nextLabel,paintInk,inkImage,fillInk};
  if(typeof document!=='undefined'&&!document.getElementById('enlApprovalSheet486Css')){const style=document.createElement('style');style.id='enlApprovalSheet486Css';style.textContent=css;document.head.appendChild(style);}
 })(globalThis);

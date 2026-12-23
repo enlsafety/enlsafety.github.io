@@ -27,12 +27,14 @@ const {tab,noOverflow}=require('./field-entry-table-browser.cjs');
    return r.fallback();
   });
   try{
+   await p.waitForLoadState('networkidle');
    await p.evaluate(async()=>{
     await window.enlIncidentPullNow(false);
     document.querySelector('.platform-hub')?.remove();currentView='platform';window.enlRenderApp(currentUser());
    });
-   await p.waitForSelector('.hub-sidebar [data-hub="feature:incident"] .hub-personal-count',{state:'attached'});
-   await p.evaluate(()=>{void document.querySelector('.platform-hub').activateWorkTab('incident')});
+   await p.waitForSelector('.hub-sidebar [data-hub="feature:incident"] .hub-task-dot',{state:'attached'});
+   await p.locator('[data-module="incident"]').first().click();
+   await p.locator('.shell411-nav [data-shell-view="stats"]').waitFor();
    const counts=async (total,inc,actions,approvals,closed)=>{
     const want={stats:total,home:total,incidents:inc,actions,'approval-wait':approvals,closed};
     await p.waitForFunction(expected=>Object.entries(expected).every(([k,n])=>{
@@ -40,14 +42,27 @@ const {tab,noOverflow}=require('./field-entry-table-browser.cjs');
      const badges=button?.querySelectorAll('.enl424-nav-count,.exec-tab-count,.enl424-nav-dot');
      return button&&badges.length===(n?1:0)&&(!n||badges[0].textContent===String(n));
     }),want);
-    for(const sel of ['.hub-sidebar-row [data-hub="feature:incident"]','[data-worktab="incident"]']){
-     const badge=p.locator(sel+' .hub-personal-count');
-     assert.deepEqual(await badge.allTextContents(),total?[String(total)]:[]);
-    }
+    const side=p.locator('.hub-sidebar [data-hub="feature:incident"]');
+    assert.equal(await side.locator('.hub-personal-count').count(),0);
+    assert.deepEqual(await side.locator('.hub-task-dot').allTextContents(),total?['']:[]);
+    assert.deepEqual(await p.locator('[data-worktab="incident"] .hub-personal-count').allTextContents(),total?[String(total)]:[]);
    };
    await counts(4,1,1,1,1);
    await p.click('[data-shell-view="stats"]');await p.waitForSelector('[data-stats-filter="all"] .enl424-nav-count');
    await noOverflow(p);
+   for(const view of ['home','stats']){
+    await p.click('[data-shell-view="'+view+'"]');
+    const cards=p.locator('#view :is(.stats426-card[data-stats-filter],[data-safety-status])');
+    await cards.locator('.enl424-nav-count').first().waitFor();
+    assert.ok(await cards.evaluateAll(nodes=>nodes.every(node=>{
+      const icon=getComputedStyle(node,'::before'),badge=node.querySelector('.enl424-nav-count');
+      if(icon.display==='none'||icon.visibility!=='visible'||icon.backgroundImage==='none')return false;
+      if(!badge)return true;
+      const r=badge.getBoundingClientRect(),card=node.getBoundingClientRect();
+      return getComputedStyle(badge).display.includes('flex')&&r.width>=r.height&&r.left>=card.left&&r.right<=card.right-parseFloat(icon.width)-8&&r.bottom<=node.querySelector('b').getBoundingClientRect().top+1;
+    })),view+' badges, labels and pictograms fit');
+    if(process.env.SAVE_QA)await p.locator(view==='home'?'.shell411-stat':'.stats426-cards').first().screenshot({path:'../'+view+width+'.png'});
+   }
    if(process.env.SAVE_QA){
     await p.locator('.shell411-nav').screenshot({path:'../nav'+width+'.png'});
     await p.locator('[data-stats-filter=all]').screenshot({path:'../stat'+width+'.png'});
@@ -56,6 +71,8 @@ const {tab,noOverflow}=require('./field-entry-table-browser.cjs');
    const open=async(id,menu)=>{
     await p.click(menu);const row=p.locator('[data-inc-id="'+id+'"],[data-lifecycle-open="'+id+'"]').first();
     await row.click();await p.waitForSelector('#modalRoot .modal');
+    await p.locator('#modalRoot [data-approval-sheet]').waitFor();
+    assert.equal(await p.locator('[data-hq-readers],[data-reader-person]').count(),0);
     await p.waitForFunction(id=>!window.enlNeedsReportView(id),id);
     await p.evaluate(()=>closeModal());
    };

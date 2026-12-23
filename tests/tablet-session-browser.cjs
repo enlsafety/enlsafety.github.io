@@ -86,11 +86,7 @@ async function verifyExecutiveReport(page,engine){
   const modal=page.locator('#modalRoot .modal');
   assert.equal(await modal.locator('[data-report-stage],.inc411-overview,[data-official439-box]').count(),0);
   for(const value of ['후진 중 안내판에 접촉함','125,000원','원인 (조사 중)','차량과 보행자 동선을 분리','차량 유도선 설치 완료','조치 현장 확인'])assert.ok((await table.innerText()).includes(value),value);
-  const readCells=modal.locator('[data-reader-person]');
-  await readCells.first().waitFor();assert.equal(await readCells.count(),4);
-  assert.equal(await readCells.first().locator('time').getAttribute('datetime'),'2026-10-30T03:14:00Z');
-  assert.equal(await readCells.first().locator('time').innerText(),'10.30 12:14');
-  assert.match(await readCells.nth(1).innerText(),/미조회/);
+  assert.equal(await modal.locator('[data-hq-readers],[data-reader-person]').count(),0);
   const originals=table.locator('.inc411-brief-original');
   assert.equal(await originals.count(),2);
   for(const [index,value] of [rawCause,rawPlan].entries()){
@@ -151,8 +147,7 @@ async function run(engine){
         return route.fulfill({contentType:mime[path.extname(name)]||'application/octet-stream',body:fs.readFileSync(name)});
       }
       if(url.pathname.endsWith('/enl-push-v418')&&req.postDataJSON()?.action==='view_list'){
-        assert.equal(req.postDataJSON().includeHqReaders,true);
-        return route.fulfill({json:{ok:true,readers:[0,1,2,3].map(n=>({id:'qa-staff-'+n,name:'검수 실무'+n,position:'차장',first_viewed_at:n===0?'2026-10-30T03:14:00Z':null}))}});
+        throw Error('Unexpected staff read list request');
       }
       if(url.pathname.endsWith('/enl-global-refresh')){
         assert.equal(req.method(),'GET');return route.fulfill({json:{ok:true,epoch,version:release.build}});

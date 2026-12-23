@@ -741,11 +741,10 @@
     const selector='[data-hub="feature:'+key+'"]';
     for(const button of sidebar.querySelectorAll(selector)){
       if(button.closest('.hub-document-menus'))continue;
-      if(personalCounts||key==='approvals'){personalBadge(button,count);continue}
       let dot=button.querySelector('.hub-task-dot');
       if(!count||button.disabled){dot?.remove();continue;}
       if(!dot){dot=document.createElement('span');dot.className='org-dot hub-task-dot';dot.setAttribute('role','img');button.append(dot);}
-      const label='처리할 업무 '+count+'건';dot.setAttribute('aria-label',label);dot.title=label;
+      const label='미확인 또는 처리 필요 '+count+'건';dot.setAttribute('aria-label',label);dot.title=label;
     }
   };
   function navigation(){

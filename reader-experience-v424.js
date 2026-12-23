@@ -22,8 +22,7 @@
       .shell411-nav button{position:relative}
       .enl424-nav-dot{position:absolute;top:5px;right:5px;width:9px;height:9px;border-radius:50%;background:#d93636;border:2px solid #fff;box-shadow:0 0 0 1px rgba(173,36,36,.12);pointer-events:none}
       .enl424-nav-count{position:absolute;top:-8px;right:-7px;min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:#c93434;color:#fff!important;border:2px solid #fff;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:950;line-height:1;box-shadow:0 3px 9px rgba(172,36,36,.28);pointer-events:none;z-index:2}
-      #view [data-unread-report],#view :is([data-stats-filter],[data-safety-status]):has(>.enl424-nav-count){position:relative}
-      #view :is([data-stats-filter],[data-safety-status])>.enl424-nav-count{top:10px;right:10px;min-width:26px;height:26px;margin:0;padding:0 4px;box-sizing:border-box;font:800 11px/1 system-ui,sans-serif}
+      #view [data-unread-report]{position:relative}
 
       .wf412-own-delete{background:#fff0f0!important;color:#9d3737!important;border:1px solid #e7b5b5!important}
       .wf412-own-delete:disabled{opacity:.55}
@@ -96,7 +95,7 @@
     for(const card of document.querySelectorAll('#view [data-stats-filter],#view [data-safety-status]')){
       if(!card.readerReportIds)continue;
       const count=card.readerReportIds.reduce((n,id)=>n+Number(pending.has(id)),0);
-      navCount(card,count,'미확인 또는 본인 결재 필요');
+      navCount(card.querySelector(':scope > span:first-of-type')||card,count,'미확인 또는 본인 결재 필요');
     }
   }
   function safetyHasPlan(i){
