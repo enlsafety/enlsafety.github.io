@@ -99,3 +99,20 @@
 #incident-paper .ip-fields {font-weight:700;color:#123f6c;background:#e9f3fa;border-block:1.5px solid #7296b6;padding:1mm 0}
 #incident-paper .ip-dense .ip-entry:not(.ip-fields) {font-size:9.3pt;line-height:1.23;padding:.4mm 0}
 #incident-paper .ip-register .ip-foot {font-size:8.7pt}
+
+#incident-paper .ip-actual {display:flex;gap:2mm;align-items:center;font-size:1.04em}
+#incident-paper .ip-actual b {font-size:1.23em}
+#incident-paper .ip-actual b:last-child {margin-left:auto}
+#incident-paper .ip-yoy>div>:first-child {width:10%}
+#incident-paper .ip-yoy>div>:last-child {width:24%}
+#incident-paper .ip-yoy>div>* {padding:1.35mm 1.5mm}
+#incident-paper .ip-yoy>div:nth-child(2) {background:#f5faff;font-weight:700}
+#incident-paper .strategy-goal-metrics {display:grid;grid-template-columns: .81fr 1.19fr;gap:3mm;margin-top:2mm}
+#incident-paper .strategy-goal-metrics>div {background:#eef6fc;border:1px solid #bbd1e5;padding:2mm 3mm}
+#incident-paper .strategy-goal-metrics small {display:block;font-size:1em;font-weight:700;color:#135984;border-top:1px solid #c4d8e8;padding-top:1mm}
+#incident-paper .strategy-goal-metrics small.goal-higher {color:#924609}
+#incident-paper .goal-steps {display:flex;align-items:center;justify-content:space-between;gap:1mm;padding:1mm 0 2mm}
+#incident-paper .goal-steps span {color:#395770;font-size:9pt}
+#incident-paper .goal-steps strong {display:block;font-size:1.15em}
+#incident-paper .goal-steps i {font-style:normal;color:#477699}
+#incident-paper .goal-steps div:last-child {text-align:right;color:#055ca6}

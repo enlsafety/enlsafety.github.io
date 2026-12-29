@@ -6,6 +6,12 @@ const {JSDOM}=require('jsdom'),assert=require('node:assert/strict'),fs=require('
  const year=new Date().getUTCFullYear(),rows=Array.from({length:29},(_,i)=>({id:'i'+i,siteId:'s1',status:'closed',category:'person',occurredAt:year+'-01-01',reportDetails:{medicalCost:1000}}));w.enlIncidentAnalysisRecords=()=>rows;
  let base=w.ENLTargetPolicy.baseline(rows,year),data=()=>({baseline:base,baselineKey:JSON.stringify(base),record,targetYear:year+1});
  w.enlIncidentApi=async body=>{calls.push(body);if(body.action.endsWith('_save')){if(fail)throw Error('target_changed');if(pending)await pending;const r=w.ENLTargetPolicy.derive(base,body.inputs);record={revision:1,actor_name:'검수',saved_at:'2026-11-17',content:{baseline:structuredClone(base),inputs:r.inputs,targets:r.targets}};}return data()};
+ const snapshot={year,end:year+'-08-31',now:{total:29,cost:0,knownCost:0}};
+ const preview=w.ENLAnalysisTargets.report(snapshot,null);
+ assert.match(preview.status,/예시.*미저장/);assert.match(preview.html,/누계.*23건 이하/s);assert.doesNotMatch(preview.html,/0원 이하/);
+ assert.match(w.ENLAnalysisTargets.report(snapshot,undefined).status,/조회 미완료/);
+ assert.match(w.ENLAnalysisTargets.report({...snapshot,now:{total:0,knownCost:0}},null).status,/미설정/);
+ assert.match(w.ENLAnalysisTargets.report(snapshot,{count:0,cost:null}).html,/29건 감소 필요 · 100%/);
  const mount=()=>w.ENLAnalysisTargets.mount(host,{year,site:'',u:actor});await mount();assert.match(host.textContent,/29건.*23건 이하/s);assert.match(host.textContent,/6건 감소/);assert.equal(calls.length,1,'preview never writes');assert.doesNotMatch(host.textContent,/달성 여부 판단 전|검토 예시|전체 사업장|목표는 안전관리자가/);
  host.querySelector('[data-goal-edit]').click();const input=host.querySelector('[data-goal-field="countPercent"]');input.value='50';input.dispatchEvent(new w.Event('input'));assert.match(host.textContent,/14건 이하/);assert.match(host.textContent,/15건 감소/);w.ENLAnalysisTargets.invalidate();await mount();assert.equal(host.querySelector('[data-goal-field="countPercent"]').value,'50','unsaved input survives shell remount');
  let resolve;pending=new Promise(r=>resolve=r);host.querySelector('form').dispatchEvent(new w.Event('submit',{cancelable:true}));assert.ok(host.querySelector('button[type="submit"]').disabled);host.querySelector('form').dispatchEvent(new w.Event('submit',{cancelable:true}));assert.equal(calls.filter(c=>c.action.endsWith('_save')).length,1);resolve();await new Promise(r=>setTimeout(r,0));pending=null;

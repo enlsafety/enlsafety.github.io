@@ -9,6 +9,7 @@ assert.equal(m.now.total,2);assert.equal(m.previous.total,1);assert.equal(m.annu
 assert.equal(m.end,'2027-07-01');assert.equal(m.previousEnd,'2026-07-01');assert.equal(m.now.months[6].count,1);
 assert.equal(m.unknown.length,1);assert.equal(m.now.cost,1000);assert.equal(m.now.knownCost,1);assert.equal(m.missingDate,1);assert.equal(m.future,2);
 assert.equal(m.focus[0].count,2);assert.equal(m.focus[0].prior,2);assert.equal(m.focusYear,2027);
+assert.equal(a.focusTrend(m,m.focus[0]),'전년 동기 1건 → 2건','compare through the same day, not through December');
 assert.equal(m.sites.length,1);assert.equal(m.sites[0].current.total,2);
 assert.equal(JSON.stringify(source),raw,'analysis is read-only');
 assert.equal(a.comparison(source,'2026','','2027-07-01').now.total,2,'past years compare full calendar year');

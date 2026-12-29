@@ -38,11 +38,10 @@
     const badge=id=>high.has(id)?'<span class="ip-flag ip-high">고위험</span>':warning.has(id)?'<span class="ip-flag ip-warning">주의</span>':'';
     return {high,warning,badge};
   }
-  function monthly(s,m){
-    const limit=m?Number(m.end.slice(5,7)):12;
+  function monthly(s){
     const peak=Math.max(1,...s.months.map(v=>v.count));
     const chart=s.months.map(({count:n},idx)=>{
-      const bar=idx>=limit?'—':`<b>${number(n)}</b><i style="border-bottom-width:${n?Math.max(.65,18*n/peak):0}mm"></i>`;
+      const bar=`<b>${number(n)}</b><i style="border-bottom-width:${n?Math.max(.65,18*n/peak):0}mm"></i>`;
       return `<div><div class="ip-bars">${bar}</div><span>${idx+1}월</span></div>`;
     }).join('');
     return panel('월별 사고 발생','<div class="ip-months">'+chart+'</div>','발생일 기준 · 단위 건');
@@ -55,15 +54,21 @@
         <i style="width:${100*v.count/top[0].count}%"></i></div>`;
     }).join('')||'등록자료 없음',items.length>5?'상위 5개':'');
   }
-  function costTable(s,p){
+  function costTable(s,m){
+    const p=m?.previous;
     const columns=[['전체',s.total,s.cost,s.knownCost],['대인',s.person,s.personCost,s.knownPersonCost],['대물',s.property,s.propertyCost,s.knownPropertyCost],['고객',s.customer,s.customerCost,s.knownCustomerCost]];
     const other=s.total-s.person-s.property-s.customer;
     if(other||(p&&p.total>p.person+p.property+p.customer))columns.push(['기타',other,0,0]);
     const values=p?[p.total,p.person,p.property,p.customer,p.total-p.person-p.property-p.customer]:[];
-    return panel(p?'전년 동기 비교 및 당기 피해비용':'피해비용 집계',
-      `<div class="ip-table"><div><b>구분</b>${p?'<b>전년 동기</b>':''}<b>사고 건수</b><b>금액 미확인</b><b>확인 금액</b></div>
-      ${columns.map(([name,n,c,k],i)=>`<div><span>${name}</span>${p?`<span>${p.total?count(values[i]):'자료 없음'}</span>`:''}<span>${count(n)}</span><span>${count(n-k)}</span><b>${money(c,k,n)}</b></div>`).join('')}</div>`,
-      p?'전년 동기 확인 금액　'+money(p.cost,p.knownCost,p.total):'진료비 및 복구 예상비용');
+    function comparison(n,before){
+      const d=n-before;
+      const trend=!p.total||!s.total?'—':d===0?'동일':count(Math.abs(d))+(d>0?' 증가':' 감소');
+      return `<span>${p.total?count(before):'자료 없음'}</span><b>${s.total?count(n):'자료 없음'}</b><b class="${d>0&&p.total?'ip-high':''}">${trend}</b>`;
+    }
+    return panel(p?'사고 구분별 전년 동기 비교':'피해비용 집계',
+      `<div class="ip-table${p?' ip-yoy':''}"><div><b>구분</b>${p?'<b>'+(m.year-1)+'년 동기</b><b>'+m.year+'년</b><b>증감</b>':'<b>사고 건수</b>'}<b>금액 미확인</b><b>확인 금액</b></div>
+      ${columns.map(([name,n,c,k],i)=>`<div><span>${name}</span>${p?comparison(n,values[i]):'<span>'+count(n)+'</span>'}<span>${count(n-k)}</span><b>${money(c,k,n)}</b></div>`).join('')}</div>`,
+      p?'피해비용은 확인한 금액만 합산':'진료비 및 복구 예상비용');
   }
   function dashboard(s,risk){
     const ranking=`<div class="ip-columns">${distribution('사고유형',s.types)}${distribution('사업장',s.sites,risk)}</div>`;
@@ -74,17 +79,23 @@
   }
   function strategy(s,m,goal,risk){
     const focusRisk=m.focusYear===m.year?risk:exposure(m.annual);
-    const delta=window.ENLIncidentAnalysis.change(s.total,m.previous.total,!!s.total&&!!m.previous.total);
-    const goals=goal?`사고 건수 <b>${count(goal.count)} 이하</b>　　피해비용 <b>${goal.cost==null?'미설정':number(goal.cost)+'원 이하'}</b>`:
-      goal===null?'저장한 목표가 없습니다.':'저장 목표를 확인하지 못했습니다.';
+    const p=m.previous;
+    const delta=window.ENLIncidentAnalysis.change(s.total,p.total,!!s.total&&!!p.total);
+    const goals=window.ENLAnalysisTargets.report(m,goal);
     const plans=m.focus.slice(0,3).map(g=>{
       const [,action,metric]=window.ENLIncidentAnalysis.prevention(g.type);
-      return `<div class="ip-plan"><b>${focusRisk.badge(g.id)}${site(g.id)}　·　${label(g.type)} ${count(g.count)}</b><div>${esc(action)}</div><div class="ip-check">효과 확인　${esc(metric)}</div></div>`;
+      return `<div class="ip-plan"><b>${focusRisk.badge(g.id)}${site(g.id)}　·　${label(g.type)}　${window.ENLIncidentAnalysis.focusTrend(m,g)}</b><div>${esc(action)}</div><div class="ip-check">효과 확인　${esc(metric)}</div></div>`;
     }).join('');
-    return [`<div class="ip-alert">전년 동기 대비 <b>${esc(delta)}</b>　·　중대 가능성·피해 표시 <b class="${m.urgent.length?'ip-high':''}">${count(m.urgent.length)}</b>　·　원인 미입력 <b>${count(s.missingCause)}</b></div>`,
-      monthly(s,m),costTable(s,m.previous),
-      panel((m.year+1)+'년 사고 감소 목표',`<div class="ip-alert">${goals}</div>`,'저장된 목표 기준'),
-      panel((m.year+1)+'년 중점 보완 및 실행계획',plans||'개선 대상을 선정할 자료가 없습니다.',m.focusYear+'년 사업장·유형별 상위 3개 / 검토 제안')];
+    const prior=p.total?count(p.total):'자료 없음';
+    const current=s.total?count(s.total):'자료 없음';
+    const cost=v=>money(v.cost,v.knownCost,v.total)+' (확인 '+count(v.knownCost)+')';
+    const comparison=`<div class="ip-alert ip-actual">${m.year-1}년 동기 <b>${prior}</b>　→　${m.year}년 ${m.end.endsWith('-12-31')?'실적':'누계'} <b>${current}</b><b class="${p.total&&s.total>p.total?'ip-high':''}">${esc(delta)}</b></div>`;
+    return [comparison,
+      panel((m.year+1)+'년 사고 감소 목표',goals.html,goals.status),
+      costTable(s,m),
+      `<div class="ip-note">피해비용　전년 동기 ${cost(p)}　→　${m.year}년 ${cost(s)}</div>`,
+      `<div class="ip-alert">중대 가능성·피해 표시 <b class="${m.urgent.length?'ip-high':''}">${count(m.urgent.length)}</b>　·　원인 미입력 <b>${count(s.missingCause)}</b>　·　미종결 <b>${count(s.rows.filter(i=>i.status!=='closed').length)}</b></div>`,
+      panel((m.year+1)+'년 중점 보완 및 실행계획',plans||'개선 대상을 선정할 자료가 없습니다.',m.focusYear+'년 사업장·유형별 상위 3개 · 위험등급은 사업장 기준')];
   }
   function appendRegister(paper,s,risk,head){
     if(!s.total)return;
@@ -168,7 +179,7 @@
       <div class="ip-title">${title}</div><div class="ip-sub">${scope}　·　${year}-01-01 ~ ${m?esc(m.end):year+'-12-31'}　·　${ready?'동기화된 자료':'최신 자료 확인 전'}</div>`;
     const foot='최초사고보고 기준 · 미확인 금액 제외 · '+(m?'실행계획은 검토 제안이며 승인 여부는 별도 확인':'계약 종료 사업장은 위험등급 표시에서 제외');
     const risk=exposure(s);
-    const parts=[totals(s),...(m?strategy(s,m,goal,risk):dashboard(s,risk))];
+    const parts=m?strategy(s,m,goal,risk):[totals(s),...dashboard(s,risk)];
     const paper=document.createElement('div'),style=document.createElement('style');
     paper.id='incident-paper';paper.setAttribute('aria-hidden','true');
     style.textContent='@page { size:A4 portrait; margin:12mm }';
@@ -195,7 +206,7 @@
         paper.innerHTML=page(parts.slice(0,split),'1 / 2')+page(parts.slice(split),'2 / 2');
         if(!fits())paper.classList.add('ip-compact');
       }
-      appendRegister(paper,s,risk,head);
+      if(!m)appendRegister(paper,s,risk,head);
       if(!fits()||!valid())throw Error('invalid print layout or session');
       document.title='이앤엘 '+title;
       window.addEventListener('beforeprint',verify);

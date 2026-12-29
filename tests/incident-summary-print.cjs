@@ -35,6 +35,8 @@ async function run(browser,role,width){
     async function check(name,multiple=false){
       if(role==='manager'){await p.waitForTimeout(120);assert.equal(await button.count(),0);return}
       await button.waitFor();await noOverflow(p);
+      const plan=name==='analysis'||name==='filter';
+      if(out&&name==='analysis')await p.locator('.analysis-strategy').screenshot({path:out+'/goals-'+width+'.png'});
       if(width>900)await button.hover();
       if(out)await button.locator('..').screenshot({path:out+'/'+name+'-'+width+'.png'});
       await button.click();
@@ -42,14 +44,14 @@ async function run(browser,role,width){
       const sheets=p.locator('#incident-paper .ip-sheet'),pages=await sheets.count();
       const body=await p.locator('#incident-paper').textContent();
       const entries=await p.locator('.ip-entry:not(.ip-fields)').evaluateAll(nodes=>nodes.map(n=>Array.from(n.children,x=>x.textContent)));
-      const expected=name==='filter'?11:name==='mixed'?17:name==='continuation'?96:42;
+      const expected=plan?0:name==='mixed'?17:name==='continuation'?96:42;
       assert.deepEqual(entries.map(row=>Number(row[0])),Array.from({length:expected},(_,i)=>i+1));
       assert.equal(await p.locator('.ip-fields').count(),pages-1);
-      assert.equal(await sheets.nth(1).locator('.ip-grid').count(),1);
+      if(!plan)assert.equal(await sheets.nth(1).locator('.ip-grid').count(),1);
       assert.deepEqual(await p.locator('[data-ip-page]').allTextContents(),Array.from({length:pages},(_,k)=>(k+1)+' / '+pages));
-      assert.ok(multiple?pages>=2:pages===2);
+      assert.ok(multiple?pages>=2:pages===(plan?1:2));
       assert.doesNotMatch(body,/고위험 사업장 발생분|담당 업무|◆/);
-      if(name==='stats'||name==='analysis'){
+      if(name==='stats'){
         const names=entries.map(x=>x[1].split(' · ')[0]).filter(Boolean);
         assert.equal(names.length,4);assert.deepEqual(names,[...names].sort(new Intl.Collator('ko-KR',{numeric:true}).compare));
         for(let j=1;j<entries.length;j++)if(!entries[j][1])assert.ok(entries[j-1][2]>=entries[j][2]);
@@ -80,7 +82,16 @@ async function run(browser,role,width){
       }
       if(name==='stats')assert.match(body,/전체 사고42건.*대인17건.*대물16건.*고객9건/s);
       if(name==='analysis')assert.match(body,/32건 이하.*9,040,000원 이하/s);
-      if(name==='filter')assert.match(body,/전체 사고11건/s);
+      if(plan){
+        assert.equal(await p.locator('.strategy-site-list,.ip-register').count(),0);
+        assert.equal(await p.locator('.ip-plan').count(),3);
+        assert.match(body,/저장 목표/);
+      }
+      if(name==='analysis'){
+        assert.match(body,/20건 증가.*32건 이하.*10건 감소 필요 · 23.8%/s);
+        assert.match(body,/5,358,200원 감소 필요/);
+      }
+      if(name==='filter')assert.match(body,/실적.*11건.*실적보다 21건 높은 상한/s);
       console.log(role,width,name,pages,await sheets.evaluateAll(ns=>ns.map(n=>[n.scrollWidth,n.scrollHeight])));
       const pdf=await p.pdf({preferCSSPageSize:true,printBackground:true});
       if(out)fs.writeFileSync(out+'/'+name+'-'+width+'.pdf',pdf);
