@@ -14,7 +14,7 @@
   const writable=u.role==='safety';
   const message=err=>errors[err?.message]||'목표를 확인하거나 저장하지 못했습니다. 연결 상태를 확인한 뒤 다시 시도해 주세요.';
   async function load(force=false){
-   if(busy)return;busy=true;host.innerHTML='<p role="status">감소 목표를 불러오는 중입니다.</p>';
+   if(busy)return;busy=true;delete host.savedGoal;host.innerHTML='<p role="status">감소 목표를 불러오는 중입니다.</p>';
    try{const draft=!force?drafts.get(key):null,cached=cache.get(key);data=draft?draft.data:!force&&cached&&Date.now()-cached.at<60000?cached.data:await api({action:'platform_analysis_target_get'});if(!data?.baseline||!data?.baselineKey)throw Error('invalid_response');if(!current())return;cache.set(key,{at:Date.now(),data});editing=!!draft?.editing;busy=false;paint();}
    catch(err){if(!current())return;busy=false;host.innerHTML='<p role="status">'+e(message(err))+'</p><button type="button" data-goal-retry>다시 불러오기</button>';host.querySelector('[data-goal-retry]').onclick=()=>load(true);}
   }
@@ -29,6 +29,7 @@
   }
   function paint(){
    const record=data.record,saved=record?.content;inputs=drafts.has(key)?{...drafts.get(key).inputs}:editing?{...(saved?.inputs||defaults())}:saved?.inputs||defaults();
+   host.savedGoal=saved?.targets||null; // Only persisted figures may appear on the printout.
    const canEdit=writable&&editing,base=canEdit?data.baseline:saved?.baseline||data.baseline;
    host.innerHTML=`<div class="strategy-card-head"><h3>${year+1}년 사고 감소 목표</h3></div><div data-goal-summary aria-live="polite"></div>${canEdit?`<form data-goal-form><div class="strategy-goal-controls"><label>설정 방식<select data-goal-field="mode"><option value="percent"${inputs.mode==='percent'?' selected':''}${!data.baseline.count?' disabled':''}>감소율로 설정</option><option value="direct"${inputs.mode==='direct'?' selected':''}>목표치 직접 입력</option></select></label><label data-goal-label="count"></label><label data-goal-label="cost"></label><button type="submit" class="primary">목표 저장</button>${saved?'<button type="button" data-goal-cancel>취소</button>':''}</div><p class="strategy-goal-help">${saved?'저장하면 최신 기준자료로 목표가 갱신됩니다.':inputs.mode==='percent'?'20%는 조정 가능한 예시이며 저장 전에는 공통 목표로 확정되지 않습니다.':'기준자료가 없어도 0건 등 원하는 연간 목표를 직접 입력할 수 있습니다.'} 건수는 소수점을 버려 요청한 감소율 이상을 충족하도록 계산합니다.</p></form>`:`<button type="button" ${writable?'data-goal-edit':'disabled title="안전관리자만 목표를 변경할 수 있습니다."'}>${saved?'목표 수정':'목표 설정'}</button>`}<p class="strategy-goal-note" role="status"></p><button type="button" class="strategy-goal-reload" data-goal-reload>최신 목표 불러오기</button>`;
    const note=host.querySelector('.strategy-goal-note');

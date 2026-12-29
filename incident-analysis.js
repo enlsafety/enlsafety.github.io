@@ -173,6 +173,9 @@ ${m.urgent.length?`<details class="strategy-alert"><summary>우선 검토 필요
 <p class="analysis-footnote">최초사고보고를 사고 1건당 1회 집계합니다. 임시저장, 무효 처리와 삭제된 사고는 제외합니다. 발생일 미확인 ${m.missingDate}건${m.future?', 미래 발생일 '+m.future+'건':''}은 기간 비교에서 제외합니다. 미확인 금액은 제외하며 진료비와 복구 예상비용을 합산합니다. 금액 확인 비중이 다르면 손실 감소로 단정할 수 없습니다. 사업장 순위는 등록 건수 기준이며 동률은 공동 순위입니다. 인원과 작업량 차이는 보정하지 않았습니다. 같은 사업장과 유형의 기록이 동일 원인의 재발로 확정된 것은 아닙니다. 예방대책은 검토 제안이며 승인된 계획을 뜻하지 않습니다.</p></div></details>
 `;
     root.replaceChildren(section);
+    window.ENLIncidentPrint?.mount(section.querySelector('.strategy-hero'),u,()=>({
+      year:m.year,summary:s,comparison:m,site:state.site,goal:section.querySelector('[data-analysis-target]').savedGoal
+    }));
     window.ENLAnalysisTargets?.mount(section.querySelector('[data-analysis-target]'),{year:m.year,site:state.site,u});
     for(const [selector,key] of [['[data-analysis-year]','year'],['[data-analysis-site]','site']])section.querySelector(selector).onchange=ev=>render(root,u,{...state,[key]:ev.target.value});
     section.querySelectorAll('[data-analysis-incident]').forEach(b=>b.onclick=()=>{if(!canRead(currentUser()))return;const open=window.enlOpenIncidentReview||window.openIncidentModal;open?.(b.dataset.analysisIncident,u.role==='safety',u)});
@@ -183,6 +186,6 @@ ${m.urgent.length?`<details class="strategy-alert"><summary>우선 검토 필요
       finally{b.disabled=false;}
     };
   }
-  window.ENLIncidentAnalysis={render,comparison,change,prevention,summarize,records,dateKey,cost,canRead,detailHtml,costBreakdown,rankMeta,rankBadge,rankAttr};
+  window.ENLIncidentAnalysis={render,comparison,change,prevention,summarize,records,dateKey,cost,canRead,detailHtml,costBreakdown,siteName,rankMeta,rankBadge,rankAttr};
   window.addEventListener('enl-incidents-pulled',()=>{const root=document.getElementById('view');if(currentView==='analysis'&&root&&canRead(currentUser()))render(root,currentUser());});
 })();

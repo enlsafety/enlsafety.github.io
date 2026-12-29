@@ -104,6 +104,7 @@
         card.readerReportIds=s.rows.filter(i=>type==='all'||(type==='unresolved'?i.status!=='closed':bucket(i)===type)).map(i=>i.id);
       }
     }
+    window.ENLIncidentPrint?.mount(root.querySelector('.stats426-head'),u,()=>({year,summary:s,points:window.ENLManagementPoints?.build(all,year)}));
     const y=root.querySelector('#stats426Year');
     y.onchange=()=>renderStats(root,u,{year:y.value});
     root.querySelectorAll('[data-stats-filter]').forEach(b=>b.addEventListener('click',()=>{
