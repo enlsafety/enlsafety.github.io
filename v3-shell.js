@@ -121,7 +121,7 @@ function renderUnifiedReport(root,u){
   const site=siteById(u.siteId);
   const siteControl=fixedSite
     ? `<input id="reportSite" value="${esc(site?.id||'')}" type="hidden"><input value="${esc(site?.name||'-')}" disabled>`
-    : `<select id="reportSite" required><option value="">사업장 선택</option>${data.sites.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select>`;
+    : `<select id="reportSite" required><option value="">사업장 선택</option>${(window.ENLContracts?.choices?.(data.sites)??data.sites.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join(''))}</select>`;
 
   root.innerHTML=`<form id="unifiedReportForm" class="panel report-simple">
     <div class="section-head"><div><div class="ey">QUICK REPORT</div><h2>사고보고</h2><p>처음 보고할 때는 꼭 필요한 정보만 입력합니다.</p></div></div>
@@ -185,7 +185,7 @@ function renderUnifiedIncidents(root,u){
   const base=accessibleIncidents(u);
   root.innerHTML=`<div class="panel"><div class="section-head"><div><div class="ey">INCIDENTS</div><h2>사고 목록</h2><p>${esc(permissionFor(u).viewScope)} 범위에서 조회됩니다.</p></div></div>
     <div class="toolbar"><div class="left">
-      ${u.role!=='field'?`<select id="siteFilter"><option value="">전체 사업장</option>${data.sites.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select>`:''}
+      ${u.role!=='field'?`<select id="siteFilter"><option value="">전체 사업장</option>${(window.ENLContracts?.choices?.(data.sites)??data.sites.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join(''))}</select>`:''}
       <select id="categoryFilter"><option value="">전체 구분</option><option value="person">대인사고</option><option value="property">대물사고</option><option value="near_miss">아차사고</option><option value="hazard">위험요인</option></select>
       <select id="statusFilter"><option value="">전체 상태</option><option value="reported">접수</option><option value="approved">조치중</option><option value="closed">완료</option></select>
     </div></div><div id="unifiedIncidentTable"></div></div>`;

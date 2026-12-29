@@ -164,7 +164,8 @@ function createWorkspace(panel,{title,admin=false,onManage,onFolder,onDocument,d
     const labeled=(title,control)=>{const label=el('label',title);label.append(control);form.append(label);};
     if(action==='create'){
       labeled('연결할 사업장',select);
-      for(const s of candidates)select.add(new Option(s.site_name,s.site_id));
+      if(window.ENLContracts?.choices)select.innerHTML=window.ENLContracts.choices(candidates);
+      else for(const s of candidates)select.add(new Option(s.site_name,s.site_id));
       select.onchange=()=>{name.value=select.selectedOptions[0]?.text||'';};select.onchange();
     }
     if(action!=='delete'){
@@ -243,9 +244,10 @@ function createWorkspace(panel,{title,admin=false,onManage,onFolder,onDocument,d
   }
   function paintSummary(rows,selected,doc){
     panel.dataset.siteId=selected||'';panel.dataset.docKey=doc||'';
-    const count=rows.filter(s=>s.active!==false&&!['approved','none'].includes(state(s))).length;
+    const operational=rows.filter(s=>s.active!==false&&!window.ENLContracts?.ended?.(s.site_id));
+    const count=operational.filter(s=>!['approved','none'].includes(state(s))).length;
     const current=rows.find(s=>s.site_id===selected);
-    totals.textContent=current?name(current):'사업장 '+rows.length+'곳 · '+(summary?.(rows)||'서류 승인 미완료 '+count+'곳');
+    totals.textContent=current?name(current):'사업장 '+operational.length+'곳 · '+(summary?.(operational)||'서류 승인 미완료 '+count+'곳');
     badge.hidden=!current;
     if(current){
       const work=current.active===false?'closed':state(current);
@@ -293,7 +295,9 @@ function createWorkspace(panel,{title,admin=false,onManage,onFolder,onDocument,d
       const found=q?ordered.filter(s=>[s.site_name,s.folder_name].some(n=>normalizeName(n).includes(q))):ordered;
       matches.textContent=found.length+' / '+ordered.length+'곳';
       clear.disabled=!search.value;
-      grid.replaceChildren(...found.map(folder));
+      const [current,past]=window.ENLContracts?.sections?.(found)||[found,[]];
+      grid.replaceChildren(...current.map(folder));
+      if(past.length)grid.append(window.ENLContracts.divider(past.length),...past.map(folder));
       if(!found.length)grid.append(status(ordered.length?'검색 결과가 없습니다. 사업장 이름을 확인해 주세요.':'조회 가능한 사업장 폴더가 없습니다.'));
     };
     search.oninput();

@@ -6,7 +6,7 @@
   async function list(user,fresh=false){
     const key=keyOf(user),old=cache.get(key);
     if(!fresh&&old&&Date.now()-old.at<60000)return old.promise;
-    const promise=window.enlAuthApi({action:'joint_sites',actor:{id:user.id,role:user.role,siteId:user.siteId}}).then(r=>r.sites||[]);
+    const promise=window.enlAuthApi({action:'joint_sites',actor:{id:user.id,role:user.role,siteId:user.siteId}}).then(r=>(r.sites||[]).filter(s=>!window.ENLContracts?.ended?.(s.siteId)));
     const item={at:Date.now(),promise};cache.set(key,item);
     try{return await promise;}catch(e){if(cache.get(key)===item)cache.delete(key);throw e;}
   }

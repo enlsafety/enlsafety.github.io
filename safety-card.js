@@ -262,11 +262,15 @@
         const visible=sites.filter(item=>matches(item.site_name,query));
         feedback.textContent=query?'검색 결과 '+visible.length+'곳':'';
         if(!visible.length){results.append(el('p',query?'검색 결과가 없습니다.':'조회 가능한 사업장이 없습니다.'));return;}
-        for(const key of grouped?['숫자',...groups,'기타']:['']){
-          const items=key?visible.filter(item=>groupOf(item.site_name)===key):visible;
+        const [current,past]=window.ENLContracts?.sections?.(visible)||[visible,[]];
+        const keys=grouped?['숫자',...groups,'기타']:[''];
+        if(past.length)keys.push('종료');
+        for(const key of keys){
+          const items=key==='종료'?past:key?current.filter(item=>groupOf(item.site_name)===key):current;
           if(!items.length)continue;
           const row=el('section',null,'safety-card-site-group');
-          if(key)row.append(el('h3',key));
+          if(key==='종료')results.append(window.ENLContracts.divider(items.length));
+          else if(key)row.append(el('h3',key));
           const grid=el('div',null,'safety-card-sites');
           for(const item of items){
             const b=button(item.site_name,()=>choose(item.site_id,false,true));b.dataset.cardSite=item.site_id;

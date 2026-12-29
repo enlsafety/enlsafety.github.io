@@ -71,7 +71,7 @@
       p?'피해비용은 확인한 금액만 합산':'진료비 및 복구 예상비용');
   }
   function dashboard(s,risk){
-    const ranking=`<div class="ip-columns">${distribution('사고유형',s.types)}${distribution('사업장',s.sites,risk)}</div>`;
+    const ranking=`<div class="ip-columns">${distribution('사고유형',s.types)}${distribution('운영 사업장',s.sites.filter(v=>!window.ENLContracts?.ended?.(v.label)),risk)}</div>`;
     const actions=s.types.filter(x=>x.label!=='미입력').slice(0,3).map(x=>
       `<div class="ip-line"><b>${label(x.label)} · ${count(x.count)}</b><span>${esc(window.ENLIncidentAnalysis.prevention(x.label)[0])}</span></div>`).join('');
     return [monthly(s),
@@ -107,7 +107,7 @@
       if(!groups.has(id))groups.set(id,{id,name:id?a.siteName(id):'사업장 미입력',rows:[]});
       groups.get(id).rows.push(row);
     }
-    const sorted=[...groups.values()].sort((x,y)=>Number(!x.id)-Number(!y.id)||order.compare(x.name,y.name)||order.compare(x.id,y.id));
+    const sorted=[...groups.values()].sort((x,y)=>window.ENLContracts?.last?.(x.id,y.id)||Number(!x.id)-Number(!y.id)||order.compare(x.name,y.name)||order.compare(x.id,y.id));
     const stages={reported:'검토 대기',supplement_any:'보완 중',plan_missing:'계획 대기',action_progress:'조치 중',action_review:'조치 확인',approval:'결재 중',closed:'종결'};
     const categories={person:'대인',property:'대물',customer:'고객',other:'기타'};
     const rows=[];
@@ -117,7 +117,7 @@
         const amount=a.cost(i),type=categories[window.ENLDamage.bucket(i)]||'기타';
         const state=window.ENLContracts?.archived?.(i)?'사업장 종료':i.status==='supplement_submitted'?'보완 검토':stages[workflow.stageOf(i)]||'미종결';
         const severity=risk.high.has(g.id)?'ip-high':risk.warning.has(g.id)?'ip-warning':'';
-        const name=`<b class="${severity}">${esc(g.name)} <span>· ${count(g.rows.length)}</span></b>`;
+        const name=`<b class="${window.ENLContracts?.ended?.(g.id)?'enl-ended-label':severity}">${esc(g.name)} <span>· ${count(g.rows.length)}</span></b>`;
         const line=document.createElement('div');
         line.className='ip-entry';
         line.innerHTML=`<span>${rows.length+1}</span><span></span><span>${esc(a.dateKey(i).replaceAll('-','.'))}</span><span>${type}</span>
@@ -130,7 +130,7 @@
     const makePage=()=>{
       const page=document.createElement('div');
       page.className='ip-sheet ip-register';
-      page.innerHTML=`${header}<div class="ip-overview"><b>전체 ${count(s.total)}　·　${number(groups.size)}개 사업장</b><span>사업장 가나다순　/　발생일 최신순</span></div>
+      page.innerHTML=`${header}<div class="ip-overview"><b>전체 ${count(s.total)}　·　${number(groups.size)}개 사업장</b><span>운영 · 종료별 가나다순　/　발생일 최신순</span></div>
         <div class="ip-grid"><div class="ip-entry ip-fields"><span>번호</span><span>사업장 · 건수</span><span>발생일</span><span>구분</span><span>사고유형</span><span>피해비용(원)</span><span>처리 상태</span></div></div>
         <div class="ip-foot"><span>${legend}</span><b data-ip-page>0 / 0</b></div>`;
       paper.append(page);

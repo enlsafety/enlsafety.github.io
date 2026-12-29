@@ -217,7 +217,8 @@
    try{
     const res=await api(u,'sign_targets',{siteId});
     if(!live())return;
-    site.replaceChildren(...res.sites.map(s=>new Option(s.site_name,s.site_id)));
+    if(window.ENLContracts?.choices)site.innerHTML=window.ENLContracts.choices(res.sites,res.site);
+    else site.replaceChildren(...res.sites.map(s=>new Option(s.site_name,s.site_id)));
     site.value=res.site;site.disabled=u.role==='field';note.textContent=message;
     work.innerHTML=`<details data-history><summary><strong>요청 내역과 서명 현황 (${res.requests.length}건)</strong></summary></details>
      <h3>새 서명 요청</h3>`;
@@ -228,7 +229,7 @@
       r.recipients.map(p=>`<p class="${p.signed_at?'ws-done':''}">${esc(p.signed_name||p.name)} · ${p.signed_at?time(p.signed_at)+(p.passkey?' 패스키':'')+' 서명 완료':'대기 중'}</p>`).join('');
      history.append(box);
     }
-    if(!res.people.length){work.insertAdjacentHTML('beforeend','<p>서명을 요청할 수 있는 근로자가 없습니다. 재직 상태와 비밀번호 설정을 확인해 주세요.</p>');return}
+    if(window.ENLContracts?.ended?.(res.site)||!res.people.length){work.insertAdjacentHTML('beforeend','<p>서명을 요청할 수 있는 근로자가 없습니다. 재직 상태와 비밀번호 설정을 확인해 주세요.</p>');return}
     const form=document.createElement('form');
     form.innerHTML=`<label>업무<select name="category">${categories(res.site==='hq',kinds).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')}</select></label>
      <label>제목<input required name="title" maxlength="120" placeholder="일자와 작업명 등을 입력하세요"></label>

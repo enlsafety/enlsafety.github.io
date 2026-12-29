@@ -69,6 +69,7 @@ async function run(browser,role,width){
         assert.equal(await p.locator('.ip-entry img').count(),0);
       }
       if(name==='mixed'){
+        assert.ok(entries.map(row=>row[1]).filter(Boolean).at(-1).includes('종료 사업장'));
         assert.deepEqual((await p.locator('.ip-bars b').allTextContents()).slice(0,3),['8','9','0']);
         assert.equal(await p.locator('.ip-row.ip-high').count(),1);
         assert.equal(await p.locator('.ip-row.ip-warning').count(),1);

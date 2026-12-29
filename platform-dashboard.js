@@ -1523,7 +1523,10 @@
     const names=new Map(siteOptions.map(s=>[s.id||s.site_id,s.name||s.site_name]));
     for(const id of selected)if(!names.has(id))names.set(id,id===item.site_id&&item.site_name?item.site_name:id);
     const choices=f.querySelector('[data-sites]');
-    for(const [id,name] of names){const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.name='shareSite';check.value=id;check.checked=selected.includes(id);
+    const [current,past]=window.ENLContracts?.sections?.(names,entry=>entry[0])||[[...names],[]];
+    for(const [id,name] of [...current,...past]){
+      if(id===past[0]?.[0])choices.append(window.ENLContracts.divider(past.length));
+      const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.name='shareSite';check.value=id;check.checked=selected.includes(id);
       if(window.ENLContracts?.lock?.(check,id))label.classList.add('enl-ended-site');
       label.append(check,' '+(window.ENLContracts?.label?.(id,name)||name));choices.append(label)}
     const scope=()=>{const picked=[...choices.querySelectorAll(':checked')];f.querySelector('[data-scope]').textContent=picked.length?picked.map(el=>names.get(el.value)).join(', '):'전체 사업장'};

@@ -74,7 +74,7 @@
     }
     if(selected&&!sites.has(selected))sites.set(selected,siteName(selected));
     const options=[...sites].sort((a,b)=>a[1].localeCompare(b[1],'ko'));
-    return `<label>사업장 <select id="${id}"><option value="">전체 사업장</option>${options.map(([id,name])=>window.ENLContracts?.option?.(id,name,selected)??`<option value="${escx(id)}" ${id===selected?'selected':''}>${escx(name)}</option>`).join('')}</select></label>`;
+    return `<label>사업장 <select id="${id}"><option value="">전체 사업장</option>${(window.ENLContracts?.choices?.(options.map(([id,name])=>({id,name})),selected)??options.map(([id,name])=>`<option value="${escx(id)}" ${id===selected?'selected':''}>${escx(name)}</option>`).join(''))}</select></label>`;
   }
   const preventionStages=[
     ['', '전체'],

@@ -91,10 +91,17 @@
     const values=items.map(x=>x[2]);
     return items.map(([key,label,count])=>'<tr'+rankAttr(values,count)+'><th scope="row">'+rankBadge(values,count)+label+'</th><td>'+(key==='cost'&&interactive?'<button type="button" data-cost-unknown>'+count+'건 보기</button>':count+'건')+'</td></tr>').join('');
   }
+  function siteBreakdown(s){
+    const [current,past]=window.ENLContracts?.sections?.(s.sites,x=>x.label)||[s.sites,[]];
+    const top=bars(current.slice(0,5),s.total,siteName,current);
+    const rest=current.length>5?'<details><summary>나머지 '+(current.length-5)+'개 사업장 보기</summary>'+bars(current.slice(5),s.total,siteName,current)+'</details>':'';
+    const history=past.length?'<div class="enl-ended-divider">종료 사업장 '+past.length+'곳</div>'+past.map(x=>'<div class="enl-ended-count"><span>'+escape(siteName(x.label))+' (사업장 종료)</span><b>'+number(x.count)+'건</b></div>').join(''):'';
+    return '<p>운영 사업장 '+current.length+'곳 · 사고 건수순</p>'+top+rest+history;
+  }
   function detailHtml(s,interactive=false){
     const maxMonth=Math.max(1,...s.months.map(x=>x.count));
     return `      <section class="analysis-card" data-analysis-month-card><h3>월별 사고 발생</h3><p>사고 발생일 기준입니다. 미입력 ${s.missingDate}건은 그래프에서 제외합니다.</p><div class="analysis-month-scroll"><div class="analysis-months" style="grid-template-columns:repeat(${Math.max(s.months.length,1)},minmax(58px,1fr))">${s.months.map(x=>'<'+(interactive?'button type="button" data-stats-month="'+x.label+'" aria-label="'+x.label+' 사고 '+x.count+'건 보기"':'div')+' class="analysis-month"><strong>'+x.count+'건</strong><div><i style="height:'+x.count/maxMonth*100+'%"></i></div><span>'+(Number(x.label.slice(-2))+'월')+'</span></'+(interactive?'button':'div')+'>').join('')}</div></div><p>보고되지 않은 사고와 사업장별 근무 인원은 반영되지 않아, 건수만으로 사고율이나 안전 수준을 판단할 수 없습니다.</p>${interactive?'<section class="stats426-drill" data-month-drill aria-live="polite"></section>':''}</section>
-      <div class="analysis-grid"><section class="analysis-card" data-analysis-section="types"><h3>사고유형별 분포</h3><p>최초사고보고에 선택된 유형 그대로 집계합니다.</p>${bars(s.types,s.total)}</section><section class="analysis-card" data-analysis-section="sites"><h3>사업장별 사고 건수</h3><p>상위 5개 사업장 / 전체 ${s.sites.length}개 사업장에서 보고</p>${bars(s.sites.slice(0,5),s.total,siteName,s.sites)}${s.sites.length>5?'<details><summary>나머지 '+(s.sites.length-5)+'개 사업장 보기</summary>'+bars(s.sites.slice(5),s.total,siteName,s.sites)+'</details>':''}</section></div>
+      <div class="analysis-grid"><section class="analysis-card" data-analysis-section="types"><h3>사고유형별 분포</h3><p>최초사고보고에 선택된 유형 그대로 집계합니다.</p>${bars(s.types,s.total)}</section><section class="analysis-card" data-analysis-section="sites"><h3>사업장별 사고 건수</h3>${siteBreakdown(s)}</section></div>
       <section class="analysis-card" data-analysis-section="priorities"><h3>우선 확인할 작업</h3><p>발생 건수가 많은 유형에 맞춘 점검 제안입니다. 개별 사고의 확정 원인을 뜻하지 않습니다.</p><div class="analysis-priorities">${priorities(s)}</div></section>
       <section class="analysis-card" data-analysis-section="missing"><h3>추가 확인이 필요한 정보</h3><table><thead><tr><th scope="col">항목</th><th scope="col">건수</th></tr></thead><tbody>${missingRows(s,interactive)}</tbody></table>${interactive?'<section class="stats426-drill" data-missing-drill aria-live="polite"></section>':''}<p>각 항목은 중복될 수 있습니다. 원인분석이 입력됐더라도 조사 결과 확정 여부는 개별 보고서에서 확인해야 합니다.</p></section>
       <p class="analysis-footnote">순위 색상은 발생 건수 또는 금액 기준입니다. 같은 값은 공동 순위이며, 0건, 0원과 미확인 금액은 순위에서 제외합니다. 임시저장, 무효 처리와 삭제된 사고는 제외합니다. 종결 및 재발방지 기록은 별도 사고로 더하지 않습니다. 사업장별 건수는 인원과 작업량 차이를 보정하지 않은 수치입니다.</p>`;
@@ -112,9 +119,9 @@
     const previous=summarize(windowRows(`${y-1}-01-01`,previousEnd),String(y-1));
     const annual=summarize(windowRows(`${y-1}-01-01`,`${y-1}-12-31`),String(y-1));
     const siteIds=[...new Set([...now.rows,...previous.rows].map(i=>text(i.siteId)))];
-    const sites=siteIds.map(id=>({id,current:summarize(now.rows.filter(i=>text(i.siteId)===id)),previous:summarize(previous.rows.filter(i=>text(i.siteId)===id))})).sort((a,b)=>b.current.total-a.current.total||b.previous.total-a.previous.total||siteName(a.id).localeCompare(siteName(b.id),'ko'));
+    const sites=siteIds.map(id=>({id,current:summarize(now.rows.filter(i=>text(i.siteId)===id)),previous:summarize(previous.rows.filter(i=>text(i.siteId)===id))})).sort((a,b)=>window.ENLContracts?.last?.(a.id,b.id)||b.current.total-a.current.total||b.previous.total-a.previous.total||siteName(a.id).localeCompare(siteName(b.id),'ko'));
     const base=now.total?now:annual,groups=new Map();
-    for(const i of base.rows){const id=text(i.siteId),type=text(i.eventType)||'사고유형 미입력',key=JSON.stringify([id,type]);if(!groups.has(key))groups.set(key,{id,type,rows:[]});groups.get(key).rows.push(i)}
+    for(const i of base.rows){if(window.ENLContracts?.ended?.(i.siteId))continue;const id=text(i.siteId),type=text(i.eventType)||'사고유형 미입력',key=JSON.stringify([id,type]);if(!groups.has(key))groups.set(key,{id,type,rows:[]});groups.get(key).rows.push(i)}
     const focus=[...groups.values()].map(g=>({...g,count:g.rows.length,person:g.rows.filter(i=>bucket(i)==='person').length,property:g.rows.filter(i=>bucket(i)==='property').length,cost:g.rows.reduce((v,i)=>v+(cost(i)??0),0),prior:annual.rows.filter(i=>text(i.siteId)===g.id&&(text(i.eventType)||'사고유형 미입력')===g.type).length})).sort((a,b)=>b.count-a.count||b.person-a.person||b.cost-a.cost||siteName(a.id).localeCompare(siteName(b.id),'ko')||a.type.localeCompare(b.type,'ko'));
     return {year:y,end,previousEnd,now,previous,annual,sites,focus,focusYear:now.total?y:y-1,missingDate:all.filter(i=>!dateKey(i)).length,future:all.filter(i=>dateKey(i)>today).length,urgent:now.rows.filter(i=>i.potentialMajor===true||i.severity==='major'||i.leaveEstimate==='fatal'),expensive:[...now.rows].filter(i=>cost(i)>0).sort((a,b)=>cost(b)-cost(a)),unknown:now.rows.filter(i=>cost(i)===null)};
   }
@@ -154,6 +161,7 @@
     const userKey=JSON.stringify([u.id||u.personnelId,u.role,u.siteId||'']);
     const today=new Date(+new Date()+9*3600000).toISOString().slice(0,10),thisYear=today.slice(0,4);
     state=state||root.querySelector('.analysis-strategy')?.analysisState||(rememberedKey===userKey?rememberedState:null)||{year:thisYear,site:''};
+    if(window.ENLContracts?.ended?.(state.site))state={...state,site:''};
     const source=window.enlIncidentAnalysisRecords?.()||[],m=comparison(source,state.year,state.site,today),s=m.now,p=m.previous;
     state={...state,year:String(m.year)};rememberedKey=userKey;rememberedState=state;
     const years=[...new Set([thisYear,...records(source).map(i=>dateKey(i).slice(0,4)).filter(y=>y&&y<=thisYear)])].sort().reverse();
@@ -170,7 +178,7 @@
 
     const section=document.createElement('section');section.className='incident-analysis analysis-strategy';section.analysisState=state;
     section.innerHTML=`<header class="analysis-heading strategy-hero"><div><h2>${m.year}년 사고 종합분석 및 계획</h2></div><button type="button" data-analysis-refresh>새로고침</button></header>
-<div class="analysis-filters"><label>기준 연도<select data-analysis-year>${years.map(y=>`<option value="${y}"${state.year===y?' selected':''}>${y}년</option>`).join('')}</select></label><label>사업장<select data-analysis-site><option value="">전체 사업장</option>${sites.map(id=>window.ENLContracts?.option?.(id,siteName(id),state.site)??`<option value="${escape(id)}"${state.site===id?' selected':''}>${escape(siteName(id))}</option>`).join('')}</select></label><p>${m.year-1}년 ↔ ${m.year}년 / 1.1 ~ ${Number(m.end.slice(5,7))}.${Number(m.end.slice(8))} 같은 기간 비교</p></div>
+<div class="analysis-filters"><label>기준 연도<select data-analysis-year>${years.map(y=>`<option value="${y}"${state.year===y?' selected':''}>${y}년</option>`).join('')}</select></label><label>사업장<select data-analysis-site><option value="">전체 사업장</option>${(window.ENLContracts?.choices?.(sites.map(id=>({id,name:siteName(id)})),state.site)??sites.map(id=>`<option value="${escape(id)}"${state.site===id?' selected':''}>${escape(siteName(id))}</option>`).join(''))}</select></label><p>${m.year-1}년 ↔ ${m.year}년 / 1.1 ~ ${Number(m.end.slice(5,7))}.${Number(m.end.slice(8))} 같은 기간 비교</p></div>
 <div class="analysis-kpis">${kpi('total','전체')}${kpi('person','대인')}${kpi('property','대물')}${kpi('customer','고객')}<article><span>확인된 피해비용</span><strong class="analysis-money">${amount(s.cost,s.knownCost,s.total)}</strong><p>전년 동기 ${amount(p.cost,p.knownCost,p.total)} · ${m.year}년 미확인 ${m.unknown.length}건</p></article></div>
 ${m.urgent.length?`<details class="strategy-alert"><summary>우선 검토 필요 ${m.urgent.length}건 <small>중대 가능성 또는 중대 피해 표시 사고</small></summary>${reportList(m.urgent)}<p>보고서의 표시 기준이며 법적 중대재해 확정 판정은 아닙니다.</p></details>`:''}
 <section class="analysis-card strategy-goals" data-analysis-target></section>

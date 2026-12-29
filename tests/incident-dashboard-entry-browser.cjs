@@ -14,7 +14,7 @@ async function verify(engine,mobile) {
     if(u.origin!==origin||!fs.existsSync(file)||!fs.statSync(file).isFile())return route.abort();
     let body=fs.readFileSync(file);
     if(u.pathname==='/stable412.html')body=body.toString().replace('<head>','<head><script src="tests/integrated-home-fixture.js"></script>');
-    if(u.pathname==='/tests/integrated-home-fixture.js')body=body.toString().replace(' const moduleKeys='," incidents.push({...incidents[0],id:'qa-pending',status:'approved',corrective:{status:'approved'},executiveApproval:{state:'pending',round:1,roster:[{id:'fixture-executive',name:'검수 임원',position:'상무'},{id:'qa-president',name:'검수 사장',position:'사장'}],signatures:[]}}); const moduleKeys=");
+    if(u.pathname==='/tests/integrated-home-fixture.js')body=body.toString().replace("filter(([id])=>id!=='s34')","filter(([id])=>!['s06','s09','s27','s32','s34'].includes(id))").replace(' const moduleKeys='," incidents.push({...incidents[0],id:'qa-pending',status:'approved',corrective:{status:'approved'},executiveApproval:{state:'pending',round:1,roster:[{id:'fixture-executive',name:'검수 임원',position:'상무'},{id:'qa-president',name:'검수 사장',position:'사장'}],signatures:[]}}); const moduleKeys=");
     const mime={'.js':'text/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.json':'application/json'};
     return route.fulfill({body,contentType:mime[path.extname(file)]||'application/octet-stream'});
    });
@@ -26,6 +26,12 @@ async function verify(engine,mobile) {
    await p.locator('.stats426-head').getByRole('heading',{name:'사고 대시보드',exact:true}).waitFor();
    await p.locator('[data-sd450-map]').waitFor();
    await p.locator('[data-analysis-month-card]').waitFor();
+   await p.waitForFunction(()=>window.enlDashboardMetrics?.()!=null);
+   const ended=['s06','s09','s27','s32','s34'];
+   const disabled=await p.locator('#sd450Site > optgroup:last-child option:disabled').evaluateAll(rows=>rows.map(r=>r.value).sort());
+   assert.deepEqual(disabled,ended);
+   assert.equal(await p.locator('[data-sd450-map-site]').count(),29);
+   assert.ok((await p.locator('[data-sd450-map-site]').evaluateAll(nodes=>nodes.map(n=>n.dataset.sd450MapSite))).every(id=>!ended.includes(id)));
    const sections=await p.locator('.stats426-head,.analysis-dashboard-context,.analysis-dashboard-cost,[data-analysis-month-card]').evaluateAll(els=>els.map(el=>({name:el.textContent,top:el.getBoundingClientRect().top})));
    assert.equal(sections.length,4);
    assert.ok(sections.every((s,i)=>!i||s.top>sections[i-1].top),'dashboard, summary, costs, monthly sections in order');
