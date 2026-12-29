@@ -32,7 +32,7 @@ async function run(browser,role,width){
     assert.equal(await p.locator('.management-points').count(),0);
     assert.equal(await p.evaluate(()=>typeof window.ENLManagementPoints),'undefined');
     const button=p.locator('#view .incident-print');
-    async function check(name,allowTwo=false){
+    async function check(name,multiple=false){
       if(role==='manager'){await p.waitForTimeout(120);assert.equal(await button.count(),0);return}
       await button.waitFor();await noOverflow(p);
       if(width>900)await button.hover();
@@ -41,18 +41,38 @@ async function run(browser,role,width){
       assert.deepEqual(errors,[]);
       const sheets=p.locator('#incident-paper .ip-sheet'),pages=await sheets.count();
       const body=await p.locator('#incident-paper').textContent();
-      assert.ok(pages===1||allowTwo&&pages===2);
+      const entries=await p.locator('.ip-entry:not(.ip-fields)').evaluateAll(nodes=>nodes.map(n=>Array.from(n.children,x=>x.textContent)));
+      const expected=name==='filter'?11:name==='mixed'?17:name==='continuation'?96:42;
+      assert.deepEqual(entries.map(row=>Number(row[0])),Array.from({length:expected},(_,i)=>i+1));
+      assert.equal(await p.locator('.ip-fields').count(),pages-1);
+      assert.equal(await sheets.nth(1).locator('.ip-grid').count(),1);
+      assert.deepEqual(await p.locator('[data-ip-page]').allTextContents(),Array.from({length:pages},(_,k)=>(k+1)+' / '+pages));
+      assert.ok(multiple?pages>=2:pages===2);
+      assert.doesNotMatch(body,/고위험 사업장 발생분|담당 업무|◆/);
+      if(name==='stats'||name==='analysis'){
+        const names=entries.map(x=>x[1].split(' · ')[0]).filter(Boolean);
+        assert.equal(names.length,4);assert.deepEqual(names,[...names].sort(new Intl.Collator('ko-KR',{numeric:true}).compare));
+        for(let j=1;j<entries.length;j++)if(!entries[j][1])assert.ok(entries[j-1][2]>=entries[j][2]);
+        assert.equal(entries.filter(x=>x[3]==='고객').length,9);
+        assert.equal(entries.filter(x=>x[6]==='종결').length,28);
+        assert.equal(entries.filter(x=>x[5]==='미확인').length,6);
+      }
       assert.ok(body.includes(year+'년')&&!body.includes('PRIVATE-DO-NOT-PRINT'));
       assert.doesNotMatch(body,/핵심 관리 포인트|우선 관리 사업장/);
+      if(name==='continuation'){
+        assert.ok(pages>=4);
+        const names=entries.map(x=>x[1]).filter(Boolean);
+        assert.equal(names.length,pages-1);
+        assert.ok(names.every(x=>x===names[0]&&x.includes('96건')));
+        assert.equal(await p.locator('.ip-entry img').count(),0);
+      }
       if(name==='mixed'){
-        assert.match(body,/고위험 사업장 발생분.*5건/);
+        assert.deepEqual((await p.locator('.ip-bars b').allTextContents()).slice(0,3),['8','9','0']);
         assert.equal(await p.locator('.ip-row.ip-high').count(),1);
         assert.equal(await p.locator('.ip-row.ip-warning').count(),1);
         assert.match(await p.locator('.ip-row.ip-high').textContent(),/고위험.*5건/);
         assert.match(await p.locator('.ip-row.ip-warning').textContent(),/주의.*4건/);
-        const segment=await p.locator('.ip-now i').first().evaluate(el=>[el.style.borderTopWidth,el.style.borderBottomWidth,getComputedStyle(el).borderTopColor]);
-        assert.ok(parseFloat(segment[0])>0&&parseFloat(segment[1])>0&&segment[2]==='rgb(198, 44, 56)');
-        assert.equal(await p.locator('.ip-months .ip-high').count(),2);
+        assert.equal(await p.locator('.ip-months .ip-high').count(),0);
       }
       if(name==='analysis'){
         assert.equal(await p.locator('.ip-plan .ip-flag.ip-high').count(),3);
@@ -96,6 +116,7 @@ async function run(browser,role,width){
       // Empty years default back to the current year.
       await button.waitFor();await button.click();
       assert.match(await p.locator('#incident-paper').textContent(),/등록된 사고가 없습니다/);
+      assert.equal(await p.locator('.ip-register').count(),0);
       await p.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
       await p.evaluate(({year,cases})=>{
         const long='현장 안전점검 및 야외작업 통로 정비 시설 관리 시범사업장 '.repeat(3);
@@ -103,6 +124,12 @@ async function run(browser,role,width){
         window.enlRenderIncidentStats(document.querySelector('#view'),currentUser(),{year:String(year)});
       },{year,cases});
       await check('long',true);
+      await p.evaluate(({year,fixture})=>{
+        const more=Array.from({length:96},(_,n)=>({...fixture,id:'multi-'+n,eventType:n===0?'<img src=x>':'넘어짐'}));
+        window.enlIncidentAnalysisRecords=()=>[...more,more[3],{...more[0],id:'void',bulkInvalidation:{active:true}},{...more[0],id:'draft',status:'draft'}];
+        window.enlRenderIncidentStats(document.querySelector('#view'),currentUser(),{year:String(year)});
+      },{year,fixture:cases[0]});
+      await check('continuation',true);
       await p.evaluate(()=>{
         const before=window.printCalls,old=currentUser().id;
         currentUser().id='switched';document.querySelector('.incident-print').click();currentUser().id=old;

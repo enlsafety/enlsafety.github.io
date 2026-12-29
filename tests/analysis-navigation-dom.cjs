@@ -36,8 +36,9 @@ function loadScript(file){
  assert.equal(d.querySelectorAll('[data-sd450-map]').length,1);
  assert.ok(d.querySelector('.incident-overview > .stats426-cards'));
  assert.ok(d.querySelector('.incident-overview > [data-sd450-map]'));
- for(const title of ['월별 사고 발생','사고유형별 분포','사업장별 사고 건수','우선 확인할 작업','업무별 발생 현황','추가 확인이 필요한 정보'])assert.equal([...d.querySelectorAll('.stats426 h3')].filter(h=>h.textContent===title).length,1,title+' appears once');
+ for(const title of ['월별 사고 발생','사고유형별 분포','사업장별 사고 건수','우선 확인할 작업','추가 확인이 필요한 정보'])assert.equal([...d.querySelectorAll('.stats426 h3')].filter(h=>h.textContent===title).length,1,title+' appears once');
  assert.equal(d.querySelector('.stats426-donut'),null);
+ assert.equal(d.querySelector('[data-analysis-section="jobs"],.analysis-month .analysis-rank-badge'),null);
  const selected=d.querySelector('#stats426Year').value;
  d.querySelector('[data-stats-filter="all"]').click();assert.match(d.querySelector('#stats426Drill').textContent,/1건/);
  d.querySelector('[data-stats-close]').click();assert.equal(d.querySelector('#stats426Drill').textContent,'');

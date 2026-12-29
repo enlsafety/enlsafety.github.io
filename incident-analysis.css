@@ -79,12 +79,9 @@
 .analysis-rank-badge{display:inline-flex;align-items:center;justify-content:center;flex:none;font-style:normal;font-size:12px;line-height:1.6;font-weight:700;padding:1px 7px;border-radius:5px;background:var(--rank-tint);color:var(--rank-ink);border:1px solid var(--rank-color);margin-right:7px;white-space:nowrap}
 .analysis-bar-row{padding:10px 12px;background:#f8fafc;border-radius:9px;border-left:4px solid transparent}
 .analysis-bar-row[data-analysis-rank="1"],.analysis-bar-row[data-analysis-rank="2"],.analysis-bar-row[data-analysis-rank="3"]{border-left-color:var(--rank-color);background:var(--rank-tint)}
-.analysis-bar-row .analysis-track i,.analysis-month i{background:var(--rank-color,#3487bb)}
+.analysis-bar-row .analysis-track i{background:var(--rank-color,#3487bb)}
 .analysis-bar-row .analysis-track{height:10px;background:#dce6ec80}
 .analysis-bar-row .analysis-rank-badge{vertical-align:middle}
-.analysis-month .analysis-rank-slot{height:23px;display:flex;justify-content:center;align-items:center}
-.analysis-month .analysis-rank-badge{margin:0;padding:1px 4px;font-size:11px}
-.analysis-month[data-analysis-rank="1"]>strong,.analysis-month[data-analysis-rank="2"]>strong,.analysis-month[data-analysis-rank="3"]>strong{color:var(--rank-ink)}
 .analysis-priorities article[data-analysis-rank]{border-top:4px solid var(--rank-color,#cbdfea);background:var(--rank-tint,#f5f9fc)}
 .analysis-priorities .analysis-rank-badge{margin-bottom:10px}.analysis-priorities article>span{margin-bottom:7px}
 .analysis-cost-list>button[data-analysis-rank="1"],.analysis-cost-list>button[data-analysis-rank="2"],.analysis-cost-list>button[data-analysis-rank="3"],.sd450-ranked-list>button[data-analysis-rank="1"],.sd450-ranked-list>button[data-analysis-rank="2"],.sd450-ranked-list>button[data-analysis-rank="3"]{border-left:4px solid var(--rank-color);background:var(--rank-tint)}
@@ -94,7 +91,7 @@
 .incident-analysis .analysis-card{box-shadow:0 3px 12px #163f6010;border:var(--dashboard-edge,1px solid #cbdde9)}
 .incident-analysis .analysis-card>h3{display:flex;align-items:center;gap:10px;padding-bottom:13px;margin-bottom:12px;border-bottom:1px solid #dce7ef}
 .incident-analysis .analysis-card>h3::before{display:inline-grid;place-items:center;flex:none;width:30px;height:30px;border-radius:8px;font-size:13px;font-weight:700;color:#245d85;background:#eaf3fa}
-[data-analysis-month-card]>h3::before{content:"01"}[data-analysis-section="types"]>h3::before{content:"02"}[data-analysis-section="sites"]>h3::before{content:"03"}[data-analysis-section="priorities"]>h3::before{content:"04"}[data-analysis-section="jobs"]>h3::before{content:"05"}[data-analysis-section="missing"]>h3::before{content:"06"}
+[data-analysis-month-card]>h3::before{content:"01"}[data-analysis-section="types"]>h3::before{content:"02"}[data-analysis-section="sites"]>h3::before{content:"03"}[data-analysis-section="priorities"]>h3::before{content:"04"}[data-analysis-section="missing"]>h3::before{content:"05"}
 .incident-analysis [data-analysis-section="priorities"]{background:linear-gradient(#fffcf8,#fff);border-top:4px solid #d69a50}
 .incident-analysis [data-analysis-section="missing"]{border-top:4px solid #bf8a36}.incident-analysis [data-analysis-section="missing"] tbody tr:nth-child(odd){background:#f5f8fb}
 .incident-analysis [data-analysis-section="missing"] td{color:#885320}
