@@ -34,7 +34,8 @@ const origin='https://safety.enlife.co.kr',token='12345678-1234-4234-8234-123456
        if(!b.confirm||!b.consent||!b.ink?.length)throw Error('missing consent or ink');
        window.__pending=items.filter(x=>x.target.incident!==b.grant);out={ok:true,finished:true};
       }
-      if(b.action==='inbox_list'){if(b.link)window.__link=b.link;out={ok:true,items}}
+      if(b.action==='inbox_list'&&window.__failList){status=503;out={ok:false,message:'unavailable'}}
+      else if(b.action==='inbox_list'){if(b.link)window.__link=b.link;out={ok:true,items}}
     `).replace("if(b.action==='platform_hub')out={ok:true,","if(b.action==='platform_hub')out={ok:true,feed:records.filter(x=>x.kind==='news'),");
     return r.fulfill({contentType:'application/javascript',body:src});
    }
@@ -61,9 +62,22 @@ const origin='https://safety.enlife.co.kr',token='12345678-1234-4234-8234-123456
     assert.equal(await p.locator('.hub-home-content [data-hub=recent],.hub-hero,.hub-support [data-service=approvals]').count(),0);
     await p.locator('.month-grid [data-date]').first().waitFor();
     if(process.env.QA_INBOX)await p.screenshot({path:'/tmp/r287/home'+width+'.png',fullPage:true});
-    const nav=p.locator('.hub-sidebar [data-hub="feature:approvals"]');
-    if(await p.locator('.hub-mobile-menu').isVisible())await p.locator('.hub-mobile-menu').click();
-    await nav.click();
+    const all=home.locator('[data-all-approvals]');
+    await home.getByText(/전체 대기 9건/).waitFor();
+    await p.evaluate(()=>{window.__pending=[];document.dispatchEvent(new Event('visibilitychange'))});
+    await home.getByText('현재 결재할 문서가 없습니다.').waitFor();
+    assert.equal(await home.locator('h2 span').innerText(),'0건');
+    assert.equal(await rows.count(),0);
+    assert.match(await all.innerText(),/9건/);
+    assert.ok(await home.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+    if(process.env.QA_INBOX)await p.screenshot({path:'/tmp/r287/empty'+width+'.png'});
+    await p.evaluate(()=>{window.__failList=true;document.dispatchEvent(new Event('visibilitychange'))});
+    await home.getByText('내 결재 목록을 불러오지 못했습니다.').waitFor();
+    assert.ok(await home.locator('h2 span').isHidden());
+    await p.evaluate(()=>{window.__failList=false;delete window.__pending});
+    await home.getByText('다시 조회').click();
+    await rows.first().waitFor();
+    await all.click();
     const groups=p.locator('.inbox-groups');
     await groups.getByText('결재자 2명 · 문서 2건').waitFor();
     assert.equal(await groups.locator('details').count(),2);
@@ -130,7 +144,11 @@ const origin='https://safety.enlife.co.kr',token='12345678-1234-4234-8234-123456
     await p.evaluate(()=>window.__fixtureCalls.length=0);
     await p.locator('[data-worktab=home]').click();
     await p.waitForFunction(()=>window.__fixtureCalls.includes('inbox_list'));
-    assert.ok(await home.isHidden());
+    await home.getByText('현재 결재할 문서가 없습니다.').waitFor();
+    assert.equal(await home.locator('h2 span').innerText(),'0건');
+    assert.equal(await home.locator('[data-all-approvals]').count(),0);
+    await home.locator('[data-mine]').click();
+    await box.getByText(/현재 결재할 문서가 없습니다/).waitFor();
    }
    assert.deepEqual(errors,[]);console.log('PASS',width,role);
   }catch(e){console.error(errors,(await p.locator('body').innerText()).slice(-355));throw e}finally{await p.close()}

@@ -276,7 +276,13 @@
   const action=(key,label,cls='')=>'<button type="button" class="'+cls+'" data-hub="'+key+'"'+(key==='notifications'?' aria-label="알림센터"':key==='menu'?' aria-label="메뉴 열기"':key==='search'?' aria-label="통합검색"':'')+'>'+label+'</button>';
   const panel=(key,title,icon,more)=>'<section class="hub-panel hub-'+key+'"><header><h2>'+svg(icon,icons)+title+'</h2>'+action(key,more||'더보기 ›')+'</header><div data-list="'+key+'"><p class="hub-empty">불러오는 중입니다.</p></div></section>';
   host.innerHTML='<aside class="hub-sidebar"><div class="hub-logo"><img class="hub-wordmark" src="assets/brand/enl-official.png" width="834" height="415" alt="이앤엘 Eighteen &amp; Life"></div><nav aria-label="통합시스템 메뉴"></nav><section class="hub-favorites"><header><h2>'+sidebarIcon('favorites')+'즐겨찾기</h2>'+action('favorites','＋')+'</header><div></div></section><div class="hub-sidebar-wave" aria-hidden="true"></div></aside><button class="hub-sidebar-backdrop" type="button" data-hub="close-menu" aria-label="메뉴 닫기"></button><div class="hub-middle hub-home-content">'+
-    '<section class="home-inbox" aria-label="내 결재 필요 목록" hidden></section>'+
+    '<section class="home-inbox" aria-label="내 결재 대기" data-state="loading">'+
+     '<header><h2>'+sidebarIcon('approvals')+'내 결재 대기 <span hidden></span></h2>'+
+      '<p role="status">결재 목록을 확인하고 있습니다.</p><div class="home-inbox-tools">'+
+      '<button type="button" data-mine hidden>내 목록 ›</button>'+
+      (admin?'<button type="button" data-all-approvals hidden>전체 대기 ›</button>':'')+
+      '<button type="button" data-retry-inbox hidden>다시 조회</button></div></header>'+
+     '<div class="home-inbox-list"></div></section>'+
     '<div class="home-agenda">'+panel('schedule','월간 일정','calendar','일정관리 ›')+
     panel('bulletins','공지사항','notice')+panel('incidentAlerts','사고알리미','incident')+'</div>'+
     '<section class="hub-features"><header class="hub-section-heading"><h2>'+svg('grid')+'주요 업무기능</h2><p>안전보건 업무를 한 곳에서 통합 관리하세요.</p>'+action('guide','ⓘ 모듈 안내')+(admin?action('manage-cards','카드 관리','hub-card-manager')+action('edit','편집','hub-edit-toggle'):'')+'</header><div class="platform-modules feature-list"></div></section></div><p class="hub-status" role="status" aria-live="polite"></p><section class="hub-support hub-tool-panel" hidden><h2>공통업무지원서비스</h2>'+panel('recent','최근 업무 기록','clock')+'<section class="platform-services feature-list"><div class="platform-grid"></div></section></section><section class="hub-module-preview hub-tool-panel" hidden><h2></h2><p>이 업무의 세부 기능은 구현 중입니다.</p></section>';
@@ -450,7 +456,7 @@
     if(atHome&&host.dataset.workspace&&host.dataset.workspace!=='home')host.reloadCatalog?.();
     host.classList.toggle('hub-incident-workspace',!atHome);
     host.dataset.workspace=active;
-    if(!atHome){hideHomeInbox();player.querySelector('video')?.pause()}
+    if(!atHome){resetHomeInbox();player.querySelector('video')?.pause()}
     for(const v of host.querySelectorAll('.hub-board-post video'))if(v.closest('[data-list-workspace]')?.dataset.listWorkspace!==active)v.pause();
     if(active==='support')loadRecent();
     if(atHome){if(host.parentElement!==view)view.replaceChildren(host);}
@@ -1018,7 +1024,9 @@
   let counterSeq=0;
   function setInboxCount(n){
     counterSeq++;
-    if(Number.isInteger(n))host.setTaskCount('approvals',n);
+    if(!Number.isInteger(n))return;
+    host.setTaskCount('approvals',n);
+    if(allApprovals)allApprovals.textContent='전체 대기 '+n+'건 ›';
   }
   async function countInbox(){
     if(!moduleAvailable(entry('approvals')))return;
@@ -1029,40 +1037,63 @@
     }catch{/* Keep the last confirmed number until another successful refresh. */}
   }
   const homeInbox=host.querySelector('.home-inbox');
+  const homeList=homeInbox.querySelector('.home-inbox-list'),homeCount=homeInbox.querySelector('h2 span');
+  const homeMessage=homeInbox.querySelector('[role=status]'),mine=homeInbox.querySelector('[data-mine]');
+  const allApprovals=homeInbox.querySelector('[data-all-approvals]'),retryInbox=homeInbox.querySelector('[data-retry-inbox]');
   let homeInboxSeq=0;
-  function hideHomeInbox(){
-   homeInboxSeq++;
-   homeInbox.hidden=true;
-   homeInbox.replaceChildren();
+  mine.onclick=()=>{if(sameUser()&&active==='home')void showInbox()};
+  if(allApprovals)allApprovals.onclick=()=>{if(sameUser()&&active==='home')void selectMenu('approvals')};
+  function inboxState(state,message,count){
+   const ready=state==='pending'||state==='empty';
+   homeInbox.dataset.state=state;
+   homeCount.hidden=!ready;
+   homeCount.textContent=ready?count+'건':'';
+   homeMessage.textContent=message;
+   homeMessage.hidden=!message;
+   mine.hidden=!ready;
+   if(allApprovals)allApprovals.hidden=!ready;
+   retryInbox.hidden=state!=='error';
+   homeList.replaceChildren();
   }
+  function resetHomeInbox(){
+   homeInboxSeq++;
+   inboxState('loading','결재 목록을 확인하고 있습니다.');
+   if(allApprovals)allApprovals.textContent='전체 대기 ›';
+  }
+  host.inboxCatalogError=()=>{
+   if(!sameUser()||active!=='home')return;
+   homeInboxSeq++;
+   inboxState('error','결재 메뉴를 불러오지 못했습니다.');
+   retryInbox.onclick=()=>{resetHomeInbox();void host.reloadCatalog()};
+  };
   async function refreshHomeInbox(){
-   if(!sameUser()||active!=='home'||!moduleAvailable(entry('approvals')))return hideHomeInbox();
+   if(!sameUser()||active!=='home')return resetHomeInbox();
+   if(!moduleAvailable(entry('approvals'))){
+    homeInboxSeq++;
+    inboxState('unavailable','현재 계정에서는 결재 메뉴를 이용할 수 없습니다.');
+    return;
+   }
    const seq=++homeInboxSeq;
    const live=()=>seq===homeInboxSeq&&sameUser()&&active==='home'&&moduleAvailable(entry('approvals'));
    try{
-    // Admin sidebar totals include other approvers. Only the actor's own inbox belongs here.
+    // The admin total includes other recipients. Only display rows from the personal list.
     const {items}=await api({action:'inbox_list'});
     if(!live())return;
     if(!Array.isArray(items))throw Error('missing_inbox');
     if(!admin)setInboxCount(items.length);
-    if(!items.length)return hideHomeInbox();
-    homeInbox.innerHTML='<header><h2>'+sidebarIcon('approvals')+'내 결재 필요 <span>'+items.length+'건</span></h2>'+
-      '<button type="button">전체 보기 ›</button></header><div class="home-inbox-list"></div>';
-    homeInbox.querySelector('header button').onclick=()=>{if(live())void showInbox()};
-    const list=homeInbox.querySelector('.home-inbox-list');
+    if(!items.length)return inboxState('empty','현재 결재할 문서가 없습니다.',0);
+    inboxState('pending','',items.length);
     for(const item of items){
      const b=document.createElement('button');b.type='button';
      b.innerHTML='<span>'+safe(inboxModule[item.module])+'</span><strong>'+safe(item.title)+'</strong>'+
        '<small>'+safe(item.at?'요청 '+inboxTime(item.at):'')+'</small><b>결재하기 ›</b>';
      b.onclick=()=>{if(live())void showInbox(null,'',item)};
-     list.append(b);
+     homeList.append(b);
     }
-    homeInbox.hidden=false;
    }catch{
     if(!live())return;
-    homeInbox.innerHTML='<header><strong>내 결재 목록을 불러오지 못했습니다.</strong><button type="button">다시 조회</button></header>';
-    homeInbox.querySelector('button').onclick=refreshHomeInbox;
-    homeInbox.hidden=false;
+    inboxState('error','내 결재 목록을 불러오지 못했습니다.');
+    retryInbox.onclick=()=>{resetHomeInbox();refreshInbox()};
    }
   }
   function refreshInbox(){
@@ -1243,7 +1274,7 @@
   const visibility=()=>{
    if(!sameUser())return;
    syncPlayback();
-   if(!document.hidden&&active==='home'&&catalog)void refreshHomeInbox();
+   if(!document.hidden&&active==='home'&&catalog)refreshInbox();
   };
   if(window.IntersectionObserver){
    watch=new IntersectionObserver(([e])=>{visibleAlert=e.isIntersecting;syncPlayback()},{threshold:0.15});
@@ -1776,7 +1807,7 @@
   window.addEventListener('enl-activity-changed',recentRefresh);
   host.disposeWorkTabs=()=>{
     // Invalidate pending home responses before releasing the signed-in workspace.
-    calendarSeq++;feedSeq++;alertSeq++;hideHomeInbox();
+    calendarSeq++;feedSeq++;alertSeq++;resetHomeInbox();
     clearTimeout(calendarTimer);clearTimeout(rotation);clearTimeout(expiry);
     watch?.disconnect();document.removeEventListener('visibilitychange',visibility);
     player.querySelector('video')?.pause();

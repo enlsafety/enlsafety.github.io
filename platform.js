@@ -443,6 +443,7 @@
       }catch{
         if(!host.isConnected)return;
         status.textContent='업무 목록을 불러오지 못했습니다.';
+        host.inboxCatalogError?.();
         if(!config){
           const nav=host.querySelector('.hub-sidebar nav');
           if(!nav.querySelector('[data-retry-catalog]')){

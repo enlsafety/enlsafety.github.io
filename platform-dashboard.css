@@ -894,11 +894,28 @@
 /* Home agenda and private alert preview */
 .platform-hub .home-inbox{min-width:0;padding:0 15px 5px;border:1px solid #efb7ad;border-left:5px solid #c73525;border-radius:14px;background:linear-gradient(#fff3f0 0 51px,#fff 51px);color:#752217}
 .home-inbox header,.home-inbox h2{display:flex;align-items:center;gap:8px;margin:0}
-.home-inbox header{justify-content:space-between;min-height:51px}
+.home-inbox header{min-height:51px;flex-wrap:wrap;gap:0 18px}
 .platform-hub .home-inbox h2{font-size:18px;font-weight:800;color:#91281b}
 .home-inbox h2 svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8}
 .home-inbox h2 span{background:#b92a1b;color:#fff;padding:2px 10px;border-radius:20px;font-size:15px}
 .platform-hub .home-inbox button{background:none;border:0;box-shadow:none;color:#8a2a1f;padding:0;min-height:44px;font-size:14px;font-weight:700;white-space:nowrap}
+.platform-hub .home-inbox:not([data-state=pending]){background:#f6faff;border-color:#bdd6ed;border-left-color:#1968aa;padding-bottom:0}
+.platform-hub .home-inbox:not([data-state=pending]) h2{color:#154775}
+.home-inbox:not([data-state=pending]) h2 span{background:#dfeefd;color:#194b7c}
+.home-inbox h2{min-height:50px;white-space:nowrap}
+.home-inbox header p{margin:0;font-size:14px;line-height:1.5;color:#415d78;word-break:keep-all}
+.home-inbox-tools{display:flex;align-items:center;gap:14px;margin-left:auto}
+.platform-hub .home-inbox-tools button{color:#15518a}
+.platform-hub .home-inbox-tools button:hover{text-decoration:underline}
+.platform-hub .home-inbox[data-state=error]{border-left-color:#bb4d18}
+.home-inbox[data-state=error] header p{color:#983311}
+@media(max-width:760px){
+ .home-inbox header{column-gap:8px}
+ .home-inbox header p{order:3;width:100%;padding:0 0 12px}
+ .home-inbox-tools{gap:10px}
+ .platform-hub .home-inbox-tools button{font-size:13px}
+
+}
 .home-inbox-list{max-height:180px;overflow-y:auto}
 .platform-hub .home-inbox-list button{display:grid;grid-template-columns:9em minmax(0,1fr) auto auto;width:100%;min-height:60px;gap:0 12px;align-items:center;text-align:left;color:#193955;border-top:1px solid #e4ebf2;border-radius:0;padding:6px 4px}
 .platform-hub .home-inbox-list button:hover,.platform-hub .home-inbox-list button:focus-visible{background:#f1f7fe}
@@ -918,6 +935,8 @@
 @media(max-width:420px){
  .platform-hub .home-inbox h2{font-size:16px;gap:5px}
  .home-inbox h2 svg{display:none}
+ .home-inbox h2 span{padding:2px 7px}
+ .home-inbox-tools{gap:8px}
  .home-inbox-list b{padding:10px 7px;font-size:13px}
 }
 .home-agenda{display:grid;grid-template-columns:minmax(0,.86fr) minmax(0,1.14fr) clamp(222px,17vw,262px);gap:14px;align-items:start;min-width:0;color:#183550}
