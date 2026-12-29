@@ -52,13 +52,15 @@ function metricIncidents(){return metrics||data&&data.incidents||[]}
 function siteInc(id){return metricIncidents().filter(i=>String(i.siteId||'')===String(id))}
 const damageBucket=i=>window.ENLDamage.bucket(i);
 function yearInc(id){const y=new Date().getFullYear();return metricIncidents().filter(i=>String(i.siteId||'')===String(id)&&new Date(i.occurredAt||0).getFullYear()===y)}
-function risk(id){
- const count=yearInc(id).length;
+function risk(id){return classifySite(id,yearInc(id).length)}
+// The report supplies the selected year's count. The map keeps its current-year scope.
+function classifySite(id,count){
  const closed=window.ENLContracts.closed(id);
  const high=!closed&&count>=5,warning=!closed&&count>=3&&count<5,safe=!closed&&count===0;
  const level=closed?'집계 제외':high?'고위험':warning?'주의':safe?'안전':'일반';
  return {count,closed,high,warning,safe,level};
 }
+window.enlSiteIncidentRisk=classifySite;
 function color(id){const r=risk(id);return r.closed?'#89939d':r.high?'#d83f45':r.warning?'#e88918':r.safe?'#219653':'#20252b'}
 
 function pos(s){

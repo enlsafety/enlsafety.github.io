@@ -177,7 +177,7 @@
   border:var(--dashboard-edge);
  }
  /* Preserve the category and priority colors along the top edge. */
- .safety-ui #app .stats426 :is(.stats426-card,.management-points) {
+ .safety-ui #app .stats426 .stats426-card {
   border-inline:var(--dashboard-edge);
   border-bottom:var(--dashboard-edge);
  }
@@ -188,10 +188,10 @@
  .stats426 :is(.analysis-cost-heading,.analysis-ratio,.sd450-compact-info) {
   border:var(--dashboard-inner);
  }
- .stats426 :is(.analysis-card>h3,.management-points>header) {
+ .stats426 .analysis-card>h3 {
   border-bottom:var(--dashboard-inner);
  }
- .stats426 :is(.stats426-head,.stats426-card,.sd450-compact-info,.management-points,.analysis-card) {
+ .stats426 :is(.stats426-head,.stats426-card,.sd450-compact-info,.analysis-card) {
   box-shadow:inset 0 2px 1px #ffffffcf,0 3px 5px #203f621f,0 6px 14px #203f6217;
  }
  .safety-ui #app .stats426 .sd450-map-panel {

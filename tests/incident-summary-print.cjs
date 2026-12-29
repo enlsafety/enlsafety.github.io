@@ -29,6 +29,8 @@ async function run(browser,role,width){
       currentView='stats';window.enlRenderApp(currentUser());
     },year);
     await p.locator('#stats426Year').selectOption(String(year));
+    assert.equal(await p.locator('.management-points').count(),0);
+    assert.equal(await p.evaluate(()=>typeof window.ENLManagementPoints),'undefined');
     const button=p.locator('#view .incident-print');
     async function check(name,allowTwo=false){
       if(role==='manager'){await p.waitForTimeout(120);assert.equal(await button.count(),0);return}
@@ -41,6 +43,21 @@ async function run(browser,role,width){
       const body=await p.locator('#incident-paper').textContent();
       assert.ok(pages===1||allowTwo&&pages===2);
       assert.ok(body.includes(year+'년')&&!body.includes('PRIVATE-DO-NOT-PRINT'));
+      assert.doesNotMatch(body,/핵심 관리 포인트|우선 관리 사업장/);
+      if(name==='mixed'){
+        assert.match(body,/고위험 사업장 발생분.*5건/);
+        assert.equal(await p.locator('.ip-row.ip-high').count(),1);
+        assert.equal(await p.locator('.ip-row.ip-warning').count(),1);
+        assert.match(await p.locator('.ip-row.ip-high').textContent(),/고위험.*5건/);
+        assert.match(await p.locator('.ip-row.ip-warning').textContent(),/주의.*4건/);
+        const segment=await p.locator('.ip-now i').first().evaluate(el=>[el.style.borderTopWidth,el.style.borderBottomWidth,getComputedStyle(el).borderTopColor]);
+        assert.ok(parseFloat(segment[0])>0&&parseFloat(segment[1])>0&&segment[2]==='rgb(198, 44, 56)');
+        assert.equal(await p.locator('.ip-months .ip-high').count(),2);
+      }
+      if(name==='analysis'){
+        assert.equal(await p.locator('.ip-plan .ip-flag.ip-high').count(),3);
+        assert.equal(await p.locator('.ip-plan .ip-flag').first().evaluate(el=>getComputedStyle(el).color),'rgb(171, 25, 40)');
+      }
       if(name==='stats')assert.match(body,/전체 사고42건.*대인17건.*대물16건.*고객9건/s);
       if(name==='analysis')assert.match(body,/32건 이하.*9,040,000원 이하/s);
       if(name==='filter')assert.match(body,/전체 사고11건/s);
@@ -65,6 +82,13 @@ async function run(browser,role,width){
       await p.locator('[data-goal-cancel]').click();
       await p.locator('[data-analysis-site]').selectOption('s01');
       await check('filter');
+      await p.evaluate(({year,cases})=>{
+        window.ENLContracts.setSites([{site_id:'qa-ended',site_name:'종료 사업장',active:false}]);
+        const sample=cases.slice(0,17).map((i,k)=>({...i,siteId:k<5?'s01':k<9?'s02':k<11?'s03':'qa-ended',occurredAt:year+(k%2?'-01-04':'-02-04')}));
+        window.enlIncidentAnalysisRecords=()=>sample;
+        window.enlRenderIncidentStats(document.querySelector('#view'),currentUser(),{year:String(year)});
+      },{year,cases});
+      await check('mixed');
       await p.evaluate(year=>{
         window.enlIncidentAnalysisRecords=()=>[];
         window.enlRenderIncidentStats(document.querySelector('#view'),currentUser(),{year:String(year)});

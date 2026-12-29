@@ -149,8 +149,8 @@ for(const file of ["incident-analysis.js","incident-analysis.css"])assert.ok(htm
 
 for(const f of ["analysis-target-policy.js","analysis-targets.js"])assert.ok(html.includes(f+"?v=4813-r138")&&sw.includes("/"+f));
 
-for(const file of ["management-points.js","management-points.css"]){assert.ok(html.includes(file+"?v=4813-r140")&&sw.includes("/"+file),"management summary loaded and precached");}
-assert.ok(html.indexOf("management-points.js?")<html.indexOf("incident-stats-v426.js?"),"summary available before dashboard rendering");
+for(const file of ["management-points.js","management-points.css"])assert.ok(!html.includes(file)&&!sw.includes("/"+file),"retired summary removed from runtime and cache");
+for(const file of ['incident-summary-print.js','incident-summary-print.css','platform-dashboard.css','incident-analysis.css','site-dashboard-v450.js','incident-stats-v426.js'])assert.ok(html.split('"').find(url=>url.startsWith(file+'?'))?.includes('riskPrint=4813-r303'),file+' updated incident risk printing');
 
 for(const file of ["risk-paper-templates.js","risk-paper.js"]){assert.ok((file==="risk-paper-templates.js"?fs.readFileSync("risk-editor.js","utf8"):html).includes(file+"?v=4813-r144"));assert.ok(sw.includes("/"+file));}
 for(const file of ["platform-dashboard.js","platform.js","app-shell-v411.js","ui-stability-v422.js","auth-v411.js","organization.js","risk-assessment.js","risk-editor.js","risk-assessment.css","activity-history.js"])assert.ok(html.split('"').find(x=>x.startsWith(file+"?"))?.includes("retain=4813-r144"),file+" retained workspace cache key");
@@ -169,7 +169,7 @@ assert.ok(html.indexOf('safety-card-model.js?')<html.indexOf('safety-card.js?')&
 
 for(const file of ["incident-analysis.js","incident-analysis.css","analysis-targets.js","app-shell-v411.js"])assert.ok(html.split('"').find(url=>url.startsWith(file+"?"))?.includes("plan=4813-r162"),file+" refreshed analysis layout");
 
-for(const file of ["management-points.js","management-points.css","platform-dashboard.css","incident-sync-v411.js"])assert.ok(html.split('"').find(url=>url.startsWith(file+"?"))?.includes("points=4813-r163"),file+" refreshed summary layout and readiness");
+for(const file of ["platform-dashboard.css","incident-sync-v411.js"])assert.ok(html.split('"').find(url=>url.startsWith(file+"?"))?.includes("points=4813-r163"),file+" refreshed summary layout and readiness");
 
 for(const file of ['safety-card-model.js','safety-card.js','safety-card.css','site-admin-v415.js','platform-dashboard.js'])assert.ok(html.split('\"').find(url=>url.startsWith(file+'?'))?.includes('linked=4813-r164'),file+' refreshed card data integration');
 

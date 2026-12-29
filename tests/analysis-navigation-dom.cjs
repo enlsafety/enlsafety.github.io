@@ -28,13 +28,13 @@ function loadScript(file){
  assert.equal(nav,null);assert.equal(d.querySelector('.management-points'),null);w.eval("currentView='analysis';renderShell(currentUser());");assert.equal(d.querySelector('.incident-analysis'),null);assert.equal(w.enlIncidentAnalysisRecords().length,0);
  }else{
  await until(()=>d.querySelector('[data-sd450-map]'),'dashboard map');
- assert.equal(d.querySelectorAll('.stats426-cards .stats426-card').length,4);
+ assert.equal(d.querySelectorAll('.stats426-cards .stats426-card').length,5);
+ assert.equal(d.querySelector('.management-points'),null);
+ assert.ok(d.querySelector('.stats426-card[data-stats-filter=customer]'));
  assert.match(d.querySelector('[data-stats-filter="all"] b').textContent,/1건/);
  assert.match(d.querySelector('.analysis-dashboard-cost').textContent,/대인.*대물/s);
  assert.equal(d.querySelectorAll('[data-sd450-map]').length,1);
  assert.ok(d.querySelector('.incident-overview > .stats426-cards'));
- assert.equal(d.querySelectorAll('.management-points').length,1);
- assert.match(d.querySelector('.management-points').textContent,/핵심 관리 포인트.*전년 동기 대비.*미종결 사고.*법정 보고 검토.*우선 관리 사업장/s);
  assert.ok(d.querySelector('.incident-overview > [data-sd450-map]'));
  for(const title of ['월별 사고 발생','사고유형별 분포','사업장별 사고 건수','우선 확인할 작업','업무별 발생 현황','추가 확인이 필요한 정보'])assert.equal([...d.querySelectorAll('.stats426 h3')].filter(h=>h.textContent===title).length,1,title+' appears once');
  assert.equal(d.querySelector('.stats426-donut'),null);
@@ -64,11 +64,9 @@ function loadScript(file){
  {id:'property-low',status:'closed',category:'property',siteId:'s02',occurredAt:'2026-03-02',reportDetails:{repairCost:3000}},
  {id:'property-high',status:'closed',category:'property',siteId:'s02',occurredAt:'2026-02-02',reportDetails:{repairCost:9000}}];
  w.enlIncidentAnalysisRecords=()=>costSource;
- const pointsCalls=w.__fixtureCalls.length;
+ const dashboardCalls=w.__fixtureCalls.length;
  w.enlRenderIncidentStats(d.getElementById('view'),w.currentUser(),{year:'2026'});
- assert.equal(w.__fixtureCalls.length,pointsCalls,'summary makes no additional requests');
- assert.match(d.querySelector('.management-points').textContent,/미종결 사고4건/);
- assert.equal(d.querySelectorAll('.management-points-focus').length,1);
+ assert.equal(w.__fixtureCalls.length,dashboardCalls,'summary makes no additional requests');
  assert.ok(d.querySelector('.analysis-cost-layout > .analysis-cost-heading'));
  assert.ok(d.querySelector('.analysis-cost-layout > .analysis-ratios'));
  assert.equal(d.querySelector('.analysis-cost-heading [data-cost-unknown]')!==null,true);
@@ -98,7 +96,7 @@ function loadScript(file){
  d.querySelector('[data-sd450-select="s01"]').click();
  assert.equal(d.querySelector('#sd450Site').value,'s01');
  assert.equal(d.querySelectorAll('[data-sd450-incident]').length,4);
- d.querySelector('.sd450-map-head').click();assert.equal(d.querySelector('#sd450Site').value,'s01','inside white panel preserves selection');
+ d.querySelector('[data-sd450-summary]').click();assert.equal(d.querySelector('#sd450Site').value,'s01','inside selected site summary preserves selection');
  const savedOpen=w.enlOpenIncidentReview;let opened;
  w.enlOpenIncidentReview=(...args)=>{opened=args};
  d.querySelector('[data-sd450-incident]').click();assert.equal(opened[0],'unknown');assert.equal(opened[1],role==='safety');w.enlOpenIncidentReview=savedOpen;
@@ -113,16 +111,14 @@ function loadScript(file){
  w.enlRenderIncidentStats(d.getElementById('view'),w.currentUser(),{year:'2027'});
  assert.match(d.querySelector('.analysis-dashboard-cost').textContent,/5,000원.*대인미확인.*대물5,000원/s);
  assert.equal(d.querySelector('#stats426Year').value,'2027');
- assert.match(d.querySelector('.management-points > header').textContent,/2027년/);
  d.querySelector('[data-stats-month="2027-01"]').click();assert.match(d.querySelector('[data-month-drill]').textContent,/1건/);
  const yearControl=d.querySelector('#stats426Year');yearControl.value='2026';yearControl.dispatchEvent(new w.Event('change',{bubbles:true}));
- assert.match(d.querySelector('.management-points > header').textContent,/2026년/);
- assert.equal(d.querySelectorAll('.management-points').length,1);
+ assert.equal(d.querySelector('.management-points'),null);
  assert.match(d.querySelector('.analysis-dashboard-cost').textContent,/1,234원.*대인1,234원.*대물미확인/s);
  w.enlIncidentAnalysisRecords=savedSource;w.eval('renderShell(currentUser())');
 
  assert.ok(nav,'analysis tab '+role);assert.equal(nav.previousElementSibling?.dataset.lifecycleClosed,'1','analysis immediately after closed');const before=w.__fixtureCalls.length;nav.click();
- assert.ok(d.querySelector('.incident-analysis'),'analysis opens '+role);assert.equal(d.querySelectorAll('.analysis-kpis article').length,4);
+ assert.ok(d.querySelector('.incident-analysis'),'analysis opens '+role);assert.equal(d.querySelectorAll('.analysis-kpis article').length,5);
  assert.ok(w.__fixtureCalls.slice(before).every(x=>x==='platform_analysis_target_get'),'analysis only reads shared goals once');assert.ok(w.__fixtureCalls.length-before<=1);
  assert.match(d.querySelector('.analysis-kpis').textContent,/전체 사고1건 등록/);
  const select=d.querySelector('[data-analysis-year]');select.value='2026';select.dispatchEvent(new w.Event('change',{bubbles:true}));
@@ -167,10 +163,10 @@ function loadScript(file){
    form.remove();w.fetch=originalFetch;
  }
  function checkMobileManagement(panel){
-   assert.equal(panel.querySelectorAll('[data-mobile-folder-action]').length,panel.classList.contains('risk-panel')&&role!=='safety'?0:3,'mobile folder edit permission');
+   assert.equal(panel.querySelectorAll('[data-folder-action]').length,role==='safety'?3:0,'mobile folder edit permission');
    if(role==='safety'){
-     const mobile=panel.querySelector('.org-mobile-management');mobile.open=true;
-     const create=mobile.querySelector('[data-mobile-folder-action="create"]');create.click();
+     const mobile=panel.querySelector('.org-management');mobile.open=true;
+     const create=mobile.querySelector('[data-folder-action="create"]');create.click();
      assert.ok(mobile.querySelector('form.org-manage'),'mobile folder form remains outside hidden rail');
      [...mobile.querySelectorAll('form button')].find(b=>b.textContent==='취소').click();
      assert.equal(mobile.querySelector('form'),null,'cancel closes form without saving');
@@ -182,16 +178,16 @@ function loadScript(file){
  await frame.activateWorkTab('organization');
  await until(()=>d.querySelector('.org-site-card'),'organization folders');
  assert.match(d.querySelector('.org-main').textContent,/검수 골프장/);
- d.querySelector('.org-site-card').click();assert.equal(d.querySelectorAll('.org-document-card').length,3);
+ d.querySelector('.org-site-card').click();assert.equal(d.querySelectorAll('.org-document-card').length,4);
  await frame.activateWorkTab('risk');await until(()=>d.querySelector('.risk-panel .org-site-card'),'risk folders');
- d.querySelector('.risk-panel .org-site-card').click();assert.equal(d.querySelectorAll('.risk-panel .org-document-card').length,2);
- d.querySelector('.risk-panel .org-document-card').click();await until(()=>d.querySelector('.risk-panel [data-risk-template]'),'risk templates');assert.equal(d.querySelectorAll('.risk-panel [data-risk-template]').length,5);
+ d.querySelector('.risk-panel .org-site-card').click();assert.equal(d.querySelectorAll('.risk-panel [data-risk-kind]').length,7);
+ d.querySelector('.risk-panel [data-risk-kind=initial]').click();await until(()=>d.querySelector('.risk-panel [data-risk-template]'),'risk templates');assert.equal(d.querySelectorAll('.risk-panel [data-risk-template]').length,5);
  w.dispatchEvent(new w.Event('focus'));assert.equal(d.querySelectorAll('.risk-panel [data-risk-template]').length,5,'focus preserves selected evaluation type');
  assert.equal(w.__fixtureCalls.filter(x=>x==='platform_enter').length,calls,'document entry uses its authorized list endpoint only');
  assert.equal(d.querySelectorAll('.risk-panel [data-folder-action]').length,role==='safety'?3:0,'folder edit permission');
  checkMobileManagement(d.querySelector('.risk-panel'));
  await frame.activateWorkTab('organization');await until(()=>d.querySelector('.org-panel:not(.risk-panel) .org-document-card'),'return to retained organization');
- assert.equal(d.querySelectorAll('.org-panel:not(.risk-panel) [data-folder-action]').length,3);
+ assert.equal(d.querySelectorAll('.org-panel:not(.risk-panel) [data-folder-action]').length,role==='safety'?3:0);
  if(role!=='safety')assert.equal(d.querySelectorAll('.org-panel:not(.risk-panel) [data-folder-action]:enabled').length,0);
  checkMobileManagement(d.querySelector('.org-panel:not(.risk-panel)'));
  assert.deepEqual(errors,[],'no script errors '+role);console.log('PASS DOM '+role+': cost ratios/sorting/unknowns, inline month and report links, map ranking/select/outside-reset, roles and existing navigation');
