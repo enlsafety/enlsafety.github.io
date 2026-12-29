@@ -276,6 +276,7 @@
   const action=(key,label,cls='')=>'<button type="button" class="'+cls+'" data-hub="'+key+'"'+(key==='notifications'?' aria-label="알림센터"':key==='menu'?' aria-label="메뉴 열기"':key==='search'?' aria-label="통합검색"':'')+'>'+label+'</button>';
   const panel=(key,title,icon,more)=>'<section class="hub-panel hub-'+key+'"><header><h2>'+svg(icon,icons)+title+'</h2>'+action(key,more||'더보기 ›')+'</header><div data-list="'+key+'"><p class="hub-empty">불러오는 중입니다.</p></div></section>';
   host.innerHTML='<aside class="hub-sidebar"><div class="hub-logo"><img class="hub-wordmark" src="assets/brand/enl-official.png" width="834" height="415" alt="이앤엘 Eighteen &amp; Life"></div><nav aria-label="통합시스템 메뉴"></nav><section class="hub-favorites"><header><h2>'+sidebarIcon('favorites')+'즐겨찾기</h2>'+action('favorites','＋')+'</header><div></div></section><div class="hub-sidebar-wave" aria-hidden="true"></div></aside><button class="hub-sidebar-backdrop" type="button" data-hub="close-menu" aria-label="메뉴 닫기"></button><div class="hub-middle hub-home-content">'+
+    '<section class="home-inbox" aria-label="내 결재 필요 목록" hidden></section>'+
     '<div class="home-agenda">'+panel('schedule','월간 일정','calendar','일정관리 ›')+
     panel('bulletins','공지사항','notice')+panel('incidentAlerts','사고알리미','incident')+'</div>'+
     '<section class="hub-features"><header class="hub-section-heading"><h2>'+svg('grid')+'주요 업무기능</h2><p>안전보건 업무를 한 곳에서 통합 관리하세요.</p>'+action('guide','ⓘ 모듈 안내')+(admin?action('manage-cards','카드 관리','hub-card-manager')+action('edit','편집','hub-edit-toggle'):'')+'</header><div class="platform-modules feature-list"></div></section></div><p class="hub-status" role="status" aria-live="polite"></p><section class="hub-support hub-tool-panel" hidden><h2>공통업무지원서비스</h2>'+panel('recent','최근 업무 기록','clock')+'<section class="platform-services feature-list"><div class="platform-grid"></div></section></section><section class="hub-module-preview hub-tool-panel" hidden><h2></h2><p>이 업무의 세부 기능은 구현 중입니다.</p></section>';
@@ -449,7 +450,7 @@
     if(atHome&&host.dataset.workspace&&host.dataset.workspace!=='home')host.reloadCatalog?.();
     host.classList.toggle('hub-incident-workspace',!atHome);
     host.dataset.workspace=active;
-    if(!atHome)player.querySelector('video')?.pause();
+    if(!atHome){hideHomeInbox();player.querySelector('video')?.pause()}
     for(const v of host.querySelectorAll('.hub-board-post video'))if(v.closest('[data-list-workspace]')?.dataset.listWorkspace!==active)v.pause();
     if(active==='support')loadRecent();
     if(atHome){if(host.parentElement!==view)view.replaceChildren(host);}
@@ -1027,6 +1028,47 @@
      if(sameUser()&&seq===counterSeq)setInboxCount(count);
     }catch{/* Keep the last confirmed number until another successful refresh. */}
   }
+  const homeInbox=host.querySelector('.home-inbox');
+  let homeInboxSeq=0;
+  function hideHomeInbox(){
+   homeInboxSeq++;
+   homeInbox.hidden=true;
+   homeInbox.replaceChildren();
+  }
+  async function refreshHomeInbox(){
+   if(!sameUser()||active!=='home'||!moduleAvailable(entry('approvals')))return hideHomeInbox();
+   const seq=++homeInboxSeq;
+   const live=()=>seq===homeInboxSeq&&sameUser()&&active==='home'&&moduleAvailable(entry('approvals'));
+   try{
+    // Admin sidebar totals include other approvers. Only the actor's own inbox belongs here.
+    const {items}=await api({action:'inbox_list'});
+    if(!live())return;
+    if(!Array.isArray(items))throw Error('missing_inbox');
+    if(!admin)setInboxCount(items.length);
+    if(!items.length)return hideHomeInbox();
+    homeInbox.innerHTML='<header><h2>'+sidebarIcon('approvals')+'내 결재 필요 <span>'+items.length+'건</span></h2>'+
+      '<button type="button">전체 보기 ›</button></header><div class="home-inbox-list"></div>';
+    homeInbox.querySelector('header button').onclick=()=>{if(live())void showInbox()};
+    const list=homeInbox.querySelector('.home-inbox-list');
+    for(const item of items){
+     const b=document.createElement('button');b.type='button';
+     b.innerHTML='<span>'+safe(inboxModule[item.module])+'</span><strong>'+safe(item.title)+'</strong>'+
+       '<small>'+safe(item.at?'요청 '+inboxTime(item.at):'')+'</small><b>결재하기 ›</b>';
+     b.onclick=()=>{if(live())void showInbox(null,'',item)};
+     list.append(b);
+    }
+    homeInbox.hidden=false;
+   }catch{
+    if(!live())return;
+    homeInbox.innerHTML='<header><strong>내 결재 목록을 불러오지 못했습니다.</strong><button type="button">다시 조회</button></header>';
+    homeInbox.querySelector('button').onclick=refreshHomeInbox;
+    homeInbox.hidden=false;
+   }
+  }
+  function refreshInbox(){
+   if(admin||active!=='home')void countInbox();
+   void refreshHomeInbox();
+  }
   function adminGroups(panel,rows){
     const output=panel.querySelector('.inbox-groups'),query=panel.querySelector('[data-inbox-search]').value.trim().toLowerCase();
     const mode=panel.dataset.mode,byPerson=mode==='person';
@@ -1102,7 +1144,7 @@
    if(!openingInbox)void panel.choose(panel.dataset.mode||(admin?'person':'mine'),true);
   }
   let openingInbox=false;
-  async function showInbox(link,message=''){
+  async function showInbox(link,message='',requested){
    if(!sameUser())return;
    if(active!=='approvals'){
     openingInbox=true;
@@ -1125,6 +1167,8 @@
     heading.textContent+=' · '+items.length+'건';
     result.textContent=[message,items.length?'요청이 오래된 순서입니다. 문서별로 내용을 확인하고 결재해 주세요.':'현재 결재할 문서가 없습니다.'].filter(Boolean).join(' ');
     if(!items.length)inboxVerification={};
+    // Revalidate the exact document after entering the inbox. Never open by row position.
+    let selected;
     for(const item of items){
      const t=item.target,b=document.createElement('button');
      b.type='button';b.className='inbox-doc';
@@ -1151,6 +1195,12 @@
       finally{b.disabled=false}
      };
      box.append(b);
+     if(requested&&requested.module===item.module&&requested.at===item.at&&
+        JSON.stringify(requested.target)===JSON.stringify(t))selected=b;
+    }
+    if(requested){
+     if(selected)await selected.onclick();
+     else result.textContent='선택한 문서의 결재 상태가 변경되었습니다. 최신 목록을 확인해 주세요.';
     }
     if(message){heading.focus();heading.scrollIntoView({block:'start'})}
    }catch(e){
@@ -1190,7 +1240,11 @@
   }
   function changeAlert(step){alertIndex=(alertIndex+alerts.length+step)%alerts.length;drawAlert()}
   let watch;
-  const visibility=()=>{if(sameUser())syncPlayback()};
+  const visibility=()=>{
+   if(!sameUser())return;
+   syncPlayback();
+   if(!document.hidden&&active==='home'&&catalog)void refreshHomeInbox();
+  };
   if(window.IntersectionObserver){
    watch=new IntersectionObserver(([e])=>{visibleAlert=e.isIntersecting;syncPlayback()},{threshold:0.15});
    watch.observe(player);
@@ -1297,22 +1351,36 @@
     note.textContent='게시글을 저장하고 있습니다.';
   }
   const monthly=host.querySelector('[data-list=schedule]');
-  let selectedDay=day(),calendarSeq=0,calendarTimer,events=[],feedSeq=0,newsType='all';
+  // Prefer the following Monday on weekends, keeping the selection inside the displayed month.
+  function visibleDay(date){
+   const dt=new Date(date+'T00:00:00Z'),dow=dt.getUTCDay();
+   if(dow>0&&dow<6)return date;
+   dt.setUTCDate(dt.getUTCDate()+(dow===6?2:1));
+   const monday=dt.toISOString().slice(0,10);
+   if(monday.slice(0,7)===date.slice(0,7))return monday;
+   dt.setUTCDate(dt.getUTCDate()-3);
+   return dt.toISOString().slice(0,10);
+  }
+  let selectedDay=visibleDay(day()),calendarSeq=0,calendarTimer,events=[],feedSeq=0,newsType='all';
   const monthKey=()=>selectedDay.slice(0,7);
   const onDay=d=>events.filter(x=>x.from<=d&&x.to>=d);
   function paintMonth(){
    const [year,month]=monthKey().split('-').map(Number);
-   const offset=new Date(Date.UTC(year,month-1,1)).getUTCDay(),last=new Date(Date.UTC(year,month,0)).getUTCDate();
-   let grid=[...'일월화수목금토'].map(w=>'<span>'+w+'</span>').join('')+'<i></i>'.repeat(offset);
+   const start=new Date(Date.UTC(year,month-1,1)).getUTCDay(),last=new Date(Date.UTC(year,month,0)).getUTCDate();
+   let cells=start>=1&&start<=5?start-1:0;
+   let grid=[...'월화수목금'].map(w=>'<span>'+w+'</span>').join('')+'<i></i>'.repeat(cells);
    for(let n=1;n<=last;n++){
+    const weekday=(start+n-1)%7;
+    if(weekday===0||weekday===6)continue;
+    cells++;
     const d=monthKey()+'-'+String(n).padStart(2,'0'),items=onDay(d),holiday=window.ENLSchedule?.holidays?.[d];
     const label=holiday||items[0]?.label||'';
     grid+='<button type="button" data-date="'+d+'" aria-label="'+safe(d+' '+(holiday||'')+' 일정 '+items.length+'건')+'" aria-pressed="'+(d===selectedDay)+'"'+(d===day()?' aria-current="date"':'')+(holiday?' class="holiday"':'')+'><b>'+n+'</b>'+
       (items.length?'<i>'+items.length+'</i>':'')+'<small>'+safe(label)+'</small></button>';
    }
    const list=onDay(selectedDay);
-   monthly.innerHTML='<div class="month-bar"><button type="button" data-step="-1" aria-label="이전 달">‹</button><strong>'+year+'년 '+month+'월</strong><button type="button" data-step="1" aria-label="다음 달">›</button><button type="button" data-step="0">오늘</button></div>'+
-    '<div class="month-grid">'+grid+'<i></i>'.repeat((7-(offset+last)%7)%7)+'</div><div class="month-detail"><b>'+Number(selectedDay.slice(5,7))+'월 '+Number(selectedDay.slice(-2))+'일</b><div></div></div>';
+   monthly.innerHTML='<div class="month-bar"><button type="button" data-step="-1" aria-label="이전 달">‹</button><strong>'+year+'년 '+month+'월</strong><button type="button" data-step="1" aria-label="다음 달">›</button><button type="button" data-step="0">'+(day()===visibleDay(day())?'오늘':'이번 달')+'</button></div>'+
+    '<div class="month-grid">'+grid+'<i></i>'.repeat((5-cells%5)%5)+'</div><div class="month-detail"><b>'+Number(selectedDay.slice(5,7))+'월 '+Number(selectedDay.slice(-2))+'일</b><div></div></div>';
    const detail=monthly.querySelector('.month-detail div');
    for(const item of list){
     const btn=document.createElement('button');btn.type='button';
@@ -1325,7 +1393,7 @@
    };
    for(const btn of monthly.querySelectorAll('[data-step]'))btn.onclick=()=>{
     const step=Number(btn.dataset.step);
-    selectedDay=step?new Date(Date.UTC(year,month-1+step,1)).toISOString().slice(0,10):day();
+    selectedDay=visibleDay(step?new Date(Date.UTC(year,month-1+step,1)).toISOString().slice(0,10):day());
     loadMonth();
    };
   }
@@ -1333,7 +1401,7 @@
    const seq=++calendarSeq,from=monthKey()+'-01',today=day();
    const [y,m]=monthKey().split('-').map(Number),to=new Date(Date.UTC(y,m,0)).toISOString().slice(0,10);
    clearTimeout(calendarTimer);
-   calendarTimer=setTimeout(()=>{if(sameUser()){if(selectedDay===today)selectedDay=day();loadMonth()}},Math.max(50,Date.parse(today+'T00:00:00+09:00')+86400050-Date.now()));
+   calendarTimer=setTimeout(()=>{if(sameUser()){if(selectedDay===visibleDay(today))selectedDay=visibleDay(day());loadMonth()}},Math.max(50,Date.parse(today+'T00:00:00+09:00')+86400050-Date.now()));
    monthly.textContent='일정을 불러오는 중입니다.';
    try{
     const r=await api({action:'platform_schedule_list',from,to});
@@ -1351,12 +1419,8 @@
    box.innerHTML='<nav aria-label="공지사항 구분">'+[['all','전체'],['notice','공지사항'],['news','안전뉴스']].map(([key,label])=>'<button type="button" aria-pressed="'+(key===newsType)+'" data-news="'+key+'">'+label+'</button>').join('')+'</nav>';
    for(const b of box.querySelectorAll('[data-news]'))b.onclick=()=>{newsType=b.dataset.news;paintContent()};
    const news=content.notices.filter(x=>newsType==='all'||x.kind===newsType)
-    .sort((a,b)=>Number(boardPinned(b))-Number(boardPinned(a))||Date.parse(b.created_at)-Date.parse(a.created_at));
-   const show=news.slice(0,7);
-   if(newsType==='all')for(const kind of ['news','notice']){
-    if(!show.some(x=>x.kind===kind)&&news.some(x=>x.kind===kind))show[show.length-1]=news.find(x=>x.kind===kind);
-   }
-   for(const item of show){
+    .sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at));
+   for(const item of news.slice(0,5)){
     const b=document.createElement('button');b.type='button';b.className='home-story';b.title=item.title;
     const tag=item.kind==='news'?'안전뉴스':item.label==='important'?'중요':'공지';
     b.innerHTML='<span class="'+(item.kind==='news'?'news':item.label==='important'?'urgent':'')+'">'+tag+'</span><strong>'+safe(item.title)+'</strong><time>'+safe(date(item.created_at).slice(5))+'</time>';
@@ -1644,7 +1708,7 @@
     if(!sameUser()||!['risk','policy','organization'].includes(key)||!moduleAvailable(entry(key)))return false;
     return selectTab(key,false,'all',true,u.role==='field'?{site:u.siteId}:undefined,false,dialog);
   }
-  function afterCards(c){catalog=c;historyShortcuts();navigation();paintTabs();paintApprovals();countInbox();renderArtwork(host);org?.catalog(entry('organization'));policy?.catalog(entry('policy'));risk?.catalog(entry('risk'));
+  function afterCards(c){catalog=c;historyShortcuts();navigation();paintTabs();paintApprovals();refreshInbox();renderArtwork(host);org?.catalog(entry('organization'));policy?.catalog(entry('policy'));risk?.catalog(entry('risk'));
      if(sameUser()){
        if(window.enlSafetyBriefs?.resume(u,briefWork))return;
        let token=location.hash.match(/^#inbox=([a-f0-9-]{36})$/)?.[1];
@@ -1699,7 +1763,7 @@
   const workEvents=['enl-incidents-pulled','enl-incident-saved','enl-report-view-saved'];
   const refresh=event=>{
     if(!sameUser()){for(const name of workEvents)window.removeEventListener(name,refresh);return;}
-    paintApprovals();if(event.type==='enl-incident-saved')countInbox();
+    paintApprovals();if(event.type==='enl-incident-saved')refreshInbox();
     const panel=host.querySelector('[data-list-workspace="document:incident"]');
     if(panel&&event.type!=='enl-report-view-saved'&&moduleAvailable(entry('incident'))){
       incidentDocuments(panel.dataset.selected);
@@ -1712,7 +1776,7 @@
   window.addEventListener('enl-activity-changed',recentRefresh);
   host.disposeWorkTabs=()=>{
     // Invalidate pending home responses before releasing the signed-in workspace.
-    calendarSeq++;feedSeq++;alertSeq++;
+    calendarSeq++;feedSeq++;alertSeq++;hideHomeInbox();
     clearTimeout(calendarTimer);clearTimeout(rotation);clearTimeout(expiry);
     watch?.disconnect();document.removeEventListener('visibilitychange',visibility);
     player.querySelector('video')?.pause();

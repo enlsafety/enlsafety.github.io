@@ -5,7 +5,7 @@ const origin='https://safety.enlife.co.kr',token='12345678-1234-4234-8234-123456
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_EXE,args:['--no-sandbox']});
  try{
- for(const width of [320,390,820,1440])for(const role of ['safety','executive']){
+ for(const width of [320,390,820,1440])for(const role of ['safety','executive','field']){
   const p=await browser.newPage({viewport:{width,height:844},hasTouch:width<800,serviceWorkers:'block'}),errors=[];
   p.setDefaultTimeout(5300);p.on('pageerror',e=>errors.push(e.message));p.on('dialog',d=>d.accept());
   await p.route('**/*',r=>{
@@ -13,9 +13,13 @@ const origin='https://safety.enlife.co.kr',token='12345678-1234-4234-8234-123456
    if(u.origin!==origin||!fs.existsSync(path)||!fs.statSync(path).isFile())return r.abort();
    if(path==='stable412.html')return r.fulfill({contentType:'text/html',body:fs.readFileSync(path,'utf8').replace('<head>','<head><script src="tests/integrated-home-fixture.js"></script>')});
    if(path==='tests/integrated-home-fixture.js'){
-    const src=fs.readFileSync(path,'utf8').replace("new URLSearchParams(location.search).get('role')",JSON.stringify(role)).replace('sessionStorage.clear();','').replaceAll("['incident','history'","['approvals','incident','history'").replace('let status=200;',`let status=200;
+    const src=fs.readFileSync(path,'utf8').replace("new URLSearchParams(location.search).get('role')",JSON.stringify(role)).replace('sessionStorage.clear();',"localStorage.setItem('enl_safety_view_refresh_v412','platform');").replaceAll("['incident','history'","['approvals','incident','history'").replace('let status=200;',`let status=200;
+      if(!records.length)records=Array.from({length:16},(_,i)=>({
+       kind:i<8?'notice':'news',title:'게시글 '+(i+1),id:String(i),pinned:i===0,
+       created_at:new Date(Date.UTC(2026,11,i+1)).toISOString()
+      }));
       const items=window.__pending??=[1,2].map(i=>({title:'검수 사업장 '+i+' · 사고보고서',at:'2026-12-22',module:'incident',target:{incident:'item-'+i}}));
-      if(b.action==='inbox_count')out={ok:true,count:items.length}
+      if(b.action==='inbox_count')out={ok:true,count:role==='safety'?9:items.length}
       if(b.action==='inbox_overview')out={ok:true,rows:[{person:'a',name:'김검수',site:'본사',position:'전무',module:'incident',document:'id1',title:'첫째 문서'},{person:'b',name:'강검수',site:'본사',position:'상무',module:'incident',document:'id1',title:'첫째 문서'},{person:'b',name:'강검수',site:'본사',position:'상무',module:'risk',document:'id2',title:'둘째 문서'}]}
       if(b.action==='inbox_preview')out={ok:true,spec:{state:window.__approved?'approved':'inspecting',id:'TPtest286'},people:[{name:'검수자',position:'전무',site:'본사',valid:true,key:'hq:qa',stamp:'stamp',items,recent:!!window.__paid}]};
       if(b.action==='inbox_send'){window.__paid=(window.__paid||0)+1;window.__payload=b;out={ok:true,state:'accepted'}}
@@ -31,16 +35,29 @@ const origin='https://safety.enlife.co.kr',token='12345678-1234-4234-8234-123456
        window.__pending=items.filter(x=>x.target.incident!==b.grant);out={ok:true,finished:true};
       }
       if(b.action==='inbox_list'){if(b.link)window.__link=b.link;out={ok:true,items}}
-    `);
+    `).replace("if(b.action==='platform_hub')out={ok:true,","if(b.action==='platform_hub')out={ok:true,feed:records.filter(x=>x.kind==='news'),");
     return r.fulfill({contentType:'application/javascript',body:src});
    }
    return r.fulfill({path});
   });
   try{
-   await p.goto(origin+(role==='safety'?'/index.html':'/?sign=inbox_'+token));
+   await p.goto(origin+(role==='executive'?'/?sign=inbox_'+token:'/index.html'));
    await p.locator('#userChip').waitFor();
+   const home=p.locator('.home-inbox'),rows=home.locator('.home-inbox-list button');
+   if(role!=='executive'){
+    await rows.first().waitFor();
+    assert.equal(await rows.count(),2);
+    assert.match(await home.locator('h2').innerText(),/2건/);
+    assert.ok(await home.evaluate(e=>e.scrollWidth<=e.clientWidth+1&&e.getBoundingClientRect().top<document.querySelector('.home-agenda').getBoundingClientRect().top));
+    const grid=p.locator('.month-grid');
+    assert.deepEqual(await grid.locator('span').allTextContents(),[...'월화수목금']);
+    assert.ok(await grid.evaluate(e=>[...e.children].every((b,i)=>!b.dataset.date||new Date(b.dataset.date).getUTCDay()===i%5+1)));
+    for(const [tab,max] of [['all',16],['notice',8],['news',16]]){
+     await p.locator('[data-news='+tab+']').click();
+     assert.deepEqual(await p.locator('.home-story strong').allTextContents(),Array.from({length:5},(_,i)=>'게시글 '+(max-i)));
+    }
+   }
    if(role==='safety'){
-    await p.locator('[data-worktab=home]').click();
     assert.equal(await p.locator('.hub-home-content [data-hub=recent],.hub-hero,.hub-support [data-service=approvals]').count(),0);
     await p.locator('.month-grid [data-date]').first().waitFor();
     if(process.env.QA_INBOX)await p.screenshot({path:'/tmp/r287/home'+width+'.png',fullPage:true});
@@ -72,6 +89,18 @@ const origin='https://safety.enlife.co.kr',token='12345678-1234-4234-8234-123456
     await p.locator('.inbox-tools [data-inbox-notice]').waitFor();
    }else{
     const box=p.locator('.inbox-personal'),docs=box.locator('.inbox-doc');
+    if(role==='field'){
+     // Another session processed the first document. Do not sign the new first row.
+     await p.evaluate(()=>window.__pending.shift());
+     await rows.first().click();
+     await box.getByText(/결재 상태가 변경/).waitFor();
+     assert.equal(await p.locator('dialog.enl-sign-box[open]').count(),0);
+     await p.locator('[data-worktab=home]').click();
+     await rows.first().waitFor();assert.equal(await rows.count(),1);
+     await rows.first().click();
+     await p.locator('dialog.enl-sign-box[open] [name=pw]').waitFor();
+     assert.deepEqual(errors,[]);console.log('PASS',width,role);continue;
+    }
     await docs.first().waitFor();
     assert.equal(await p.evaluate(()=>window.__link),token);assert.equal(await docs.count(),2);
     assert.ok(!p.url().includes(token));assert.equal(await p.locator('[data-inbox-notice]').count(),0);
@@ -98,6 +127,10 @@ const origin='https://safety.enlife.co.kr',token='12345678-1234-4234-8234-123456
     assert.deepEqual(await p.evaluate(()=>[window.__checks,window.__reuse]),[1,true]);
     await box.getByText(/현재 결재할 문서가 없습니다/).waitFor();
     assert.equal(await docs.count(),0);
+    await p.evaluate(()=>window.__fixtureCalls.length=0);
+    await p.locator('[data-worktab=home]').click();
+    await p.waitForFunction(()=>window.__fixtureCalls.includes('inbox_list'));
+    assert.ok(await home.isHidden());
    }
    assert.deepEqual(errors,[]);console.log('PASS',width,role);
   }catch(e){console.error(errors,(await p.locator('body').innerText()).slice(-355));throw e}finally{await p.close()}
