@@ -183,7 +183,7 @@ function ranking(){
 }
 function summary(id){
  const s=master(id),r=risk(id),c=cnt(s),a=window.ENLIncidentAnalysis;
- const open=siteInc(id).filter(i=>String(i.status||'')!=='closed');
+ const open=siteInc(id).filter(i=>String(i.status||'')!=='closed'&&!window.ENLContracts?.archived?.(i));
  const hasOpenUrgent=open.some(i=>!isHistorical(i)&&String(i.priority||'')==='urgent');
  const items=a?a.records(window.enlIncidentAnalysisRecords?.()||[]).filter(i=>String(i.siteId)===String(id)&&a.dateKey(i).slice(0,4)===String(new Date().getFullYear())).sort((x,y)=>a.dateKey(y).localeCompare(a.dateKey(x))):[];
  const profile='<section class="sd450-compact-info"><h3>'+E(s.site_name||id)+'</h3><p>'+E(addr(s))+'</p><dl><div><dt>인원</dt><dd>'+c.total+'명 (상용 '+c.regular+' / 일용 '+c.daily+')</dd></div><div><dt>현장소장</dt><dd>'+E(T(s.manager_name)||'미등록')+'</dd></div></dl><details><summary>사업장 정보 더 보기</summary><dl><div><dt>사업장 구분</dt><dd>'+E(T(s.site_type)||'미등록')+'</dd></div><div><dt>반장 / 파트장</dt><dd>'+E(T(s.part_name)||'미등록')+'</dd></div><div><dt>서무</dt><dd>'+E(T(s.clerk_name)||'미등록')+'</dd></div></dl></details></section>';
@@ -209,6 +209,7 @@ function injectMap(u){
  overview.insertAdjacentHTML('beforeend',mapHtml());
  const side=root.querySelector('.sd450-map-side'),a=dashboardRows();
  side.insertAdjacentHTML('afterbegin','<label class="sd450-select-label" for="sd450Site">사업장 선택</label><div class="sd450-site-picker"><span class="sd450-site-value" aria-hidden="true">사업장을 선택하세요</span><select id="sd450Site"><option value="">사업장을 선택하세요</option>'+a.map(s=>'<option value="'+E(s.site_id)+'">'+E(s.site_name)+(pos(s)?'':' (좌표 확인 필요)')+'</option>').join('')+'</select></div><div data-sd450-summary role="region" aria-label="사업장 요약" aria-live="polite"></div>');
+ for(const s of window.ENLContracts?.includeEnded?.([])||[])window.ENLContracts.addOption(root.querySelector('#sd450Site'),s.site_id,s.site_name);
  const controls=bindMap(root,a);
  const select=root.querySelector('#sd450Site'),card=root.querySelector('[data-sd450-summary]');
  const viewport=root.querySelector('.sd450-map-viewport'),buttons=Array.from(root.querySelectorAll('[data-sd450-map-site]'));

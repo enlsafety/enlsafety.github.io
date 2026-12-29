@@ -64,7 +64,7 @@
     const id=uid(u);
     if(isReader(u)&&id&&u.active!==false)for(const i of rows){
       const queue=window.enlIncidentQueue?.(i);
-      if(!queue||i.status==='rejected'||i.bulkInvalidation?.active||pending.has(i.id))continue;
+      if(!queue||window.ENLContracts?.archived?.(i)||i.status==='rejected'||i.bulkInvalidation?.active||pending.has(i.id))continue;
       const a=i.executiveApproval,executive=u.role==='executive';
       const due=executive&&queue==='approval-wait'&&window.ENLExecutiveApproval?.canDecide(a,id);
       const signed=executive&&(a?.rejection?.id===id||a?.signatures?.some(m=>m.id===id&&m.decision==='approve'));
@@ -101,7 +101,7 @@
     const c=i?.corrective||{};return !!String(c.planDetail||'').trim()||!!c.planAt||['planned','in_progress','submitted','rejected','approved'].includes(c.status);
   }
   function safetyWork(i){
-    if(!i||i.bulkInvalidation?.active||historicalClosed(i))return {};
+    if(!i||i.bulkInvalidation?.active||historicalClosed(i)||window.ENLContracts?.archived?.(i))return {};
     return {report:i.status==='reported'?'최초보고 검토':i.status==='supplement_submitted'?'보완자료 검토':'',
       plan:i.status==='approved'&&!safetyHasPlan(i)&&i.corrective?.status!=='approved',
       review:i.status==='approved'&&i.corrective?.status==='submitted'&&!window.ENLApprovalSheet?.activeMarks(i).some(m=>m.stage==='safety')};

@@ -214,7 +214,7 @@
     async function choose(id,force=false,push=false){
       if(!force&&!canLeave())return;
       const next=sites.find(item=>item.site_id===id);
-      if(!next)return;
+      if(!next||window.ENLContracts?.ended?.(id))return;
       if(next.assignment){window.enlCardAssignments.enter(user,next.assignment);return;}
       const token=++sequence;clearDetail();site=next;
       remember(id,push);navigation();
@@ -269,7 +269,9 @@
           if(key)row.append(el('h3',key));
           const grid=el('div',null,'safety-card-sites');
           for(const item of items){
-            const b=button(item.site_name,()=>choose(item.site_id,false,true));b.dataset.cardSite=item.site_id;grid.append(b);
+            const b=button(item.site_name,()=>choose(item.site_id,false,true));b.dataset.cardSite=item.site_id;
+            if(window.ENLContracts?.lock?.(b,item.site_id))b.textContent+=' (사업장 종료)';
+            grid.append(b);
           }
           row.append(grid);results.append(row);
         }
@@ -284,10 +286,13 @@
         const [result,joint]=await Promise.all([api({action:'platform_safety_card_list'}),window.enlCardAssignments?.list(user)||[]]);
         if(!current(token))return;
         const local=new Map(result.sites.map(item=>[item.site_id,item]));
-        const preferred=local.has(requested)?requested:'';
+        const preferred=local.has(requested)&&!window.ENLContracts?.ended?.(requested)?requested:'';
         fullScope=result.scope==='all';
         for(const assignment of joint){
           if(!local.has(assignment.siteId))local.set(assignment.siteId,{site_id:assignment.siteId,site_name:assignment.label,assignment});
+        }
+        if(fullScope)for(const row of window.ENLContracts?.includeEnded?.([...local.values()])||[]){
+          if(!local.has(row.site_id))local.set(row.site_id,row);
         }
         sites=[...local.values()].sort((a,b)=>collator.compare(a.site_name,b.site_name)||collator.compare(a.site_id,b.site_id));
         loadingDirectory=false;

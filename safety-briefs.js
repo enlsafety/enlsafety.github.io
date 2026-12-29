@@ -144,7 +144,8 @@
   d.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.tab));
   show(initial||(admin?'write':'in'),startId);
   function compose(data,t){
-   const rows=data.rows||[],selected=new Map(),drafts={};
+   const ended=(window.ENLContracts?.includeEnded?.([])||[]).map(s=>s.site_name);
+   const rows=(data.rows||[]).filter(r=>!ended.includes(r.site)),selected=new Map(),drafts={};
    let id=crypto.randomUUID(),visible=[],type='',files=[];
    const groups={ceo:'대표이사',president:'사장',executive:'그 외 경영진',manager:'본사 실무자',hq_worker:'본사 근로자',chief:'현장소장',clerk:'서무',leader:'파트장',worker:'현장 근로자',safety:'안전관리자'};
    function category(r){
@@ -177,7 +178,7 @@
       <label>통합앱 상세 설명 (선택)<textarea name="body" maxlength="3000" rows="3" placeholder="알림톡에 담지 못한 설명을 추가하세요."></textarea></label>
      </section>
      <section><h3>발송 대상 선택 <b data-total aria-live="polite"></b></h3>
-      <select aria-label="소속" name="site"><option value="">전체 사업장</option>${choices([...new Set(rows.map(r=>r.site))].sort((a,b)=>a.localeCompare(b,'ko')).map(v=>[v,v]))}</select>
+      <select aria-label="소속" name="site"><option value="">전체 사업장</option>${choices([...new Set(rows.map(r=>r.site))].sort((a,b)=>a.localeCompare(b,'ko')).map(v=>[v,v]))}${ended.map(name=>`<option disabled class="enl-ended-site">${esc(name)} (사업장 종료)</option>`).join('')}</select>
       <div class="sb-tools"><button type="button" data-all>전체 선택</button><button type="button" data-clear>모두 해제</button></div>
       <div class="sb-groups">${Object.entries(groups).map(([k,v])=>`<label><input type="checkbox" data-group="${k}">${v}<small></small></label>`).join('')}</div>
       <small>그룹 선택은 위 사업장 기준입니다. 다른 사업장의 기존 선택은 유지됩니다. 같은 번호는 1건만 발송합니다.</small>

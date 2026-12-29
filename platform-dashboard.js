@@ -862,19 +862,19 @@
     for(const site of data.sites||[])addSite(site.id,site.name);
     for(const report of scopedIncidents())addSite(report.siteId,siteById(report.siteId)?.name)?.reports.push(report);
     const rows=[...sites.values()];
-    const complete=i=>i.status==='closed'||(i.status==='approved'&&i.corrective?.status==='approved');
+    const complete=i=>window.ENLContracts?.archived?.(i)||i.status==='closed'||(i.status==='approved'&&i.corrective?.status==='approved');
     for(const site of rows){
       site.reports.sort((a,b)=>String(b.occurredAt||'').localeCompare(String(a.occurredAt||'')));
       site.remaining=site.reports.filter(r=>!complete(r)).length;
       site.workLabel=site.remaining?'진행 중 '+site.remaining+'건':site.reports.length?'확인 완료 '+site.reports.length+'건':'등록 없음';
     }
-    let selected=sites.has(preferred)?preferred:null;
+    let selected=sites.has(preferred)&&!window.ENLContracts?.ended?.(preferred)?preferred:null;
     const view=window.enlDocumentWorkspace(panel,{title:header,intro:'사업장을 선택하면 사고보고서를 최신순으로 확인할 수 있습니다.',
       summary:()=> '진행 중인 사고 '+rows.reduce((sum,s)=>sum+s.remaining,0)+'건',
       state:s=>s.remaining?'progress':s.reports.length?'approved':'none',
       describe:s=>s.reports.map(i=>({key:i.id,label:(i.eventType?i.eventType+' ':'')+'사고보고서',
         schedule:i.occurredAt?new Date(i.occurredAt).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul'}):'',
-        description:complete(i)?(i.status==='closed'?'종결':'확인 완료'):'진행 중',state:complete(i)?'approved':'progress',statusLabel:complete(i)?(i.status==='closed'?'종결':'확인 완료'):'진행 중'})),
+        description:window.ENLContracts?.archived?.(i)?'사업장 종료 · 행정 종결':complete(i)?(i.status==='closed'?'종결':'확인 완료'):'진행 중',state:complete(i)?'approved':'progress',statusLabel:window.ENLContracts?.archived?.(i)?'사업장 종료 · 행정 종결':complete(i)?(i.status==='closed'?'종결':'확인 완료'):'진행 중'})),
       onDocument:(_,id)=>openIncident(id),
       onFolder(id,force){
         selected=force||selected!==id?id:null;
@@ -889,7 +889,7 @@
   let fieldSignatures=new Set(),signQuery='',lastSignQuery=0;
   function approvals(){
     const m=entry('incident');if(!m||m.enabled===false||m.state!=='live'||m.canEnter===false)return [];
-    const all=scopedIncidents().filter(i=>i.status!=='closed');
+    const all=scopedIncidents().filter(i=>i.status!=='closed'&&!window.ENLContracts?.archived?.(i));
     if(u.role==='field'&&window.enlIncidentApi){
      const pending=all.filter(i=>i.corrective?.status==='submitted'&&i.siteId===u.siteId);
      const query=JSON.stringify(pending.map(i=>[i.id,i._syncVersion]));
@@ -956,7 +956,7 @@
       else if(personalCounts)tasks=window.enlReaderAttention?.(u,scopedIncidents()).total||0;
     }
     host.setTaskCount('incident',tasks);
-    if(readable){const unapproved=scopedIncidents().filter(i=>i.status!=='closed'&&(i.status!=='approved'||i.corrective?.status!=='approved')).length;host.setDocumentApprovalState('incident',unapproved,'안전관리자 사고 검토 또는 조치 확인 미완료 '+unapproved+'건',scopedIncidents().length,'반기 확인완료',scopedIncidents().length);}
+    if(readable){const unapproved=scopedIncidents().filter(i=>i.status!=='closed'&&!window.ENLContracts?.archived?.(i)&&(i.status!=='approved'||i.corrective?.status!=='approved')).length;host.setDocumentApprovalState('incident',unapproved,'안전관리자 사고 검토 또는 조치 확인 미완료 '+unapproved+'건',scopedIncidents().length,'반기 확인완료',scopedIncidents().length);}
     const box=host.querySelector('[data-list-workspace=approvals] [data-approval-list]');
     if(box&&!box.parentNode.hidden)approvalBody(box,false,pending);
   }
@@ -1495,7 +1495,9 @@
    if(board)d.classList.add('hub-board-edit');
    if(board&&!loaded)await loadContent();
    if(!sameUser()||!d.open)return;
-   const siteOptions=((board&&content.publicationSites)||data.sites||[]).filter(s=>s.id||s.site_id);
+   const sourceSites=((board&&content.publicationSites)||data.sites||[]).filter(s=>s.id||s.site_id);
+   const siteOptions=(admin&&window.ENLContracts?.includeEnded?.(sourceSites))||sourceSites;
+   const addSiteOption=(el,s)=>window.ENLContracts?.addOption?window.ENLContracts.addOption(el,s.id||s.site_id,s.name||s.site_name):el.add(new Option(s.name||s.site_name,s.id||s.site_id));
    const formats='<label>내용<textarea name="body" rows="5" maxlength="10000"></textarea></label>';
    const checks='<div class="board-publish-flags"><label><input name="pinned" type="checkbox"> 상단 고정 공지</label><label><input name="important" type="checkbox"> 중요 공지</label></div>';
    const noticeType=kind==='notice'?'<label>공지 분류<select name="noticeType"><option value="info">안내</option><option value="general">일반</option></select></label>':'';
@@ -1508,7 +1510,7 @@
     f.elements.boardTitle.value=board.title;if(kind==='alert')clipInput(f,item);
     if(requestBoard){
      const select=f.elements.requestSite;
-     if(admin){select.add(new Option('사업장을 선택하세요',''));for(const site of siteOptions)select.add(new Option(site.name||site.site_name,site.id||site.site_id));select.value=item.site_id||'';}
+     if(admin){select.add(new Option('사업장을 선택하세요',''));for(const site of siteOptions)addSiteOption(select,site);select.value=item.site_id||'';}
      else{select.add(new Option(siteOptions.find(s=>(s.id||s.site_id)===u.siteId)?.name||siteOptions.find(s=>(s.id||s.site_id)===u.siteId)?.site_name||item.site_name||'소속 사업장',u.siteId));select.value=u.siteId;select.disabled=true;}
     }else{
     f.elements.pinned.checked=boardPinned(item);f.elements.important.checked=item.label==='important';
@@ -1521,13 +1523,15 @@
     const names=new Map(siteOptions.map(s=>[s.id||s.site_id,s.name||s.site_name]));
     for(const id of selected)if(!names.has(id))names.set(id,id===item.site_id&&item.site_name?item.site_name:id);
     const choices=f.querySelector('[data-sites]');
-    for(const [id,name] of names){const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.name='shareSite';check.value=id;check.checked=selected.includes(id);label.append(check,' '+name);choices.append(label)}
+    for(const [id,name] of names){const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.name='shareSite';check.value=id;check.checked=selected.includes(id);
+      if(window.ENLContracts?.lock?.(check,id))label.classList.add('enl-ended-site');
+      label.append(check,' '+(window.ENLContracts?.label?.(id,name)||name));choices.append(label)}
     const scope=()=>{const picked=[...choices.querySelectorAll(':checked')];f.querySelector('[data-scope]').textContent=picked.length?picked.map(el=>names.get(el.value)).join(', '):'전체 사업장'};
     choices.onchange=scope;scope();
     }
     f.querySelector('[data-cancel]').onclick=()=>d.close();
    }else{
-    for(const s of siteOptions)f.elements.site.add(new Option(s.name||s.site_name,s.id||s.site_id));
+    for(const s of siteOptions)addSiteOption(f.elements.site,s);
     f.elements.site.value=item.site_id||'';
    }
    const assets=[],urls={};let editor=null;
@@ -1537,6 +1541,7 @@
    f.onsubmit=async ev=>{ev.preventDefault();if(busy||f.dataset.filesPending)return;const b={action:'platform_hub_save',id:item.id||null,revision:item.revision,kind,title:f.elements.title.value,body:f.elements.body.value,siteId:f.elements.site?.value||'',label:board&&f.elements.important?.checked?'important':f.elements.noticeType?.value||'info',startsAt:kind==='event'?new Date(f.elements.start.value+':00+09:00').toISOString():null,endsAt:kind==='event'?new Date(f.elements.end.value+':00+09:00').toISOString():null};if(editor){editor.applySource();b.document=boardNodes(editor.editor);b.body=editor.editor.innerText;b.attachments=editor.filesForSave();
     if(b.attachments.length>5||b.attachments.reduce((n,f)=>n+f.size,0)>10485760){note.textContent='본문 사진과 첨부파일은 합계 5개, 10MB까지 저장할 수 있습니다.';return}
     const sites=requestBoard?[f.elements.requestSite.value]:[...f.querySelectorAll('[name=shareSite]:checked')].map(el=>el.value);
+    if(sites.some(id=>window.ENLContracts?.ended?.(id))){note.textContent='종료된 사업장이 포함된 기존 게시물입니다. 배포 대상을 확인해 새로 작성해 주세요.';return}
     b.siteId=sites[0]||'';b.publication={sites,pinned:requestBoard?false:f.elements.pinned.checked,expiresAt:!requestBoard&&f.elements.expires.value?new Date(f.elements.expires.value+':00+09:00').toISOString():null};if(b.body.length>10000){note.textContent='본문은 10,000자 이하로 작성하세요.';return}}if(kind==='event'&&b.endsAt<b.startsAt){note.textContent='종료 시각은 시작 시각 이후여야 합니다.';return}busy=true;f.inert=true;f.setAttribute('aria-busy','true');try{
     if(kind==='alert'){await sendClip(f,b,note);if(!sameUser()||!d.open)return}
     const file=f.elements.file?.files[0];

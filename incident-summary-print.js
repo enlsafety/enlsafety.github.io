@@ -20,7 +20,7 @@
   const site=id=>label(window.ENLIncidentAnalysis.siteName(id));
   const panel=(title,content,aside='')=>`<div class="ip-block"><div class="ip-heading"><b>${title}</b><span>${aside}</span></div>${content}</div>`;
   function totals(s){
-    const items=[['전체 사고',s.total],['대인',s.person],['대물',s.property],['고객',s.customer],['미종결',s.rows.filter(i=>i.status!=='closed').length]];
+    const items=[['전체 사고',s.total],['대인',s.person],['대물',s.property],['고객',s.customer],['미종결',s.rows.filter(i=>i.status!=='closed'&&!window.ENLContracts?.archived?.(i)).length]];
     const other=s.total-s.person-s.property-s.customer;
     return `<div class="ip-metrics">${items.map(([k,n])=>`<div>${k}<strong>${count(n)}</strong></div>`).join('')}
       <div>확인된 피해비용<strong>${money(s.cost,s.knownCost,s.total)}</strong></div></div>
@@ -94,7 +94,7 @@
       panel((m.year+1)+'년 사고 감소 목표',goals.html,goals.status),
       costTable(s,m),
       `<div class="ip-note">피해비용　전년 동기 ${cost(p)}　→　${m.year}년 ${cost(s)}</div>`,
-      `<div class="ip-alert">중대 가능성·피해 표시 <b class="${m.urgent.length?'ip-high':''}">${count(m.urgent.length)}</b>　·　원인 미입력 <b>${count(s.missingCause)}</b>　·　미종결 <b>${count(s.rows.filter(i=>i.status!=='closed').length)}</b></div>`,
+      `<div class="ip-alert">중대 가능성·피해 표시 <b class="${m.urgent.length?'ip-high':''}">${count(m.urgent.length)}</b>　·　원인 미입력 <b>${count(s.missingCause)}</b>　·　미종결 <b>${count(s.rows.filter(i=>i.status!=='closed'&&!window.ENLContracts?.archived?.(i)).length)}</b></div>`,
       panel((m.year+1)+'년 중점 보완 및 실행계획',plans||'개선 대상을 선정할 자료가 없습니다.',m.focusYear+'년 사업장·유형별 상위 3개 · 위험등급은 사업장 기준')];
   }
   function appendRegister(paper,s,risk,head){
@@ -115,7 +115,7 @@
       g.rows.sort(workflow.newestOccurrence);
       for(const i of g.rows){
         const amount=a.cost(i),type=categories[window.ENLDamage.bucket(i)]||'기타';
-        const state=i.status==='supplement_submitted'?'보완 검토':stages[workflow.stageOf(i)]||'미종결';
+        const state=window.ENLContracts?.archived?.(i)?'사업장 종료':i.status==='supplement_submitted'?'보완 검토':stages[workflow.stageOf(i)]||'미종결';
         const severity=risk.high.has(g.id)?'ip-high':risk.warning.has(g.id)?'ip-warning':'';
         const name=`<b class="${severity}">${esc(g.name)} <span>· ${count(g.rows.length)}</span></b>`;
         const line=document.createElement('div');

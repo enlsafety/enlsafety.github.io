@@ -210,6 +210,11 @@ function createWorkspace(panel,{title,admin=false,onManage,onFolder,onDocument,d
   function folder(site){
     const b=button('',()=>{lastSite=site.site_id;onFolder(site.site_id,true)},'org-site-card');
     b.dataset.siteId=site.site_id;
+    if(window.ENLContracts?.lock?.(b,site.site_id)){
+      b.dataset.status='closed';
+      b.append(el('strong',name(site)),el('span','(사업장 종료)','org-state'));
+      return b;
+    }
     const work=site.active===false?'closed':state(site);
     b.dataset.status=work;
     const label=siteLabel(site,work);
@@ -275,7 +280,7 @@ function createWorkspace(panel,{title,admin=false,onManage,onFolder,onDocument,d
   const clear=button('초기화',()=>{search.value='';search.oninput();search.focus()});
   searchBar.append(search,clear,matches);
   function paintSites(rows){
-    const ordered=sorted(rows);
+    const ordered=sorted((admin&&window.ENLContracts?.includeEnded?.(rows))||rows);
     let grid=main.querySelector('.org-site-grid');
     if(!grid||!main.contains(searchBar)){
       const heading=el('div',null,'org-page-title');
@@ -295,6 +300,7 @@ function createWorkspace(panel,{title,admin=false,onManage,onFolder,onDocument,d
     if(lastSite){rememberFocus([...grid.children].find(n=>n.dataset.siteId===lastSite));lastSite=''}
   }
   function paintDocuments(site){
+    if(window.ENLContracts?.ended?.(site?.site_id))return onFolder(null,false);
     const back=button('← 사업장 목록',()=>onFolder(null,true),'org-back');
     const head=el('div',null,'org-page-title'),grid=el('div',null,'org-document-grid');
     head.append(status(panel.dataset.listWorkspace==='document:incident'?'최신 사고부터 표시됩니다.':'위에서부터 순서대로 필요한 서류를 선택하세요.'));

@@ -499,3 +499,16 @@ dialog.draft-resume-dialog{position:fixed;inset:0;box-sizing:border-box;width:mi
 #unifiedReportForm .report410-damage .damage-choices label:first-child:not(:has(:checked)) span{color:#264969!important}
 #unifiedReportForm .report410-damage .damage-choices label:has(:checked) span{color:white!important}
 #unifiedReportForm .report410-damage .damage-amount input{max-width:190px!important}
+
+/* Inactive sites remain legible even with native disabled control styling. */
+body button.enl-ended-site:disabled,body button.enl-ended-site:disabled:hover,
+body label.enl-ended-site,body option.enl-ended-site:disabled {
+  color:#596574!important;background:#edf0f3!important;border-color:#ced5dc!important;
+  cursor:not-allowed!important;opacity:1!important;box-shadow:none!important;transform:none!important;
+  -webkit-text-fill-color:#596574;
+}
+body button.enl-ended-site:disabled *,.enl-ended-label {
+  color:#596574!important;-webkit-text-fill-color:#596574;font-weight:600;
+}
+body button.enl-ended-site:disabled * {background:transparent!important}
+.enl-ended-label {font-size:.9em;white-space:normal;word-break:keep-all}

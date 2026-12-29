@@ -153,7 +153,7 @@
     try{
       await siteApi({action:'platform_enter',key:'system',actor:actor(u)});
       if(!live())return;
-      const options=(await loadSites(u)).filter(s=>s.active!==false&&s.site_id!=='site-hq')
+      const options=(await loadSites(u)).filter(s=>s.active!==false&&!window.ENLContracts?.ended?.(s.site_id)&&s.site_id!=='site-hq')
         .sort((a,b)=>a.site_name.localeCompare(b.site_name,'ko',{numeric:true}));
       if(!live())return;
       box.innerHTML='<div class="registration-filters"><label>소속<select id="registrationSite"><option value="">전체 소속</option><option value="hq">본사</option></select></label><label>소속 검색<input type="search" data-site-search autocomplete="off" list="registrationSites" placeholder="소속명 입력"><datalist id="registrationSites"></datalist></label>'+window.enlPersonnelUI.filters()+window.enlPersonnelUI.roleTools()+'</div><div class="registration-actions" data-actions></div>';
@@ -163,6 +163,8 @@
         if(combined&&site.site_id==='s16')continue;
         select.add(new Option(combined&&site.site_id==='s15'?'알펜시아':site.site_name,site.site_id));
       }
+      for(const s of window.ENLContracts?.includeEnded?.([])||[])
+        window.ENLContracts.addOption(select,s.site_id,s.site_name);
       const add=(label,run)=>{
         const button=document.createElement('button');button.type='button';button.className='sa415-primary';button.textContent=label;
         button.onclick=()=>{if(live())run()};actions.append(button);
@@ -172,7 +174,7 @@
       const ui=window.enlPersonnelUI,role=box.querySelector('[data-role-filter]'),sort=box.querySelector('[data-sort]');
       const siteSearch=box.querySelector('[data-site-search]'),suggest=box.querySelector('#registrationSites');
       const cleanSite=v=>v.replace(/\s/g,'').toLowerCase();
-      const choices=()=>[...select.options].filter(o=>o.value);
+      const choices=()=>[...select.options].filter(o=>o.value&&!o.disabled);
       function suggestSites(){suggest.replaceChildren(...choices().map(o=>new Option(o.text,o.text)))}
       suggestSites();
       function pickSite(enter){
@@ -286,14 +288,14 @@
         suggestSites();if(select.value!=='hq')select.onchange();
       });
       if(combined&&resume?.site==='s16')resume.site='s15';
-      if(resume?.site&&[...select.options].some(o=>o.value===resume.site)){select.value=resume.site;}
+      if(resume?.site&&[...select.options].some(o=>!o.disabled&&o.value===resume.site)){select.value=resume.site;}
       select.onchange();
     }catch{if(live())box.textContent='근무자 관리 권한과 사업장 목록을 확인할 수 없습니다. 다시 열어 주세요.';}
   };
 
   function renderSites(root,u){
     const pageData=sitePageData();
-    root.innerHTML=`<div class="sa415"><section class="panel"><div class="sa415-head"><div><div class="ey">SITE & USER SETTINGS</div><h2>사업장 및 근무자</h2><p>사업장과 기존 근무자 정보를 관리합니다. 신규 등록은 통합 사이드바의 근무자 관리를 이용하세요.</p></div>${tabsHtml()}</div></section><section class="panel"><div class="sa415-tools"><div class="sa415-search"><input id="sa415SiteSearch" value="${escx(siteQuery)}" placeholder="사업장명, 지역, 근무자 이름 검색"><button type="button" id="sa415SiteSearchBtn">검색</button></div><button type="button" class="sa415-primary" id="sa415CreateSite">+ 사업장 추가</button></div><label class="sa415-status-label">목록 선택 <select id="sa415SiteStatus">${[['active','운영중'],['closed','계약종료']].map(([v,t])=>`<option value="${v}" ${v===siteStatus?'selected':''}>${t}</option>`).join('')}</select></label><div data-person-results></div><div class="sa415-sites">${pageData.rows.map(s=>`<button type="button" class="sa415-site" data-sa415-site="${escx(s.site_id)}"><div><h3>${escx(siteName(s))}</h3><p>${escx(text(s.region)||'지역 미등록')}${text(s.address)?' · '+escx(s.address):''}</p></div><div class="sa415-counts"><span>상용<b>${number(s.regular_count)}</b></span><span>일용<b>${number(s.daily_count)}</b></span><span>합계<b>${total(s)}</b></span></div><div><b>소장 ${escx(text(s.manager_name)||'미등록')}</b><p>등록 근무자 ${number(s.worker_login_count)}명</p></div><span class="sa415-arrow">정보 수정 ›</span></button>`).join('')||'<div class="sa415-empty">조건에 맞는 사업장이 없습니다.</div>'}</div><div class="sa415-page">${Array.from({length:pageData.pages},(_,i)=>i+1).slice(Math.max(0,sitePage-3),Math.max(0,sitePage-3)+5).map(p=>`<button type="button" data-sa415-site-page="${p}" class="${p===sitePage?'on':''}">${p}</button>`).join('')}</div></section></div>`;
+    root.innerHTML=`<div class="sa415"><section class="panel"><div class="sa415-head"><div><div class="ey">SITE & USER SETTINGS</div><h2>사업장 및 근무자</h2><p>사업장과 기존 근무자 정보를 관리합니다. 신규 등록은 통합 사이드바의 근무자 관리를 이용하세요.</p></div>${tabsHtml()}</div></section><section class="panel"><div class="sa415-tools"><div class="sa415-search"><input id="sa415SiteSearch" value="${escx(siteQuery)}" placeholder="사업장명, 지역, 근무자 이름 검색"><button type="button" id="sa415SiteSearchBtn">검색</button></div><button type="button" class="sa415-primary" id="sa415CreateSite">+ 사업장 추가</button></div><label class="sa415-status-label">목록 선택 <select id="sa415SiteStatus">${[['active','운영중'],['closed','계약종료']].map(([v,t])=>`<option value="${v}" ${v===siteStatus?'selected':''}>${t}</option>`).join('')}</select></label><div data-person-results></div><div class="sa415-sites">${pageData.rows.map(s=>`<button type="button" class="sa415-site ${window.ENLContracts?.ended?.(s.site_id)?'enl-ended-site':''}" ${window.ENLContracts?.ended?.(s.site_id)?'disabled':''} data-sa415-site="${escx(s.site_id)}"><div><h3>${escx(siteName(s))}${window.ENLContracts?.badge?.(s.site_id)||''}</h3><p>${escx(text(s.region)||'지역 미등록')}${text(s.address)?' · '+escx(s.address):''}</p></div><div class="sa415-counts"><span>상용<b>${number(s.regular_count)}</b></span><span>일용<b>${number(s.daily_count)}</b></span><span>합계<b>${total(s)}</b></span></div><div><b>소장 ${escx(text(s.manager_name)||'미등록')}</b><p>등록 근무자 ${number(s.worker_login_count)}명</p></div><span class="sa415-arrow">${window.ENLContracts?.ended?.(s.site_id)?'종료':'정보 수정 ›'}</span></button>`).join('')||'<div class="sa415-empty">조건에 맞는 사업장이 없습니다.</div>'}</div><div class="sa415-page">${Array.from({length:pageData.pages},(_,i)=>i+1).slice(Math.max(0,sitePage-3),Math.max(0,sitePage-3)+5).map(p=>`<button type="button" data-sa415-site-page="${p}" class="${p===sitePage?'on':''}">${p}</button>`).join('')}</div></section></div>`;
     bindTabs(root,u);
     document.getElementById('sa415SiteStatus').onchange=e=>{siteStatus=e.target.value;sitePage=1;renderSites(root,u)};
     const search=()=>{siteQuery=document.getElementById('sa415SiteSearch').value;sitePage=1;renderSites(root,u);};

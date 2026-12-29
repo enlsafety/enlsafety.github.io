@@ -22,7 +22,7 @@
       (!filter.category||filter.category==='all'||categoryOf(i)===filter.category);
   }
   function stageOf(i){
-    if(i.status==='closed')return 'closed';
+    if(i.status==='closed'||window.ENLContracts?.archived?.(i))return 'closed';
     if(i.status==='reported')return 'reported';
     if(['supplement','supplement_submitted','rejected'].includes(i.status))return 'supplement_any';
     if(i.status!=='approved')return 'unknown';
@@ -47,7 +47,7 @@
   function logout(){session=null;saveSession();currentView='';try{enlPlatformSection='hub';localStorage.setItem(ENL_PLATFORM_SECTION_KEY,'hub')}catch(e){}renderLogin()}
   function incidentQueue(i){
     if(!i?.id||i.bulkInvalidation?.active)return '';
-    if(i.status==='closed')return 'closed';
+    if(i.status==='closed'||window.ENLContracts?.archived?.(i))return 'closed';
     if(['reported','supplement','supplement_submitted','rejected'].includes(i.status))return 'incidents';
     if(i.status!=='approved')return '';
     return i.corrective?.status==='approved'&&i.executiveApproval?.state==='pending'?'approval-wait':'actions';
@@ -74,7 +74,7 @@
     }
     if(selected&&!sites.has(selected))sites.set(selected,siteName(selected));
     const options=[...sites].sort((a,b)=>a[1].localeCompare(b[1],'ko'));
-    return `<label>사업장 <select id="${id}"><option value="">전체 사업장</option>${options.map(([id,name])=>`<option value="${escx(id)}" ${id===selected?'selected':''}>${escx(name)}</option>`).join('')}</select></label>`;
+    return `<label>사업장 <select id="${id}"><option value="">전체 사업장</option>${options.map(([id,name])=>window.ENLContracts?.option?.(id,name,selected)??`<option value="${escx(id)}" ${id===selected?'selected':''}>${escx(name)}</option>`).join('')}</select></label>`;
   }
   const preventionStages=[
     ['', '전체'],
@@ -196,7 +196,7 @@
     applyHomeState(saved);
     requestAnimationFrame(()=>{if(currentView===saved.view)applyHomeState(saved)});
   }
-  function recentRow(i,u){const q=qsum(i),task=showsWorkflow(u)&&window.enlSafetyWork?.(i).report;return `<button type="button" class="${task?'task-required':''}" data-safety-inc="${escx(i.id)}"><div class="shell411-recent-meta"><b>${escx(q.when||fmt(i.occurredAt))}</b><span>${escx(q.site||siteName(i.siteId))}${window.ENLContracts?.badge(i.siteId)||''}</span></div><div class="shell411-recent-main"><strong>${escx(q.headline||i.eventType||'사고보고')}</strong>${task?`<span class="task-chip">${escx(task)} 필요</span>`:''}<small>${escx(q.circumstance||q.place||'사고 상세 확인')}</small></div><div class="shell411-recent-status">${typeof priorityBadge==='function'?priorityBadge(i.priority):''}${statusBadge(i.status)}${typeof actionBadge==='function'?actionBadge(i):''}</div></button>`}
+  function recentRow(i,u){const q=qsum(i),task=showsWorkflow(u)&&window.enlSafetyWork?.(i).report;return `<button type="button" class="${task?'task-required':''}" data-safety-inc="${escx(i.id)}"><div class="shell411-recent-meta"><b>${escx(q.when||fmt(i.occurredAt))}</b><span>${escx(q.site||siteName(i.siteId))}${window.ENLContracts?.badge(i.siteId)||''}</span></div><div class="shell411-recent-main"><strong>${escx(q.headline||i.eventType||'사고보고')}</strong>${task?`<span class="task-chip">${escx(task)} 필요</span>`:''}<small>${escx(q.circumstance||q.place||'사고 상세 확인')}</small></div><div class="shell411-recent-status">${typeof priorityBadge==='function'?priorityBadge(i.priority):''}${window.ENLContracts?.archived?.(i)?'':statusBadge(i.status)}${typeof actionBadge==='function'?actionBadge(i):''}</div></button>`}
   function renderSafetyHome(root,u){
     const previous=root.querySelector('.shell411-safety-home')?homeState(u):null;
     const owner=JSON.stringify([userId(u),u.role,u.siteId]);

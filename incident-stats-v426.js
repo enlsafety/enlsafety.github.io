@@ -47,7 +47,7 @@
     if(!rows.length)return '<p class="analysis-empty">해당 사고가 없습니다.</p>';
     return '<div class="analysis-cost-list">'+rows.map(i=>{
       const amount=a.cost(i),site=window.ENLContracts?.site(i.siteId)?.site_name||(typeof siteById==='function'?siteById(i.siteId)?.name:'')||i.siteId||'사업장 미입력';
-      return '<button type="button"'+a.rankAttr(values,amount)+' data-inc-id="'+escx(i.id)+'"><span>'+a.rankBadge(values,amount)+'<small>'+escx(a.dateKey(i)||'발생일 미입력')+' / '+escx(site)+'</small><strong>'+escx(i.eventType||'사고유형 미입력')+'</strong><small>사고보고서 열기</small></span><b>'+ (amount===null?'금액 미확인':amount.toLocaleString('ko-KR')+'원')+'</b></button>';
+      return '<button type="button"'+a.rankAttr(values,amount)+' data-inc-id="'+escx(i.id)+'"><span>'+a.rankBadge(values,amount)+'<small>'+escx(a.dateKey(i)||'발생일 미입력')+' / '+escx(site)+(window.ENLContracts?.badge?.(i.siteId)||'')+'</small><strong>'+escx(i.eventType||'사고유형 미입력')+'</strong><small>사고보고서 열기</small></span><b>'+ (amount===null?'금액 미확인':amount.toLocaleString('ko-KR')+'원')+'</b></button>';
     }).join('')+'</div>';
   }
   function ratioChart(title,person,property,customer,unit){
@@ -80,7 +80,7 @@
     rememberedKey=userKey;rememberedYear=year;
     const n=v=>Number(v).toLocaleString('ko-KR'),pct=v=>s.total?Math.round(v/s.total*100):0;
     const compactCost=s.cost>=100000000?(s.cost/100000000).toLocaleString('ko-KR',{maximumFractionDigits:1})+'억원':s.cost>=10000?(s.cost/10000).toLocaleString('ko-KR',{maximumFractionDigits:1})+'만원':n(s.cost)+'원';
-    const unresolved=s.rows.filter(i=>i.status!=='closed').length;
+    const unresolved=s.rows.filter(i=>i.status!=='closed'&&!window.ENLContracts?.archived?.(i)).length;
     root.innerHTML=`<section class="stats426"><header class="panel stats426-head"><h2>사고 대시보드</h2><select id="stats426Year" aria-label="통계 연도">${years.map(y=>`<option value="${y}" ${y===year?'selected':''}>${y}년</option>`).join('')}</select></header>
       <div class="stats426-cards">
         <button type="button" class="stats426-card" data-stats-filter="all"><span>전체 사고</span><b>${n(s.total)}건</b><small>${year}년 / 목록보기</small></button>
@@ -100,7 +100,7 @@
     if(['manager','executive'].includes(roleNorm(u.role))){
       for(const card of root.querySelectorAll('[data-stats-filter]')){
         const type=card.dataset.statsFilter;
-        card.readerReportIds=s.rows.filter(i=>type==='all'||(type==='unresolved'?i.status!=='closed':bucket(i)===type)).map(i=>i.id);
+        card.readerReportIds=s.rows.filter(i=>type==='all'||(type==='unresolved'?i.status!=='closed'&&!window.ENLContracts?.archived?.(i):bucket(i)===type)).map(i=>i.id);
       }
     }
     window.ENLIncidentPrint?.mount(root.querySelector('.stats426-head'),u,()=>({year,summary:s}));
@@ -111,7 +111,7 @@
       if(k==='person')return showDrill(root,u,s,`${year}년 대인사고`,i=>bucket(i)==='person');
       if(k==='customer')return showDrill(root,u,s,`${year}년 고객 사고`,i=>bucket(i)==='customer');
       if(k==='property')return showDrill(root,u,s,`${year}년 대물사고`,i=>bucket(i)==='property');
-      if(k==='unresolved')return showDrill(root,u,s,`${year}년 미종결 사고`,i=>i.status!=='closed');
+      if(k==='unresolved')return showDrill(root,u,s,`${year}년 미종결 사고`,i=>i.status!=='closed'&&!window.ENLContracts?.archived?.(i));
       showDrill(root,u,s,`${year}년 전체 사고`);
     }));
     const openCost=category=>showDrill(root,u,s,`${year}년 ${category==='customer'?'고객':category==='person'?'대인':'대물'} 사고`,i=>bucket(i)===category,{target:root.querySelector('[data-cost-drill]'),costs:true});

@@ -148,7 +148,7 @@
  function decorate(){
   queued=false;const m=document.querySelector('#modalRoot .modal');if(!m)return;
   const id=m.dataset.wf440Incident||m.querySelector('[data-lifecycle-final]')?.dataset.lifecycleFinal;
-  const i=(data.incidents||[]).find(x=>String(x.id)===String(id));if(!['approved','closed'].includes(String(i?.status||'')))return;
+  const i=(data.incidents||[]).find(x=>String(x.id)===String(id));if(window.ENLContracts?.archived?.(i))return;if(!['approved','closed'].includes(String(i?.status||'')))return;
   const historic=window.enlIsHistoricalCorrectionSupported?.(i)===true;
   if(historic&&i.status==='approved')return; // The existing historical password-gated editor already owns this state.
   if(m.querySelector('[data-closed-record]'))return;

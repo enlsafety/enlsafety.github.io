@@ -19,7 +19,7 @@
   const norm=v=>String(v||'').replace(/\s+/g,'').trim().toLocaleLowerCase('ko-KR');
   const isAuthor=(i,u)=>{const rid=String(i?.reporterId||'');if(rid&&userId(u))return rid===userId(u);return !rid&&norm(i?.reporterName)===norm(u?.name)};
   const historicalClosed=i=>!!i&&i?.historicalImport?.enabled===true&&i?.historicalImport?.erpApproved===true&&i?.historicalImport?.workflowExempt===true&&String(i?.historicalImport?.transferState||'')==='closed'&&String(i?.status||'')==='closed';
-  const reportAccepted=i=>!!i&&!historicalClosed(i)&&['approved','closed'].includes(String(i.status||''));
+  const reportAccepted=i=>!!i&&!window.ENLContracts?.archived?.(i)&&!historicalClosed(i)&&['approved','closed'].includes(String(i.status||''));
   const isFinalized=i=>!!i&&!historicalClosed(i)&&String(i.status)==='closed'&&String(i.corrective?.status)==='approved';
   const hasPlan=c=>!!c&&(!!text(c.planDetail)||!!c.planAt);
   const attachmentsHtml=arr=>typeof window.enlAttachmentGalleryHtml==='function'?window.enlAttachmentGalleryHtml(arr||[]):'';
@@ -143,6 +143,7 @@
     return hasPlan(c)?'현장 재발방지조치 대기':'재발방지계획 수립대기';
   }
   function preventionBadge(i){
+    if(window.ENLContracts?.archived?.(i))return badge('p-done','행정 종결');
     if(historicalClosed(i)){const label='과거사고 이관종결';return typeof badge==='function'?badge('p-done',label):`<span class="field411-badge">${ex(label)}</span>`;}
     const c=i?.corrective||{},s=String(c.status||''),label=statusText(i);
     if(typeof badge!=='function')return `<span class="field411-badge">${ex(label)}</span>`;

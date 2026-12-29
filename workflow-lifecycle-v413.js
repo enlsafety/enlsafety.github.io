@@ -11,7 +11,7 @@
   const now=()=>typeof nowISO==='function'?nowISO():new Date().toISOString();
   const historicalClosed=i=>!!i&&i?.historicalImport?.enabled===true&&i?.historicalImport?.erpApproved===true&&i?.historicalImport?.workflowExempt===true&&String(i?.historicalImport?.transferState||'')==='closed'&&String(i?.status||'')==='closed';
   const normalFinalized=i=>!!i&&String(i.status)==='closed'&&String(i.corrective?.status)==='approved';
-  const finalized=i=>historicalClosed(i)||normalFinalized(i);
+  const finalized=i=>historicalClosed(i)||normalFinalized(i)||!!window.ENLContracts?.archived?.(i);
   const reportApproved=i=>!!i&&!historicalClosed(i)&&String(i.status)==='approved';
   const actionStatus=v=>v==='planned'?'조치예정':v==='in_progress'?'조치중':v==='submitted'?'사고조치 검토대기':v==='rejected'?'사고조치 반려':v==='approved'?'사고조치 승인완료':'사고조치 미작성';
   const snapshots=new Map();
@@ -93,7 +93,7 @@
 
   try{
     actionStatusName=actionStatus;
-    actionBadge=function(i){if(i.executiveApproval?.state==='pending')return badge('p-review','경영진 결재대기');if(historicalClosed(i))return badge('p-done','이관종결');const report=String(i?.status||''),s=String(i?.corrective?.status||'');if(!['approved','closed'].includes(report))return badge('p-normal','사고조치 보고승인 대기');if(!s)return badge('p-normal','사고조치 미작성');return badge(s==='approved'?'p-done':s==='rejected'?'p-rejected':'p-review',actionStatus(s))};
+    actionBadge=function(i){if(window.ENLContracts?.archived?.(i))return badge('p-done','행정 종결');if(i.executiveApproval?.state==='pending')return badge('p-review','경영진 결재대기');if(historicalClosed(i))return badge('p-done','이관종결');const report=String(i?.status||''),s=String(i?.corrective?.status||'');if(!['approved','closed'].includes(report))return badge('p-normal','사고조치 보고승인 대기');if(!s)return badge('p-normal','사고조치 미작성');return badge(s==='approved'?'p-done':s==='rejected'?'p-rejected':'p-review',actionStatus(s))};
   }catch(e){}
 
   function rewriteLabels(root=document){
@@ -109,19 +109,21 @@
   function closedIncidents(u){
     let arr=[...(data?.incidents||[])].filter(finalized);
     if(isSite(u))arr=arr.filter(i=>String(i.siteId)===String(u.siteId));
-    return arr.sort((a,b)=>new Date(b.closedAt||b.updatedAt||0)-new Date(a.closedAt||a.updatedAt||0));
+    return arr.sort((a,b)=>new Date(b.siteClosure?.archivedAt||b.closedAt||b.updatedAt||0)-new Date(a.siteClosure?.archivedAt||a.closedAt||a.updatedAt||0));
   }
   function renderClosedView(u=currentUser?.()){
     const root=document.getElementById('view');if(!root||!u)return;
     const arr=closedIncidents(u);
     const previous=root.querySelector('[data-closed-site]')?.value||'';
     const expanded=!!root.querySelector('[data-fold="closed"][open]');
-    function card(i){const q=typeof window.enlIncidentQuickSummary==='function'?window.enlIncidentQuickSummary(i):{headline:i.eventType||'사고',site:siteName(i.siteId),when:fmt(i.occurredAt)},c=i.corrective||{},h=historicalClosed(i),hi=i.historicalImport||{};return `<div class="closed-entry"><button type="button" class="lifecycle413-closed-card" data-lifecycle-open="${escx(i.id)}"><div>${h?(typeof badge==='function'?badge('p-done','과거사고 · ERP 기결재 · 이관종결'):''):`${typeof priorityBadge==='function'?priorityBadge(i.priority):''}${typeof statusBadge==='function'?statusBadge(i.status):''}${typeof actionBadge==='function'?actionBadge(i):''}`}</div><h3>${escx(q.site||siteName(i.siteId))} · ${escx(q.headline||i.eventType||'사고')}</h3>${typeof window.enlIncidentOverviewHtml==='function'?window.enlIncidentOverviewHtml(i,{compact:true}):''}${h?`<div class="lifecycle413-closed-action"><b>과거사고 이관종결</b><br>ERP 기결재 자료를 사고이력 관리를 위해 이관한 건입니다.<br><small>${escx(hi.transferredByName||i.reporterName||'-')} 이관등록 · ${escx(hi.transferredAt?fmt(hi.transferredAt):'-')}</small></div>`:`<div class="lifecycle413-closed-action"><b>최종 조치</b><br>${escx(c.actionDetail||'-')}<br><small>${escx(c.reviewedBy||'안전관리자')} 승인 · ${escx(c.reviewedAt?fmt(c.reviewedAt):'-')}</small></div>`}</button><div class="closed-tools"><button type="button" data-closed-xlsx="${escx(i.id)}">최종 사고보고서 Excel 출력</button><button type="button" data-closed-pdf="${escx(i.id)}">종결보고서 PDF 출력</button></div></div>`}
+    function card(i){const q=typeof window.enlIncidentQuickSummary==='function'?window.enlIncidentQuickSummary(i):{headline:i.eventType||'사고',site:siteName(i.siteId),when:fmt(i.occurredAt)},c=i.corrective||{},h=historicalClosed(i),hi=i.historicalImport||{};
+      if(window.ENLContracts?.archived?.(i))return `<div class="closed-entry"><button type="button" class="lifecycle413-closed-card" data-lifecycle-open="${escx(i.id)}"><div class="enl-ended-label">사업장 종료 · 행정 종결</div><h3>${escx(q.site||siteName(i.siteId))} · ${escx(q.headline||'사고')}</h3><small>${escx(q.when)} · 기결재 이력 보관</small></button></div>`;
+      return `<div class="closed-entry"><button type="button" class="lifecycle413-closed-card" data-lifecycle-open="${escx(i.id)}"><div>${h?(typeof badge==='function'?badge('p-done','과거사고 · ERP 기결재 · 이관종결'):''):`${typeof priorityBadge==='function'?priorityBadge(i.priority):''}${typeof statusBadge==='function'?statusBadge(i.status):''}${typeof actionBadge==='function'?actionBadge(i):''}`}</div><h3>${escx(q.site||siteName(i.siteId))} · ${escx(q.headline||i.eventType||'사고')}</h3>${typeof window.enlIncidentOverviewHtml==='function'?window.enlIncidentOverviewHtml(i,{compact:true}):''}${h?`<div class="lifecycle413-closed-action"><b>과거사고 이관종결</b><br>ERP 기결재 자료를 사고이력 관리를 위해 이관한 건입니다.<br><small>${escx(hi.transferredByName||i.reporterName||'-')} 이관등록 · ${escx(hi.transferredAt?fmt(hi.transferredAt):'-')}</small></div>`:`<div class="lifecycle413-closed-action"><b>최종 조치</b><br>${escx(c.actionDetail||'-')}<br><small>${escx(c.reviewedBy||'안전관리자')} 승인 · ${escx(c.reviewedAt?fmt(c.reviewedAt):'-')}</small></div>`}</button><div class="closed-tools"><button type="button" data-closed-xlsx="${escx(i.id)}">최종 사고보고서 Excel 출력</button><button type="button" data-closed-pdf="${escx(i.id)}">종결보고서 PDF 출력</button></div></div>`}
     const groups=new Map();
     for(const i of arr){const key=String(i.siteId||'');if(!groups.has(key))groups.set(key,[]);groups.get(key).push(i)}
     root.innerHTML=`<section class="panel"><div class="section-head"><div><div class="ey">FINALIZED INCIDENTS</div><h2>최근 종결사고</h2><p>최근 종결 순서로 표시합니다. 전체 ${arr.length}건</p></div></div>
       ${arr.length?window.enlFoldedList(arr,'lifecycle413-closed-list','closed',card):'<p>종결된 사고가 없습니다.</p>'}</section>
-      <section class="panel closed-sites"><h2>사업장별 종결사고 기록</h2><label>사업장 선택 <select data-closed-site><option value="">사업장을 선택하세요</option>${[...groups].sort(([a],[b])=>siteName(a).localeCompare(siteName(b),'ko')).map(([id,list])=>`<option value="${escx(id)}">${escx(siteName(id))} (${list.length}건)</option>`).join('')}</select></label><div class="lifecycle413-closed-list" data-site-closed-records></div></section>`;
+      <section class="panel closed-sites"><h2>사업장별 종결사고 기록</h2><label>사업장 선택 <select data-closed-site><option value="">사업장을 선택하세요</option>${[...groups].sort(([a],[b])=>siteName(a).localeCompare(siteName(b),'ko')).map(([id,list])=>window.ENLContracts?.option?.(id,siteName(id)+' ('+list.length+'건)')??`<option value="${escx(id)}">${escx(siteName(id))} (${list.length}건)</option>`).join('')}</select></label><div class="lifecycle413-closed-list" data-site-closed-records></div></section>`;
     const select=root.querySelector('[data-closed-site]'),records=root.querySelector('[data-site-closed-records]');
     const bind=container=>{
       container.querySelectorAll('[data-lifecycle-open]').forEach(b=>b.onclick=()=>window.enlOpenIncidentReview?.(b.dataset.lifecycleOpen,false,u));
