@@ -276,13 +276,13 @@
   const action=(key,label,cls='')=>'<button type="button" class="'+cls+'" data-hub="'+key+'"'+(key==='notifications'?' aria-label="알림센터"':key==='menu'?' aria-label="메뉴 열기"':key==='search'?' aria-label="통합검색"':'')+'>'+label+'</button>';
   const panel=(key,title,icon,more)=>'<section class="hub-panel hub-'+key+'"><header><h2>'+svg(icon,icons)+title+'</h2>'+action(key,more||'더보기 ›')+'</header><div data-list="'+key+'"><p class="hub-empty">불러오는 중입니다.</p></div></section>';
   host.innerHTML='<aside class="hub-sidebar"><div class="hub-logo"><img class="hub-wordmark" src="assets/brand/enl-official.png" width="834" height="415" alt="이앤엘 Eighteen &amp; Life"></div><nav aria-label="통합시스템 메뉴"></nav><section class="hub-favorites"><header><h2>'+sidebarIcon('favorites')+'즐겨찾기</h2>'+action('favorites','＋')+'</header><div></div></section><div class="hub-sidebar-wave" aria-hidden="true"></div></aside><button class="hub-sidebar-backdrop" type="button" data-hub="close-menu" aria-label="메뉴 닫기"></button><div class="hub-middle hub-home-content">'+
-    '<section class="home-inbox" aria-label="내 결재 대기" data-state="loading">'+
+    '<section class="hub-panel home-inbox" aria-label="내 결재 대기" data-state="loading">'+
      '<header><h2>'+sidebarIcon('approvals')+'내 결재 대기 <span hidden></span></h2>'+
-      '<p role="status">결재 목록을 확인하고 있습니다.</p><div class="home-inbox-tools">'+
+      '<div class="home-inbox-tools">'+
       '<button type="button" data-mine hidden>내 목록 ›</button>'+
       (admin?'<button type="button" data-all-approvals hidden>전체 대기 ›</button>':'')+
       '<button type="button" data-retry-inbox hidden>다시 조회</button></div></header>'+
-     '<div class="home-inbox-list"></div></section>'+
+     '<p role="status">결재 목록을 확인하고 있습니다.</p><div class="home-inbox-list"></div></section>'+
     '<div class="home-agenda">'+panel('schedule','월간 일정','calendar','일정관리 ›')+
     panel('bulletins','공지사항','notice')+panel('incidentAlerts','사고알리미','incident')+'</div>'+
     '<section class="hub-features"><header class="hub-section-heading"><h2>'+svg('grid')+'주요 업무기능</h2><p>안전보건 업무를 한 곳에서 통합 관리하세요.</p>'+action('guide','ⓘ 모듈 안내')+(admin?action('manage-cards','카드 관리','hub-card-manager')+action('edit','편집','hub-edit-toggle'):'')+'</header><div class="platform-modules feature-list"></div></section></div><p class="hub-status" role="status" aria-live="polite"></p><section class="hub-support hub-tool-panel" hidden><h2>공통업무지원서비스</h2>'+panel('recent','최근 업무 기록','clock')+'<section class="platform-services feature-list"><div class="platform-grid"></div></section></section><section class="hub-module-preview hub-tool-panel" hidden><h2></h2><p>이 업무의 세부 기능은 구현 중입니다.</p></section>';
@@ -1026,7 +1026,10 @@
     counterSeq++;
     if(!Number.isInteger(n))return;
     host.setTaskCount('approvals',n);
-    if(allApprovals)allApprovals.textContent='전체 대기 '+n+'건 ›';
+    if(allApprovals){
+     allApprovals.textContent='전체 대기 '+n+'건 ›';
+     allApprovals.classList.toggle('has-pending',n>0);
+    }
   }
   async function countInbox(){
     if(!moduleAvailable(entry('approvals')))return;
@@ -1058,7 +1061,7 @@
   function resetHomeInbox(){
    homeInboxSeq++;
    inboxState('loading','결재 목록을 확인하고 있습니다.');
-   if(allApprovals)allApprovals.textContent='전체 대기 ›';
+   if(allApprovals){allApprovals.textContent='전체 대기 ›';allApprovals.classList.remove('has-pending')}
   }
   host.inboxCatalogError=()=>{
    if(!sameUser()||active!=='home')return;

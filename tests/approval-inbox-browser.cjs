@@ -67,10 +67,20 @@ const origin='https://safety.enlife.co.kr',token='12345678-1234-4234-8234-123456
     await p.evaluate(()=>{window.__pending=[];document.dispatchEvent(new Event('visibilitychange'))});
     await home.getByText('현재 결재할 문서가 없습니다.').waitFor();
     assert.equal(await home.locator('h2 span').innerText(),'0건');
+    const layout=await p.locator('.hub-home-content').evaluate(root=>{
+     const cards=[...root.querySelectorAll('.hub-panel')];
+     const style=el=>{const c=getComputedStyle(el);return [c.backgroundColor,c.borderRadius,c.padding,c.borderColor,getComputedStyle(el.querySelector('h2')).fontSize]};
+     return {styles:cards.map(style),bottoms:cards.slice(1).map(el=>el.getBoundingClientRect().bottom),
+       gaps:[root,root.querySelector('.home-agenda')].map(el=>getComputedStyle(el).gap)};
+    });
+    assert.equal(layout.styles.length,4);
+    for(const style of layout.styles)assert.deepEqual(style,layout.styles[0]);
+    assert.equal(layout.gaps[0],layout.gaps[1]);
+    if(width>1150)assert.ok(Math.max(...layout.bottoms)-Math.min(...layout.bottoms)<1);
     assert.equal(await rows.count(),0);
     assert.match(await all.innerText(),/9건/);
     assert.ok(await home.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
-    if(process.env.QA_INBOX)await p.screenshot({path:'/tmp/r287/empty'+width+'.png'});
+    if(process.env.QA_INBOX)await p.screenshot({path:'/tmp/r287/empty'+width+'.png',fullPage:true});
     await p.evaluate(()=>{window.__failList=true;document.dispatchEvent(new Event('visibilitychange'))});
     await home.getByText('내 결재 목록을 불러오지 못했습니다.').waitFor();
     assert.ok(await home.locator('h2 span').isHidden());

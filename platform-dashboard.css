@@ -687,10 +687,12 @@
 .platform-hub .hub-document-menus button{min-height:32px;font-size:12px;padding:6px 9px;gap:8px}.platform-hub .hub-document-menus button:disabled{color:#aabed2;cursor:default}
 @media(hover:none) and (pointer:coarse){.platform-hub .hub-sidebar nav button,.platform-hub .hub-document-menus>summary{min-height:44px}.platform-hub .hub-sidebar .hub-favorites button{min-height:44px}}
 
-/* Home content below the existing banner. Other workspaces hide the home wrapper. */
+/* Shared spacing for the home cards and module section. */
 .platform-hub .hub-home-content {
+ --home-gap:16px;
+ --home-pad:16px;
  grid-template-columns:minmax(0,1fr);
- gap:12px;
+ gap:var(--home-gap);
 }
 .hub-newsroom {
  display:grid;
@@ -892,40 +894,30 @@
  .platform-hub dialog.inbox-dialog{padding:14px;max-width:calc(100vw - 16px);box-sizing:border-box;max-height:90dvh;overflow:auto}
 }
 /* Home agenda and private alert preview */
-.platform-hub .home-inbox{min-width:0;padding:0 15px 5px;border:1px solid #efb7ad;border-left:5px solid #c73525;border-radius:14px;background:linear-gradient(#fff3f0 0 51px,#fff 51px);color:#752217}
-.home-inbox header,.home-inbox h2{display:flex;align-items:center;gap:8px;margin:0}
-.home-inbox header{min-height:51px;flex-wrap:wrap;gap:0 18px}
-.platform-hub .home-inbox h2{font-size:18px;font-weight:800;color:#91281b}
-.home-inbox h2 svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8}
-.home-inbox h2 span{background:#b92a1b;color:#fff;padding:2px 10px;border-radius:20px;font-size:15px}
-.platform-hub .home-inbox button{background:none;border:0;box-shadow:none;color:#8a2a1f;padding:0;min-height:44px;font-size:14px;font-weight:700;white-space:nowrap}
-.platform-hub .home-inbox:not([data-state=pending]){background:#f6faff;border-color:#bdd6ed;border-left-color:#1968aa;padding-bottom:0}
-.platform-hub .home-inbox:not([data-state=pending]) h2{color:#154775}
-.home-inbox:not([data-state=pending]) h2 span{background:#dfeefd;color:#194b7c}
-.home-inbox h2{min-height:50px;white-space:nowrap}
-.home-inbox header p{margin:0;font-size:14px;line-height:1.5;color:#415d78;word-break:keep-all}
-.home-inbox-tools{display:flex;align-items:center;gap:14px;margin-left:auto}
-.platform-hub .home-inbox-tools button{color:#15518a}
+.platform-hub .hub-home-content .hub-panel{min-width:0;padding:var(--home-pad);background:#fff;border:1px solid #cfdeea;border-radius:15px;box-shadow:0 3px 9px #2245750a}
+.hub-home-content .hub-panel>header{margin-bottom:12px;padding-bottom:10px;min-height:43px;gap:4px 10px;flex-wrap:wrap}
+.platform-hub .hub-home-content .hub-panel h2{color:#123652;font-size:19px;line-height:1.45}
+.platform-hub .hub-home-content .hub-panel>header button{color:#435f7b;font-size:14px;min-height:32px}
+.platform-hub .home-inbox button{border:0;background:transparent;box-shadow:none;padding:0;min-width:0;font-weight:700;white-space:nowrap}
+.platform-hub .home-inbox h2 svg{color:#bd3027}
+.home-inbox h2 span{background:#ffede9;color:#b4251d;padding:2px 10px;border-radius:20px;font-size:15px;letter-spacing:0}
+.home-inbox[data-state=pending] h2 span{background:#bd3027;color:#fff}
+.home-inbox>p{margin:0;font-size:15px;line-height:1.6;color:#455c70;word-break:keep-all}
+.home-inbox-tools{display:flex;align-items:center;gap:16px;margin-left:auto}
+.platform-hub .hub-home-content .home-inbox .has-pending{border-radius:8px;background:#fff0ed;color:#ad2d20;padding:0 10px}
 .platform-hub .home-inbox-tools button:hover{text-decoration:underline}
-.platform-hub .home-inbox[data-state=error]{border-left-color:#bb4d18}
-.home-inbox[data-state=error] header p{color:#983311}
-@media(max-width:760px){
- .home-inbox header{column-gap:8px}
- .home-inbox header p{order:3;width:100%;padding:0 0 12px}
- .home-inbox-tools{gap:10px}
- .platform-hub .home-inbox-tools button{font-size:13px}
-
-}
+.home-inbox[data-state=error]>p{color:#983311}
+.home-inbox[data-state=pending]>header{margin-bottom:0}
 .home-inbox-list{max-height:180px;overflow-y:auto}
-.platform-hub .home-inbox-list button{display:grid;grid-template-columns:9em minmax(0,1fr) auto auto;width:100%;min-height:60px;gap:0 12px;align-items:center;text-align:left;color:#193955;border-top:1px solid #e4ebf2;border-radius:0;padding:6px 4px}
+.platform-hub .home-inbox-list button{display:grid;grid-template-columns:9em minmax(0,1fr) auto auto;width:100%;min-height:60px;gap:0 12px;align-items:center;text-align:left;color:#193955;border-radius:0;padding:6px 0}
+.platform-hub .home-inbox-list button+button{border-top:1px solid #e4ebf2}
 .platform-hub .home-inbox-list button:hover,.platform-hub .home-inbox-list button:focus-visible{background:#f1f7fe}
 .platform-hub .home-inbox button:focus-visible{outline:2px solid #176299;outline-offset:-2px}
 .home-inbox-list span{font-size:14px;color:#245d94}
 .home-inbox-list strong{font-size:16px;overflow:hidden;text-overflow:ellipsis}
 .home-inbox-list small{font-size:13px;color:#526880;font-weight:500}
-.home-inbox-list b{background:#b92a1b;color:white;text-align:center;padding:10px 14px;border-radius:9px}
+.home-inbox-list b{background:#bd3027;color:white;text-align:center;padding:10px 14px;border-radius:9px}
 @media(max-width:1100px){
- .platform-hub .home-inbox{padding:0 11px 4px}
  .platform-hub .home-inbox-list button{grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;padding:8px 0}
  .home-inbox-list b{grid-area:1/2/4/3;padding:10px}
  .home-inbox-list strong{font-size:15px;line-height:1.4;white-space:normal;overflow-wrap:anywhere}
@@ -933,23 +925,33 @@
  .home-inbox-list{max-height:200px}
 }
 @media(max-width:420px){
- .platform-hub .home-inbox h2{font-size:16px;gap:5px}
- .home-inbox h2 svg{display:none}
+ .platform-hub .hub-home-content .hub-panel h2{font-size:17px;gap:6px}
+ .platform-hub .hub-home-content .hub-panel>header button{font-size:13px}
+ .platform-hub .hub-home-content .home-inbox .has-pending{padding:0 6px}
+ .home-inbox>p{font-size:14px}
  .home-inbox h2 span{padding:2px 7px}
  .home-inbox-tools{gap:8px}
  .home-inbox-list b{padding:10px 7px;font-size:13px}
 }
-.home-agenda{display:grid;grid-template-columns:minmax(0,.86fr) minmax(0,1.14fr) clamp(222px,17vw,262px);gap:14px;align-items:start;min-width:0;color:#183550}
-.platform-hub .home-agenda .hub-panel{padding:14px 16px;background:white;border:1px solid #cfdeea;box-shadow:0 3px 9px #2245750a;min-width:0;border-radius:15px}
-.home-agenda .hub-panel>header{margin-bottom:10px;gap:4px;flex-wrap:wrap}
-.platform-hub .home-agenda .hub-panel h2{color:#123652;font-size:19px;line-height:1.45}
-.platform-hub .home-agenda .hub-panel>header button{color:#435f7b;font-size:14px;min-height:32px}
+@media(max-width:359px){
+ .platform-hub .home-inbox h2 svg{display:none}
+ .platform-hub .hub-home-content .home-inbox>header{column-gap:4px}
+ .platform-hub .hub-home-content .home-inbox>header button{font-size:12px}
+}
+.home-agenda{display:grid;grid-template-columns:minmax(0,.86fr) minmax(0,1.14fr) clamp(222px,16vw,246px);gap:var(--home-gap);min-width:0;color:#183550}
+@media(min-width:1151px){
+ .home-agenda .hub-panel,.home-agenda [data-list]{display:flex;flex-direction:column}
+ .home-agenda [data-list]{flex:1;min-width:0}
+ .home-agenda .month-grid{flex:1;grid-template-rows:auto;grid-auto-rows:1fr}
+ .home-agenda .home-story{flex:1 0 auto}
+ .home-agenda .hub-incidentAlerts .alert-frame{flex:1 0 230px;max-width:none;aspect-ratio:auto}
+}
 .platform-hub .home-agenda button{font-family:inherit;border:0;background:transparent;color:inherit;cursor:pointer;padding:0;min-width:0;min-height:0;box-shadow:none}
 .platform-hub .home-agenda button:focus-visible{outline:2px solid #1675ce;outline-offset:-2px}
 .home-agenda .hub-schedule:after{display:none}
 .home-agenda [data-list=schedule]{padding:0;min-width:0}
 .home-agenda .month-bar,.home-agenda nav,.home-agenda .alert-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.home-agenda .month-bar{margin:4px 0 8px}
+.home-agenda .month-bar{margin:0 0 12px}
 .home-agenda .month-bar strong{font-size:17px;text-align:center;min-width:102px}
 .platform-hub .home-agenda :is(.month-bar,.alert-controls) button{width:34px;height:34px;line-height:1;font-size:21px;border:1px solid #d5e1ed;background:#fff;border-radius:9px}
 .platform-hub .home-agenda .month-bar button:last-child,.platform-hub .home-agenda .alert-controls button:nth-child(4){font-size:14px;color:#235e91;min-width:48px;width:auto;padding:0 6px;margin-left:auto}
@@ -971,8 +973,9 @@
 .home-agenda .month-detail time{margin-right:8px;color:#1468ae}
 .platform-hub .home-agenda nav button{padding:7px 11px;font-size:14px;font-weight:650;color:#49617a;background:#f0f5f9;border-radius:9px}
 .platform-hub .home-agenda nav button[aria-pressed=true]{background:#174f86;color:white}
-.home-agenda nav{margin-bottom:9px}
+.home-agenda nav{margin-bottom:12px;min-height:34px}
 .platform-hub .home-agenda .home-story{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;text-align:left;gap:8px;width:100%;min-height:51px;padding:7px 0;border-bottom:1px solid #e1eaf2;border-radius:0}
+.platform-hub .home-agenda .home-story:last-child{border-bottom:0}
 .platform-hub .home-agenda .home-story:hover,.platform-hub .home-agenda .month-detail button:hover,.platform-hub .home-agenda .month-grid button:hover{background:#f2f8ff}
 .home-agenda .home-story>span{padding:4px 7px;font-size:12px;font-weight:750;border-radius:6px;background:#e9f3fe;color:#185593;white-space:nowrap}
 .home-agenda .home-story>span.news{background:#e4f6ef;color:#086552}
@@ -1005,15 +1008,16 @@
 .inbox-groups summary b{margin-left:auto;color:#145890;white-space:nowrap}
 .inbox-groups details div{border-top:1px solid #d6e4ef;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:5px 15px;padding:13px 16px;font-size:15px;line-height:1.6;overflow-wrap:anywhere}
 .inbox-groups time{font-size:13px;color:#506780}
-@media(max-width:1260px){
- .home-agenda{grid-template-columns:minmax(0,1fr) minmax(215px,29%);gap:12px}
+@media(max-width:1150px){
+ .platform-hub .hub-home-content{--home-gap:12px;--home-pad:14px}
+ .home-agenda{grid-template-columns:minmax(0,1fr) minmax(215px,29%)}
  .home-agenda .hub-incidentAlerts{grid-area:1/2/3/3;align-self:start;position:sticky;top:72px}
  .home-agenda .hub-bulletins{grid-area:2/1}
 }
 @media(max-width:760px){
  .home-agenda{grid-template-columns:minmax(0,1fr)}
  .home-agenda .hub-incidentAlerts{grid-area:auto;position:static}
- .platform-hub .home-agenda .hub-panel{padding:12px}
+ .platform-hub .hub-home-content{--home-pad:12px}
  .home-agenda .alert-frame{max-width:285px}
  .home-agenda .month-grid button i{font-size:0;right:3px;top:4px;min-width:6px;height:6px;background:#098573}
  .platform-hub .home-agenda .month-grid button{min-height:44px}
