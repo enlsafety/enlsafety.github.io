@@ -1,10 +1,10 @@
 {
   "version": "4.8.13",
-  "build": "stable-4813-r311",
+  "build": "stable-4813-r312",
   "autoUpdate": false,
   "loginAutoUpdate": false,
   "stableEntry": "stable412.html",
   "currentStableVersion": "4.8.13",
-  "updatedAt": "2026-12-30T00:26:10.448Z",
-  "shellSha256": "14018a1c3f365997c6f0007462dfd894a1bfa5981007ca68eb4df094065dae11"
+  "updatedAt": "2026-12-30T00:30:02.465Z",
+  "shellSha256": "480b496b1eaed26405e6a42a2ed6d13d1de5afb39ee5161ab571fb124bd9914a"
 }

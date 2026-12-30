@@ -235,9 +235,12 @@
     canvas.style.top=(Math.round((rect.top-size/2)*dpr)/dpr-rect.top)+'px';
    }
   }
-  observer=new ResizeObserver(schedule);nodes.forEach(n=>{observer.observe(n);if(n.parentElement)observer.observe(n.parentElement)});
+  if(typeof ResizeObserver==='function'){
+   observer=new ResizeObserver(schedule);
+   nodes.forEach(n=>{observer.observe(n);if(n.parentElement)observer.observe(n.parentElement)});
+  }
   window.addEventListener('resize',schedule);watchRatio();schedule();
-  stopArtwork=()=>{stopped=true;cancelAnimationFrame(frame);observer.disconnect();window.removeEventListener('resize',schedule);ratioQuery?.removeEventListener('change',onRatio)};
+  stopArtwork=()=>{stopped=true;cancelAnimationFrame(frame);observer?.disconnect();window.removeEventListener('resize',schedule);ratioQuery?.removeEventListener('change',onRatio)};
  }
  function decorateCard(row,m,support){if(support&&m.key!=='system')return;
   const b=row.querySelector('.platform-card'),icon=b.querySelector('.platform-icon');icon.className='hub-art hub-art-'+m.key;icon.replaceChildren();
@@ -1064,8 +1067,10 @@
    });
   }
   for(const button of pageButtons)button.onclick=()=>pageInbox(Number(button.dataset.inboxPage));
-  const inboxResize=new ResizeObserver(()=>pageInbox());
-  inboxResize.observe(homeInbox);
+  const resizeInbox=()=>pageInbox();
+  const inboxResize=typeof ResizeObserver==='function'?new ResizeObserver(resizeInbox):null;
+  if(inboxResize)inboxResize.observe(homeInbox);
+  else window.addEventListener('resize',resizeInbox);
   mine.onclick=()=>{if(sameUser()&&active==='home')void showInbox()};
   if(allApprovals)allApprovals.onclick=()=>{if(sameUser()&&active==='home')void selectMenu('approvals')};
   function inboxState(state,message,count){
@@ -1840,7 +1845,8 @@
     // Invalidate pending home responses before releasing the signed-in workspace.
     calendarSeq++;feedSeq++;alertSeq++;resetHomeInbox();
     clearTimeout(calendarTimer);clearTimeout(rotation);clearTimeout(expiry);
-    inboxResize.disconnect();watch?.disconnect();document.removeEventListener('visibilitychange',visibility);
+    inboxResize?.disconnect();window.removeEventListener('resize',resizeInbox);
+    watch?.disconnect();document.removeEventListener('visibilitychange',visibility);
     player.querySelector('video')?.pause();
     for(const event of workEvents)window.removeEventListener(event,refresh);
     window.removeEventListener('enl-activity-changed',recentRefresh);
