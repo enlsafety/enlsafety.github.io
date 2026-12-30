@@ -280,9 +280,12 @@
      '<header><h2>'+sidebarIcon('approvals')+'내 결재 대기 <span hidden></span></h2>'+
       '<div class="home-inbox-tools">'+
       '<button type="button" data-mine hidden>내 목록 ›</button>'+
-      (admin?'<button type="button" data-all-approvals hidden>전체 대기 ›</button>':'')+
+      (admin?'<button type="button" data-all-approvals hidden>전체 <span>대기 </span><b></b>›</button>':'')+
       '<button type="button" data-retry-inbox hidden>다시 조회</button></div></header>'+
-     '<p role="status">결재 목록을 확인하고 있습니다.</p><div class="home-inbox-list"></div></section>'+
+     '<div class="home-inbox-body"><p role="status">결재 목록을 확인하고 있습니다.</p>'+
+      '<button type="button" data-inbox-page="-1" aria-label="이전 결재 목록" hidden>‹</button>'+
+      '<div class="home-inbox-list" aria-live="polite"></div>'+
+      '<button type="button" data-inbox-page="1" aria-label="다음 결재 목록" hidden>›</button></div></section>'+
     '<div class="home-agenda">'+panel('schedule','월간 일정','calendar','일정관리 ›')+
     panel('bulletins','공지사항','notice')+panel('incidentAlerts','사고알리미','incident')+'</div>'+
     '<section class="hub-features"><header class="hub-section-heading"><h2>'+svg('grid')+'주요 업무기능</h2><p>안전보건 업무를 한 곳에서 통합 관리하세요.</p>'+action('guide','ⓘ 모듈 안내')+(admin?action('manage-cards','카드 관리','hub-card-manager')+action('edit','편집','hub-edit-toggle'):'')+'</header><div class="platform-modules feature-list"></div></section></div><p class="hub-status" role="status" aria-live="polite"></p><section class="hub-support hub-tool-panel" hidden><h2>공통업무지원서비스</h2>'+panel('recent','최근 업무 기록','clock')+'<section class="platform-services feature-list"><div class="platform-grid"></div></section></section><section class="hub-module-preview hub-tool-panel" hidden><h2></h2><p>이 업무의 세부 기능은 구현 중입니다.</p></section>';
@@ -1027,7 +1030,7 @@
     if(!Number.isInteger(n))return;
     host.setTaskCount('approvals',n);
     if(allApprovals){
-     allApprovals.textContent='전체 대기 '+n+'건 ›';
+     allApprovals.querySelector('b').textContent=n+'건 ';
      allApprovals.classList.toggle('has-pending',n>0);
     }
   }
@@ -1043,7 +1046,26 @@
   const homeList=homeInbox.querySelector('.home-inbox-list'),homeCount=homeInbox.querySelector('h2 span');
   const homeMessage=homeInbox.querySelector('[role=status]'),mine=homeInbox.querySelector('[data-mine]');
   const allApprovals=homeInbox.querySelector('[data-all-approvals]'),retryInbox=homeInbox.querySelector('[data-retry-inbox]');
-  let homeInboxSeq=0;
+  let homeInboxSeq=0,homeStart=0,homeSize=0;
+  const pageButtons=homeInbox.querySelectorAll('[data-inbox-page]');
+  function pageInbox(direction=0){
+   const width=homeInbox.clientWidth;
+   const size=width>=1010?3:width>=670?2:1;
+   const total=homeList.childElementCount;
+   if(!direction&&homeSize===size)return;
+   homeSize=size;
+   const last=Math.max(0,Math.ceil(total/size)-1);
+   homeStart=Math.max(0,Math.min(last,Math.floor(homeStart/size)+direction))*size;
+   homeList.style.setProperty('--slots',Math.max(1,Math.min(size,total)));
+   Array.from(homeList.children).forEach((button,index)=>{button.hidden=index<homeStart||index>=homeStart+size});
+   pageButtons.forEach((button,i)=>{
+    button.hidden=total<=size;
+    button.disabled=i===0?homeStart===0:homeStart+size>=total;
+   });
+  }
+  for(const button of pageButtons)button.onclick=()=>pageInbox(Number(button.dataset.inboxPage));
+  const inboxResize=new ResizeObserver(()=>pageInbox());
+  inboxResize.observe(homeInbox);
   mine.onclick=()=>{if(sameUser()&&active==='home')void showInbox()};
   if(allApprovals)allApprovals.onclick=()=>{if(sameUser()&&active==='home')void selectMenu('approvals')};
   function inboxState(state,message,count){
@@ -1057,11 +1079,13 @@
    if(allApprovals)allApprovals.hidden=!ready;
    retryInbox.hidden=state!=='error';
    homeList.replaceChildren();
+   homeStart=homeSize=0;
+   for(const button of pageButtons)button.hidden=true;
   }
   function resetHomeInbox(){
    homeInboxSeq++;
    inboxState('loading','결재 목록을 확인하고 있습니다.');
-   if(allApprovals){allApprovals.textContent='전체 대기 ›';allApprovals.classList.remove('has-pending')}
+   if(allApprovals){allApprovals.querySelector('b').textContent='';allApprovals.classList.remove('has-pending')}
   }
   host.inboxCatalogError=()=>{
    if(!sameUser()||active!=='home')return;
@@ -1086,13 +1110,17 @@
     if(!admin)setInboxCount(items.length);
     if(!items.length)return inboxState('empty','현재 결재할 문서가 없습니다.',0);
     inboxState('pending','',items.length);
-    for(const item of items){
+    for(const [index,item] of items.entries()){
      const b=document.createElement('button');b.type='button';
-     b.innerHTML='<span>'+safe(inboxModule[item.module])+'</span><strong>'+safe(item.title)+'</strong>'+
-       '<small>'+safe(item.at?'요청 '+inboxTime(item.at):'')+'</small><b>결재하기 ›</b>';
+     const label=inboxModule[item.module]||'결재',at=item.at?'요청 '+inboxTime(item.at):'';
+     b.title=[label,item.title,at].filter(Boolean).join(' · ');
+     b.setAttribute('aria-label',(index+1)+' / '+items.length+' '+b.title+' 결재하기');
+     b.innerHTML='<span>'+safe(label)+'</span><small>'+(item.at?'<time>'+safe(date(item.at).slice(5))+' · </time>':'')+
+       (index+1)+'/'+items.length+'</small><strong>'+safe(item.title)+'</strong><b>결재 ›</b>';
      b.onclick=()=>{if(live())void showInbox(null,'',item)};
      homeList.append(b);
     }
+    pageInbox();
    }catch{
     if(!live())return;
     inboxState('error','내 결재 목록을 불러오지 못했습니다.');
@@ -1812,7 +1840,7 @@
     // Invalidate pending home responses before releasing the signed-in workspace.
     calendarSeq++;feedSeq++;alertSeq++;resetHomeInbox();
     clearTimeout(calendarTimer);clearTimeout(rotation);clearTimeout(expiry);
-    watch?.disconnect();document.removeEventListener('visibilitychange',visibility);
+    inboxResize.disconnect();watch?.disconnect();document.removeEventListener('visibilitychange',visibility);
     player.querySelector('video')?.pause();
     for(const event of workEvents)window.removeEventListener(event,refresh);
     window.removeEventListener('enl-activity-changed',recentRefresh);

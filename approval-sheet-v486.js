@@ -1,12 +1,30 @@
 /* Read-only approval sheet shared by the incident modal and final PDF. */
 (function(root){
  'use strict';
- // Keep the old display order for previously signed reports. Only new blank slots change.
- const order=['이영균','이재민','김동석','박종태'];
- const planned=['상무','상무','전무','부사장','사장'].map(position=>({position}));
+ // Display metadata only. Approval authority and order come from the original roster.
+ const offices=[
+  {name:'이영균',position:'상무',department:'경영관리부'},
+  {name:'이재민',position:'상무',department:'임원'},
+  {name:'김동석',position:'전무',department:'외주사업부'},
+  {name:'박종태',position:'부사장',department:'영업부'}
+ ];
+ const planned=[...offices.map(({position,department})=>({position,department})),{position:'사장'}];
  const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const key=v=>String(v||'').replace(/\s/g,'');
- const rank=u=>{const n=order.indexOf(key(u.name));return n<0?order.length:n;};
+ const rank=u=>{const n=offices.findIndex(x=>x.name===key(u.name));return n<0?offices.length:n;};
+ const chiefDuty='관리감독자',presidentDuty='안전보건관리책임자';
+ function approvalDuty(person){
+  if(key(person.position)==='사장')return presidentDuty;
+  const office=offices[rank(person)];
+  return person.department||(office&&office.position===key(person.position)?office.department:'');
+ }
+ function displayPosition(person){
+  const role=key(person.position);
+  if(role==='현장소장'||person.stage==='chief'||person.stage==='both'||person.substitute)return chiefDuty;
+  if(role==='사장'||person.stage==='president')return '사장 · '+presidentDuty;
+  if(person.stage==='executive')return [approvalDuty(person),person.position].filter(Boolean).join(' ');
+  return person.position||'';
+ }
  function date(value){
   if(!value||!Number.isFinite(Date.parse(value)))return '';
   const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(value)).map(x=>[x.type,x.value]));
@@ -74,13 +92,13 @@
  .enl-approval486 th{background:#f0f2f4;border-bottom:2px solid #54718b;color:#243f59;font-weight:700}
  .enl-approval486 td{color:#1b3d5e}
  /* Reserve the same identity, ink and timestamp tracks in every signing state. */
- .enl-approval486-line{--person:44px;--ink:68px;--stamp:32px}
+ .enl-approval486-line{--person:54px;--ink:68px;--stamp:32px}
  .enl-approval486-line th{font-size:14px;font-weight:600;padding:6px 2px}
  .enl-approval486 .enl-approval486-line td{padding:6px 3px;vertical-align:middle}
  .enl-approval486-slot{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:var(--person) var(--ink) var(--stamp);gap:2px;align-items:center;justify-items:center}
  .enl-approval486-person{display:flex;align-items:center;justify-content:center;flex-direction:column;max-width:100%;line-height:1.25}
  .enl-approval486-person .enl-approval486-name{font-size:16px;font-weight:700;color:#113e68}
- .enl-approval486-duty{display:block;font-size:12px;color:#40576d}
+ .enl-approval486-duty{display:block;font-size:12px;color:#40576d;letter-spacing:-.3px;text-wrap:balance;overflow-wrap:anywhere}
  .enl-approval486-line .enl-approval486-status{width:fit-content;max-width:100%;margin:0 auto;padding:3px 6px;box-sizing:border-box;font-size:13px;line-height:1.4}
  .enl-approval486-line time,.enl-approval486-blank{font-size:12px;line-height:1.25;color:#40576d}
  .enl-approval486-blank{color:#8799a9}
@@ -100,7 +118,7 @@
   .enl-approval486-line time span{display:block}
  }
  @container (max-width:580px){
-  .enl-approval486-line{--ink:56px;--stamp:28px;--person:40px}
+  .enl-approval486-line{--ink:56px;--stamp:28px;--person:52px}
   .enl-approval486 .enl-approval486-line td{padding:5px 2px}
   .enl-approval486-person .enl-approval486-name{font-size:15px}
   .enl-approval486-line .enl-approval486-status{font-size:12px;padding:2px 4px}
@@ -130,7 +148,7 @@
  .enl-approval486-status.done{color:#12876e}.enl-approval486-status.rejected{color:#b23b36}
  .enl-approval486 time{display:block;font-variant-numeric:tabular-nums;white-space:normal}
  @media print{
-  .enl-approval486-line{--person:32px;--ink:52px;--stamp:14px;flex-wrap:wrap}
+  .enl-approval486-line{--person:40px;--ink:52px;--stamp:14px;flex-wrap:wrap}
   .enl-approval486 .enl-approval486-line th{font-size:12px;padding:4px 2px}
   .enl-approval486 .enl-approval486-line td{font-size:11px;padding:3px 2px;vertical-align:middle}
   .enl-approval486-person .enl-approval486-name{font-size:13px}
@@ -197,21 +215,22 @@
    if(!first[1].name&&!c.reviewedAt)Object.assign(first[1],{name:i.pastReport.safetyManagerName,state:'담당 / 승인대기'});
   }
   }else{
-   const stage=['작성','확인','검토'],positions=['서무','현장소장','안전관리자'];
+   const stage=['작성','확인','검토'],positions=['서무',chiefDuty,'안전관리자'];
    first=stage.map((role,n)=>{
     const stageKey=['author','chief','safety'][n];
     const m=signed.some(x=>x.stage)?signed.find(x=>x.stage===stageKey):signed[n];
-    if(m)return {id:m.id,role,name:m.name,inkRef:m.inkRef,password:m.authentication==='password',passkey:m.authentication==='passkey',duty:m.substitute?'소장 대행':positions[n],state:(m.substitute?'소장 대행':positions[n])+' · 서명완료',at:m.at,done:true};
-    const duty=n===0?(!req?'서무 / 소장':req.author&&req.author===req.chief?'소장 대행':'서무'):positions[n];
+    const substitute=m?m.substitute:req?.author&&req.author===req.chief;
+    const duty=n!==0?positions[n]:substitute?'관리감독자 대행':m||req?'서무':'서무 / 관리감독자';
+    if(m)return {id:m.id,role,name:m.name,inkRef:m.inkRef,password:m.authentication==='password',passkey:m.authentication==='passkey',duty,state:duty+' · 서명완료',at:m.at,done:true};
     const name=req?.names?.[stageKey]||(n===2&&req?.requestedByName)||'';
     return {role,duty,name,state:i.status==='approved'&&c.status==='submitted'?(req?'서명 대기':'요청 전'):'예정'};
    });
   }
-  const approver=u=>{const s=!req&&(a?.signatures||[]).find(x=>x.id===u.id&&x.decision==='approve'),r=!req&&a?.state==='rejected'&&a.rejection?.id===u.id?a.rejection:null;return {id:u.id,role:u.position||'경영진',name:u.name||'',state:s?'승인':r?'반려':a?.state==='pending'?'결재대기':'예정',at:s?.at||r?.at,done:!!s,rejected:!!r,inkRef:(s||r)?.inkRef,password:(s||r)?.authentication==='password',passkey:(s||r)?.authentication==='passkey',note:s?.note||r?.note};};
+  const approver=u=>{const s=!req&&(a?.signatures||[]).find(x=>x.id===u.id&&x.decision==='approve'),r=!req&&a?.state==='rejected'&&a.rejection?.id===u.id?a.rejection:null;return {id:u.id,role:u.position||'경영진',duty:approvalDuty(u),name:u.name||'',state:s?'승인':r?'반려':a?.state==='pending'?'결재대기':'예정',at:s?.at||r?.at,done:!!s,rejected:!!r,inkRef:(s||r)?.inkRef,password:(s||r)?.authentication==='password',passkey:(s||r)?.authentication==='passkey',note:s?.note||r?.note};};
   const decisionCols=Math.min(exec.length,maxColumns)+Math.min(final.length,maxColumns);
   const decisions=decisionCols?'<div class="enl-approval486-decisions" style="--decision-cols:'+decisionCols+'">'+group(exec.map(approver),'executives','경영진 결재')+group(final.map(approver),'president','사장 최종결재')+'</div>':'';
   return '<section class="enl-approval486" data-approval-sheet aria-label="사고보고 결재란"><div class="enl-approval486-line"><div class="enl-approval486-prep"><div class="enl-approval486-label">결재</div>'+group(first,'origin','사고보고 작성 및 검토')+'</div>'+decisions+'</div></section>';
  }
- root.ENLApprovalSheet={render,css,activeMarks,nextLabel,paintInk,inkImage,fillInk};
+ root.ENLApprovalSheet={render,css,displayPosition,activeMarks,nextLabel,paintInk,inkImage,fillInk};
  if(typeof document!=='undefined'&&!document.getElementById('enlApprovalSheet486Css')){const style=document.createElement('style');style.id='enlApprovalSheet486Css';style.textContent=css;document.head.appendChild(style);}
 })(globalThis);

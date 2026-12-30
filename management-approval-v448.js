@@ -140,7 +140,7 @@
      const choice=first.find(u=>u.stage==='author')?.key;
      const plan={...base,clerk:choice,stamp};
      const missing=targets.filter(u=>!u.valid);
-     const person=u=>e(u.name)+' '+e(u.position);
+     const person=u=>e(u.name)+' '+e(window.ENLApprovalSheet.displayPosition(u));
      const row=u=>'<div class="talk-person"><span>'+duties[u.stage]+'</span><b>'+person(u)+'</b></div>';
      result.innerHTML=(clerks.length>1?'<label>작성 담당 서무<select>'+clerks.map(c=>'<option value="'+e(c.key)+'" '+(c.key===choice?'selected':'')+'>'+e(c.name)+'</option>').join('')+'</select></label>':'')+
       '<section><strong>지금 발송 · '+first.length+'명</strong>'+first.map(row).join('')+'</section>'+
@@ -224,7 +224,7 @@
   catch(err){if(live())msg.textContent='최신 서명 순서를 확인하지 못했습니다. 화면을 닫고 새로고침해 주세요.';return}
   if(!live()||!route)return;
   const {stage,canSign,hasChief,ready,substitute}=route;
-  const duty=stage==='author'?(substitute?'현장소장 대행':'서무'):stage==='chief'?'현장소장':'안전관리자';
+  const duty=stage==='author'?(substitute?'관리감독자 대행':'서무'):stage==='chief'?'관리감독자':'안전관리자';
   const label={author:'작성',chief:'확인',safety:'검토'}[stage];
   const note=review?.querySelector('#prev429Review');
   if(!ready||!hasChief){

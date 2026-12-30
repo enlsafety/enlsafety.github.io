@@ -366,9 +366,9 @@
   }
   function review(data){
    const exec=['executive','president'].includes(data.stage);
-   const duty={author:data.substitute?'작성 (소장 대행)':'작성',chief:'확인',safety:'검토',executive:'경영진 결재',president:'최종결재'}[data.stage];
+   const duty={author:data.substitute?'작성 (대행)':'작성',chief:'확인',safety:'검토',executive:'경영진 결재',president:'최종결재'}[data.stage];
    const snapshot={site:data.site,document:data.document};
-   view('사고보고 결재','<div class="sig-person"><strong>'+esc(data.site)+'</strong><div><b>'+esc(duty)+'</b>'+esc([data.person,data.position].filter(Boolean).join(' '))+'</div></div>'+
+   view('사고보고 결재','<div class="sig-person"><strong>'+esc(data.site)+'</strong><div><b>'+esc(duty)+'</b>'+esc([data.person,window.ENLApprovalSheet.displayPosition({...data,name:data.person})].filter(Boolean).join(' '))+'</div></div>'+
     report(snapshot)+'<button class="sig-read" type="button" data-original>사고 원문 보기 <span aria-hidden="true">›</span></button>'+
     '<section class="sig-files"></section>'+
     '<section class="sig-action"><h2>결재 및 서명</h2>'+

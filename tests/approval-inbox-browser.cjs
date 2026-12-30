@@ -19,7 +19,7 @@ const origin='https://safety.enlife.co.kr',token='12345678-1234-4234-8234-123456
        created_at:new Date(Date.UTC(2026,11,i+1)).toISOString()
       }));
       const items=window.__pending??=[1,2].map(i=>({title:'검수 사업장 '+i+' · 사고보고서',at:'2026-12-22',module:'incident',target:{incident:'item-'+i}}));
-      if(b.action==='inbox_count')out={ok:true,count:role==='safety'?9:items.length}
+      if(b.action==='inbox_count')out={ok:true,count:role==='safety'?Math.max(9,items.length):items.length}
       if(b.action==='inbox_overview')out={ok:true,rows:[{person:'a',name:'김검수',site:'본사',position:'전무',module:'incident',document:'id1',title:'첫째 문서'},{person:'b',name:'강검수',site:'본사',position:'상무',module:'incident',document:'id1',title:'첫째 문서'},{person:'b',name:'강검수',site:'본사',position:'상무',module:'risk',document:'id2',title:'둘째 문서'}]}
       if(b.action==='inbox_preview')out={ok:true,spec:{state:window.__approved?'approved':'inspecting',id:'TPtest286'},people:[{name:'검수자',position:'전무',site:'본사',valid:true,key:'hq:qa',stamp:'stamp',items,recent:!!window.__paid}]};
       if(b.action==='inbox_send'){window.__paid=(window.__paid||0)+1;window.__payload=b;out={ok:true,state:'accepted'}}
@@ -63,7 +63,7 @@ const origin='https://safety.enlife.co.kr',token='12345678-1234-4234-8234-123456
     await p.locator('.month-grid [data-date]').first().waitFor();
     if(process.env.QA_INBOX)await p.screenshot({path:'/tmp/r287/home'+width+'.png',fullPage:true});
     const all=home.locator('[data-all-approvals]');
-    await home.getByText(/전체 대기 9건/).waitFor();
+    await all.locator('b').getByText('9건',{exact:true}).waitFor();
     await p.evaluate(()=>{window.__pending=[];document.dispatchEvent(new Event('visibilitychange'))});
     await home.getByText('현재 결재할 문서가 없습니다.').waitFor();
     assert.equal(await home.locator('h2 span').innerText(),'0건');
@@ -81,6 +81,35 @@ const origin='https://safety.enlife.co.kr',token='12345678-1234-4234-8234-123456
     assert.match(await all.innerText(),/9건/);
     assert.ok(await home.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
     if(process.env.QA_INBOX)await p.screenshot({path:'/tmp/r287/empty'+width+'.png',fullPage:true});
+    // Inbox length must not move the calendar. Check all pages, including the partial last page.
+    const top=()=>p.locator('.home-agenda').evaluate(el=>el.getBoundingClientRect().top+scrollY);
+    const baseline=await top(),prev=home.locator('[data-inbox-page="-1"]'),next=home.locator('[data-inbox-page="1"]');
+    for(const n of [1,10,13]){
+     await p.evaluate(n=>{
+      window.__pending=Array.from({length:n},(_,i)=>({module:['incident','risk','policy'][i%3],title:'검수 사업장 '+(i+1)+' · 안전보건관리 문서 결재 요청',at:'2026-12-28',target:{incident:'item-'+i}}));
+      document.dispatchEvent(new Event('visibilitychange'));
+     },n);
+     await home.locator('h2 span').getByText(n+'건',{exact:true}).waitFor();
+     assert.ok(Math.abs(await top()-baseline)<1,'stable agenda position at '+n);
+     if(n===1){assert.ok(await next.isHidden());continue}
+     if(process.env.QA_INBOX&&n===13)await p.screenshot({path:'/tmp/r287/many'+width+'.png',fullPage:true});
+     const size=width>=1151?3:width>=760?2:1;
+     const seen=await home.evaluate(el=>{
+      const cards=[...el.querySelectorAll('.home-inbox-list button')],seen=[],next=el.querySelector('[data-inbox-page="1"]');
+      for(let i=0;i<cards.length;i++){
+       const visible=cards.filter(b=>b.getBoundingClientRect().width>0);
+       seen.push(visible.map(b=>cards.indexOf(b)));
+       if(next.disabled)break;
+       next.click();
+      }
+      return seen;
+     });
+     assert.equal(seen[0].length,size);
+     assert.deepEqual(seen.flat(),Array.from({length:n},(_,i)=>i));
+     assert.ok(await next.isDisabled());
+     await prev.click();assert.ok(await next.isEnabled());
+     assert.ok(Math.abs(await top()-baseline)<1);
+    }
     await p.evaluate(()=>{window.__failList=true;document.dispatchEvent(new Event('visibilitychange'))});
     await home.getByText('내 결재 목록을 불러오지 못했습니다.').waitFor();
     assert.ok(await home.locator('h2 span').isHidden());
