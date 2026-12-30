@@ -13,6 +13,10 @@ const {tab}=require('./field-entry-table-browser.cjs')
  await c.route('**/*',async route=>{
   const req=route.request(),b=req.method()==='POST'?req.postDataJSON():null
   if(b?.action==='platform_catalog')return route.fulfill({json:{ok:true,modules:[],services:[],revision:1}})
+  if(req.url().includes('/client-view.html?')){
+   const template=require('node:fs').readFileSync('client-view.html','utf8')
+   return route.fulfill({contentType:'text/html',body:template.replace('</body>','<script>throw Error("unexpected script")</script></body>')})
+  }
   if(!req.url().endsWith('/enl-hq-auth/client-dashboard'))return route.fallback()
   calls.push(b)
   const a=b.action

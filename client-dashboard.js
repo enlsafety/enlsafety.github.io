@@ -85,8 +85,13 @@ function mount(panel,sameUser){
    if(act==='audit'){
     out.innerHTML=v.logs.map(r=>'<div class="line"><strong>'+esc(events[r.event]||'조회')+'</strong>'+time(r.at)+'</div>').join('')||'<p class="info">기록이 없습니다.</p>'
    }else if(act==='preview'){
-    const response=await fetch('client-view.html?v=1',{cache:'no-store'})
-    const html=await response.text(),marker='/*CLIENT_PAYLOAD*/null'
+    const response=await fetch('client-view.html?v=2',{cache:'no-store'})
+    // Only the versioned template may run with the selected site's summary.
+    const source=await response.text(),marker='/*CLIENT_PAYLOAD*/null'
+    const template=source.split('<!--enl-client-view-end-->')[0].replaceAll('\r\n','\n')
+    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(template))
+    if(Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')!=='2daa90a87de28af1fcff551a6a9e8e35553926f0308a755e7cfa15e36d0bf02c')throw Error('template_changed')
+    const html=template+'</body></html>'
     if(!valid(n))return
     if(!response.ok||!html.includes(marker))throw Error()
     $('#tools').innerHTML='<select aria-label="미리보기 사업장">'+data.sites.map((x,i)=>x.active?'<option value="'+i+'" '+(s===x?'selected':'')+'>'+esc(x.name)+'</option>':'').join('')+'</select><button>공개 설정</button>'
