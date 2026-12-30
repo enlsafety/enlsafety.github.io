@@ -4,7 +4,7 @@
  // Display metadata only. Approval authority and order come from the original roster.
  const offices=[
   {name:'이영균',position:'상무',department:'경영관리부'},
-  {name:'이재민',position:'상무',department:'임원'},
+  {name:'이재민',position:'상무',department:'CFO'},
   {name:'김동석',position:'전무',department:'외주사업부'},
   {name:'박종태',position:'부사장',department:'영업부'}
  ];
@@ -16,7 +16,10 @@
  function approvalDuty(person){
   if(key(person.position)==='사장')return presidentDuty;
   const office=offices[rank(person)];
-  return person.department||(office&&office.position===key(person.position)?office.department:'');
+  if(!office||office.position!==key(person.position))return person.department||'';
+  // Older roster snapshots can carry the generic department alongside the named CFO.
+  if(office.department==='CFO'&&key(person.department)==='임원')return office.department;
+  return person.department||office.department;
  }
  function displayPosition(person){
   const role=key(person.position);

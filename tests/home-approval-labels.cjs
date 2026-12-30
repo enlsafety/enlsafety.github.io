@@ -1,8 +1,10 @@
 // Read-only rendering checks with synthetic documents. No production requests.
 'use strict';
 const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=require('playwright');
-const roles=['경영관리부','임원','외주사업부','영업부'];
+const roles=['경영관리부','CFO','외주사업부','영업부'];
 const roster=['상무','상무','전무','부사장','사장'].map((position,n)=>({id:'test-'+n,name:'검수'+n,position,department:roles[n]}));
+roster[0].name='이영균';
+Object.assign(roster[1],{name:'이재민',department:'임원'});
 const waiting={status:'approved',_syncVersion:2,corrective:{status:'submitted'},officialRecord:{signRequest:{version:2,roster,author:'test',chief:'test',names:{author:'검수자',chief:'검수자',safety:'검토자'}}}};
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME_EXE,args:['--no-sandbox']});
@@ -24,6 +26,10 @@ const waiting={status:'approved',_syncVersion:2,corrective:{status:'submitted'},
   assert.equal(await sheet.locator('time').count(),0);
   if(process.env.QA_INBOX)await sheet.screenshot({path:'/tmp/approval311.png'});
   await paint(waiting);
+  assert.equal(await duties.nth(4).innerText(),'CFO');
+  const positions=await p.evaluate(u=>[u,{...u,department:undefined},{...u,name:'다른임원'},{...u,department:'기존 부서'}]
+   .map(person=>ENLApprovalSheet.displayPosition({...person,stage:'executive'})),roster[1]);
+  assert.deepEqual(positions,['CFO 상무','CFO 상무','임원 상무','기존 부서 상무']);
   assert.equal(await duties.first().innerText(),'관리감독자 대행');
   for(const width of [1080,840,705,602,480,390,320]){
    await p.setViewportSize({width,height:1200});
