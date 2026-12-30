@@ -382,7 +382,7 @@
   const canManageBoard=item=>admin||(item.kind==='request'&&u.role==='field'&&['현장소장','파트장','서무'].includes(u.position)&&item.created_by===(u.id||u.personnelId)&&item.site_id===u.siteId);
   const sidebarBuiltins={safetyCard:{title:'안전관리카드',icon:'safety-card'},boards:{title:'게시판',icon:'bulletins'}};
   const boardKey=kind=>Object.keys(boards).find(key=>boards[key].kind===kind);
-  const builtins={...Object.fromEntries(Object.entries(boards).map(([key,b])=>[key,b.title])),home:'통합 홈',safetyCard:sidebarBuiltins.safetyCard.title,support:'공통업무지원서비스',schedule:'일정관리',personnel:'근무자 관리',recent:'최근 업무 기록',inquiry:admin?'문의함':'안전관리자 문의'};
+  const builtins={clientDashboard:'고객사 대시보드 관리',...Object.fromEntries(Object.entries(boards).map(([key,b])=>[key,b.title])),home:'통합 홈',safetyCard:sidebarBuiltins.safetyCard.title,support:'공통업무지원서비스',schedule:'일정관리',personnel:'근무자 관리',recent:'최근 업무 기록',inquiry:admin?'문의함':'안전관리자 문의'};
   const taskCounts=new Map(),personalCounts=['manager','executive','final'].includes(u.role);
   function personalBadge(button,count){
     if(!button)return;
@@ -408,7 +408,7 @@
     const selectedFeature=documentInfo(active)?.key||active;
     const trainingGroup=host.querySelector('.hub-training-menus');
     if(trainingGroup){const selected=!!documentMenuItems().find(m=>m.key==='training')?.children?.some(m=>m.key===selectedFeature);trainingGroup.classList.toggle('has-active',selected);if(selected)trainingGroup.open=true;}
-    const selectedMenu=active==='resources'?'resources':boards[active]?'boards':['home','support','safetyCard','schedule','personnel'].includes(active)?active:'feature:'+selectedFeature;
+    const selectedMenu=active==='resources'?'resources':boards[active]?'boards':['home','support','safetyCard','schedule','personnel','clientDashboard'].includes(active)?active:'feature:'+selectedFeature;
     host.querySelectorAll('.hub-sidebar nav [data-hub]').forEach(b=>{
       const selected=b.dataset.hub===selectedMenu&&(selectedMenu!=='feature:incident'||!!b.closest('.hub-document-menus')===(active==='document:incident'));b.classList.toggle('on',selected);
       if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
@@ -421,7 +421,7 @@
     for(const key of opened){
       const item=document.createElement('div'),pick=document.createElement('button');
       item.className='hub-worktab';pick.type='button';pick.dataset.worktab=key;
-      pick.innerHTML=sidebarIcon(boards[key]?.icon||sidebarBuiltins[key]?.icon||(sidebarKeys.has(key)?key:entry(key)?.iconKey))+'<span>'+safe(tabTitle(key))+'</span>';
+      pick.innerHTML=sidebarIcon(key==='clientDashboard'?'dashboard':boards[key]?.icon||sidebarBuiltins[key]?.icon||(sidebarKeys.has(key)?key:entry(key)?.iconKey))+'<span>'+safe(tabTitle(key))+'</span>';
       if(active===key){item.classList.add('selected');pick.setAttribute('aria-current','page');}
       if(personalCounts)personalBadge(pick,taskCounts.get(key));
       pick.onclick=()=>selectTab(key);item.append(pick);
@@ -444,6 +444,7 @@
   host.setRiskPending=items=>{riskPending=items;if(sameUser()&&catalog)paintApprovals()};
   const risk=window.enlRiskAssessment?.(host,u,api,sameUser);
   function canLeave(preserve=false,key=active,sourceDialog=null){
+    if(!preserve&&key==='clientDashboard'&&host.querySelector('[data-list-workspace="clientDashboard"]')?.canLeave?.()===false)return false;
     if(window.ENLProcessing?.active())return false;
     if(window.enlUiModalBusy?.(sourceDialog))return false;
     if(key==='organization'&&org&&!(preserve?org.canSuspend():org.canLeave()))return false;
@@ -601,9 +602,20 @@
       if(resume?.post&&active===key&&sameUser())readContent({id:resume.post,kind:boards[key].kind},key);
     });
     if(key==='schedule')listSchedule(resume?.schedule);
+    if(key==='clientDashboard'&&admin&&sameUser()){
+      let panel=host.querySelector('[data-list-workspace="clientDashboard"]');
+      if(!panel){
+        panel=document.createElement('section');panel.className='hub-tool-panel';
+        panel.dataset.listWorkspace=key;host.append(panel);
+        panel.textContent='고객사 화면을 불러올 수 없습니다. 새로고침해 주세요.';
+        window.ENLClientDashboard?.mount(panel,sameUser);
+      }
+      panel.hidden=false;
+    }
     window.scrollTo(0,0);
   }
   async function selectTab(key,closing=false,historyScope='all',fromMenu=false,resume,back=false,sourceDialog=null){
+    if(key==='clientDashboard'&&(!admin||!sameUser()))return false;
     if(key==='safetyCard'&&fieldAccount||key==='personnel'&&!canRegister())return false;
     if(key==='boardAll')key='bulletins';
     if(key==='safetyCard'&&!safetyCards){status.textContent='안전관리카드를 불러오지 못했습니다. 새로고침해 주세요.';return false;}
@@ -651,7 +663,7 @@
     if(key==='risk')risk?.leave();
     if(key==='safetyCard')safetyCards?.leave();
     if(key==='approvals'){inboxVerification={};returnModule='';host.querySelector('[data-list-workspace=approvals]')?.remove()}
-    if(boards[key]||key==='schedule'){host.querySelector('[data-list-workspace="'+key+'"]')?.remove();boardPages.delete(key);}
+    if(boards[key]||key==='schedule'||key==='clientDashboard'){host.querySelector('[data-list-workspace="'+key+'"]')?.remove();boardPages.delete(key);}
     if(key==='incident')incidentView='';
   }
   function selectMenu(key){
@@ -780,6 +792,10 @@
       register.onclick=()=>selectMenu('personnel');nav.append(register);
     }
     if(admin){
+      const client=document.createElement('button');
+      client.type='button';client.dataset.hub='clientDashboard';
+      client.innerHTML=sidebarIcon('dashboard')+'<span>고객사 대시보드 관리</span>';
+      client.onclick=()=>selectMenu('clientDashboard');nav.append(client);
       const edit=editPanel.querySelector('[data-edit]'),cancel=editPanel.querySelector('[data-cancel]');
       edit.textContent=sidebarDraft?'순서 저장':'편집모드';edit.disabled=!catalog||savingSidebar;
       edit.setAttribute('aria-pressed',String(!!sidebarDraft));cancel.hidden=!sidebarDraft;cancel.disabled=savingSidebar;
