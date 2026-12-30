@@ -44,90 +44,231 @@
     if(name&&position&&name.includes(position))return name;
     return [position,name].filter(Boolean).join(' ')||'현장소장';
   }
-  function incidentDraftSource(i){
-    const d=i?.reportDetails||{};
-    return [i?.eventType,i?.summary,d.workAction,d.incidentHow,d.environmentCause,d.behaviorCause,d.causeAnalysisNote,i?.immediateAction,d.injuryDetail,d.diagnosis,d.damagedItem,d.damageDetail,d.specialNote].map(text).filter(Boolean).join(' ');
+  // Prefer the reported sequence of events over locations, damaged equipment and broad categories.
+  // Only approved vocabulary enters the draft. Never copy personal details or invent completed work.
+  function incidentPlan(i){
+    const d=i.reportDetails||{},event=text(i.eventType);
+    const compact=(...fields)=>fields.map(norm).filter(Boolean).join(' ');
+    const how=compact(d.incidentHow)||compact(i.summary);
+    const work=compact(d.workAction),damage=compact(d.damagedItem,d.damageDetail);
+    const cause=d.causeAnalysisStatus==='investigating'?'':compact(d.environmentCause,d.behaviorCause,d.causeAnalysisNote);
+    const action=[how,work].join(' '),facts=[action,cause].join(' ');
+    const context=[facts,damage,compact(d.place)].join(' ');
+    const plan=(a,b,ppe,training)=>[a,b,ppe,'작업 전 TBM에서 '+training].map((s,n)=>(n+1)+'. '+s+'.').join('\n');
+    const hit=/충돌|접촉|부딪|부딛|들이받|들어받|추돌|충격|긁[히음]|파손|받음/;
+    const slip=/미끄러|미끄럼|헛디|걸려넘|발목을?접|넘어[지져졌짐]/;
+    const ball=/타구(?!역)|골프공|티샷|날아온공|골프볼/;
+    const ballStrike=/(?:타구|골프공|티샷|날아온공|골프볼).{0,18}(?:맞|피격|날아|강타|직격|충돌|파손|가격|타격)|공에맞|타구사고/;
+    const reversing=/후진(?!하지않|이아닌|등|경보|금지)|뒤로(?:이동|주행|운전)|후방으로이동/;
+    const driving=/주행|운행|운전|후진|전진|회전중|이동중|통과|진입/;
+    const mower=/[357]갱|갱모어|승용식?모어|페어웨이모어|그린모어|앞데크|전방데크|커팅유닛|7000d/;
+    const vehicles=[[/지게차/,'지게차'],[/봉고/,'봉고차'],[/화물차|트럭|포터/,'화물차'],[/카트/,'카트'],[/굴삭기|굴착기/,'굴착기'],[/트랙터|트렉터/,'트랙터'],[/벤[트츄]랙|밴트랙/,'벤트랙'],[/[357]갱/,action.match(/[357]갱/)?.[0]+' 모어'],[mower,'잔디깎기 장비'],[/차량|승용차|자동차|중장비/,'차량']];
+    const vehicle=vehicles.find(([re])=>re.test(work))||vehicles.find(([re])=>re.test(how));
+    const unit=(/1톤/.test(work)&&vehicle?.[1]==='봉고차'?'1톤 ':'')+(vehicle?.[1]||(mower.test(damage)?'잔디깎기 장비':'차량'));
+    const traffic=!!vehicle||event==='차량/중장비'||reversing.test(how);
+    const object=[[/기둥|지주/,'기둥'],[/돌담|석축/,'돌담'],[/벽면|담벼락|외벽/,'벽면'],[/펜스|휀스|울타리/,'울타리'],[/출입문|셔터/,'출입문'],[/연석|경계석/,'경계석'],[/주차된|주차중인/,'주차 차량'],[/나무|수목/,'수목']].find(([re])=>re.test(how+' '+damage))?.[1];
+    const obstacle=object==='기둥'&&/장비.{0,10}(보관소|세워두|주기장)/.test(context)?'장비 보관소 기둥':object;
+    const bridge=/돌다리|석교/.test(context)?'돌다리':/교량|교각/.test(context)?'교량':'';
+    const safety='운전자는 안전벨트가 설치된 차량에서 벨트를 매고 유도자는 고시인성 조끼와 안전화 착용';
+    const impact=hit.test(how)||/부딪힘|설비\/시설 파손/.test(event)||!!damage;
+    const collision=traffic&&impact&&(driving.test(action)||event==='차량/중장비'||reversing.test(cause));
+    const walking=/보행|걷다|걷던|걸어가|하차후|내리다가|발을헛/.test(how);
+    const mowing=mower.test(action)||(/데크/.test(how)&&mower.test(damage));
+
+    if(/감전|전기충격/.test(how)||event==='감전')return plan(
+      '해당 전원을 차단하고 잠금·표지를 적용한 뒤 전기 작업자가 무전압 확인',
+      /전선|피복|케이블/.test(facts)?'손상된 전선은 교체하고 통행로에서 분리해 피복 손상 방지':'누전차단기와 접지 상태를 점검하고 이상 해소 전 재통전 금지',
+      '전기 작업자는 전압과 아크 위험에 맞는 절연장갑·안면보호구 착용','전원 차단·검전 순서와 감전 시 접근 금지 및 신고 절차 교육');
+    if(/화재|폭발|발화|불이붙/.test(how)||event==='화재/폭발'){
+      const welding=/용접|용단/.test(facts);
+      return plan(welding?'용접·용단 전 주변 가연물을 제거하고 불티 비산방지포 설치':'점화원과 가연물을 분리하고 누출·발열 원인 제거 전 재가동 금지',
+        welding?'작업 전 소화기 위치를 확인하고 작업 후 주변 잔불 점검':'비상구와 대피로를 확보하고 소화기 위치·상태 확인',
+        welding?'용접용 보안면·용접장갑·방염 작업복 착용':'화재 시 연기 속 진입을 금지하고 대피 후 인원 확인',
+        '화재 발견 시 작업중지·주변 전파·대피·119 신고 순서 교육');
+    }
+    if(/질식|산소결핍|유해가스흡입|일산화탄소중독/.test(how)||event==='질식/중독'&&/밀폐|가스|산소/.test(facts))return plan(
+      '출입을 통제하고 진입 전과 작업 중 산소·유해가스 농도 측정 및 환기 실시',
+      '외부 감시인과 구조장비를 확보하고 안전 확인 전 진입 금지',
+      '산소결핍 위험이 있는 구조 작업은 공기호흡기 등을 갖춘 훈련된 구조대가 수행',
+      '측정기 경보 시 즉시 대피·119 신고 및 무단 구조 진입 금지 교육');
+    if((/사다리|작업발판|개구부/.test(action)&&/떨어[져지짐]|추락|발을?헛디/.test(how))||event==='추락'){
+      const ladder=/사다리/.test(context);
+      return plan(ladder?'사다리 대신 안전난간이 있는 작업발판을 우선 사용':'추락 위험구간 출입을 막고 개구부 덮개와 안전난간 고정 상태 확인',
+        ladder?'승강용 사다리는 평탄한 바닥에 고정하고 오르내릴 때 3점 접촉 유지':'작업발판과 통로를 점검하고 방호조치 완료 전 접근 금지',
+        '턱끈을 조인 안전모·미끄럼 방지 안전화 착용, 안전대 사용 시 부착설비 확인',
+        ladder?'사다리 고정과 3점 접촉 승강 방법 실습':'추락 위험구간과 안전대 체결 방법 교육');
+    }
+    if(ballStrike.test(how)||(!collision&&ball.test(facts)&&/맞|피격|타격|타구/.test(how)))return plan(
+      '경기 진행팀과 작업 구간·시간을 조율해 타구 방향 내 작업 금지',
+      '캐디와 작업자가 대피 완료를 서로 확인한 뒤 경기 재개',
+      '코스 작업자는 안전모와 고시인성 조끼 착용','타구 위험 시 작업중지 신호와 지정 대피 위치 확인');
+    if((slip.test(how)&&!/(차량|카트|장비|트럭|바퀴)(이|가|는)?미끄러/.test(how)&&(!collision||walking))||(event==='넘어짐'&&!hit.test(how))){
+      const ice=/빙판|결빙|눈길|얼음|적설|제설|쌓인눈/.test(context);
+      const stairs=/계단/.test(context);
+      const ground=stairs?'계단':/경사|비탈|법면/.test(context)?'경사면':/잔디/.test(context)?'잔디 구간':'통행로';
+      return plan(ice?ground+' 제설·제빙 후 미끄럼 여부를 확인하고 결빙 구간 통제':
+        /젖|물기|빗물|이슬/.test(context)?ground+'의 젖은 구간을 표시하고 미끄럼 위험이 해소될 때까지 우회':
+        ground+'의 장애물과 단차를 확인하고 정비 전까지 우회로 지정',
+        stairs?'계단 미끄럼 방지재를 점검하고 이동 시 난간 잡기':'작업 전 안전한 이동 경로를 확인하고 발밑을 가리는 운반 금지',
+        '미끄럼 방지 안전화를 착용하고 밑창 마모 상태 점검','위험구간 위치와 우회 경로를 공유하고 안전한 보행 방법 교육');
+    }
+    if(!/전진중|전진하다|후진이아닌|후진하지않/.test(how)&&((collision&&reversing.test(facts))||(reversing.test(how)&&!slip.test(how)))){
+      const route=/예지물/.test(work)?'예지물 운반용 ':'';
+      const spot=object==='기둥'||object==='벽면'||object==='출입문'
+        ?obstacle+'에 반사표지 부착 및 후진 정지선 표시'
+        :obstacle?obstacle+' 주변에 후진 한계선을 표시하고 보행자 접근 통제':'후진 구역과 보행로를 분리하고 전진 출차가 가능하도록 동선 조정';
+      return plan(route+unit+' 후진 전 정지해 후방 장애물·보행자 확인 후 서행',
+        spot,'후방 시야 미확보 시 정지 후 고시인성 조끼·안전화를 착용한 유도자 배치',
+        '후진 수신호와 유도자가 보이지 않을 때 즉시 정지하는 절차 실습');
+    }
+    if(mowing&&(collision||/데크|커팅유닛/.test(how))&&!/끼임|말려|절단|베임|베였/.test(how)){
+      const deck=/앞데크|전방데크/.test(facts)?'앞데크':'예지부';
+      return plan(unit+' 이동 전 회전날을 멈추고 '+deck+' 상승 상태 확인',
+        (bridge||'협소 구간')+' 진입 전 정지해 '+(obstacle?obstacle+'과의 간격 및 ':'')+'통과 폭을 확인하고 공간 부족 시 우회',
+        '미끄럼 방지 안전화·보안경·귀마개 착용',
+        deck+' 승강 조작과 '+(bridge||'협소 구간')+' 진입 전 정지·서행 절차 실습');
+    }
+    if(/끼임|끼었|끼인|말려|협착/.test(how)||event==='끼임'){
+      const part=/컨베이어|컨베어/.test(context)?'컨베이어':/리프트/.test(context)?'리프트':mowing?'예지부':'설비';
+      return plan(part+' 정비·이물 제거 전 동력 차단, 잠금·표지 및 잔류에너지 해소',
+        /리프트/.test(context)?'상승부를 기계적으로 지지하고 하강 구역 출입 금지':'방호덮개와 비상정지장치 작동 상태를 확인하고 위험부에 손 넣기 금지',
+        '안전화·밀착 작업복 착용, 회전체에 말려들 수 있는 장갑 사용 금지',
+        part+' 정지·재가동 방지와 안전한 이물 제거 절차 실습');
+    }
+    if(/전기톱|동력톱|체인[톱쏘소]|엔진톱|기계톱/.test(action)&&!collision)return plan(
+      '체인톱 사용 전 체인 장력과 체인브레이크 작동 상태 확인',
+      '양손으로 손잡이를 잡고 톱날 진행선에서 몸과 다리를 벗어나게 유지',
+      '전기톱용 절단방지 바지·안전화, 안전모·보안경·귀마개·보호장갑 착용',
+      '가이드바 끝 접촉에 따른 반동 예방과 체인브레이크 조작 실습');
+    if(/예초기|예취기/.test(action)&&!collision){
+      const fly=/비산|튀|날아|돌멩|파편/.test(how);
+      return plan('예초 전 돌·철사 등 이물질을 치우고 날과 비산방지 덮개 점검',
+        fly?'작업 반경 출입을 통제하고 사람·차량 접근 시 회전날 정지':'풀 제거·날 점검 전 동력을 차단하고 날이 완전히 멈춘 후 작업',
+        '보안경·보안면·정강이보호대·안전화·귀마개 착용',
+        fly?'비산물 위험구역 설정과 보행자 접근 시 정지 신호 교육':'예초기 날 고정 확인 및 동력 차단 절차 실습');
+    }
+    if(/농약|약제|살충제|제초제/.test(action)&&!collision&&/살포|방제|노출|중독|흡입|튀|눈에|혼합/.test(facts))return plan(
+      '약제 라벨과 안전자료에서 희석 방법·취급 주의사항 확인',
+      '살포기 누출과 풍향을 확인하고 비산 위험 시 작업중지 및 접근 통제',
+      '제품 지침에 맞는 내화학 장갑·보안경·보호복과 지정 호흡보호구 착용',
+      '약제 희석·보호구 착탈과 피부·눈 노출 시 세척 절차 교육');
+    if(collision||event==='차량/중장비'||traffic&&driving.test(how)){
+      const forklift=unit==='지게차',slope=/내리막|경사|비탈|언덕/.test(context);
+      return plan(unit+' 운행 전 제동·조향장치를 점검하고 '+(slope?'경사로 우회 동선 확인':'이동 경로의 장애물과 보행자 확인'),
+        forklift?'지게차와 보행 동선을 분리하고 적재물로 시야가 가리면 운행 중지':
+        obstacle?obstacle+' 주변에 접근 한계를 표시하고 회전 시 측면 간격 확인':
+        slope?'경사로 진입 전 감속하고 급회전·급제동 금지':'교차로·사각지대 진입 전 일시정지 후 통행 여부 확인',
+        safety,unit+' 운전자의 '+(forklift?'적재 시 사각지대 확인과 보행자 접근 시 정지 실습':slope?'경사로 감속과 전도 위험 시 진입 금지 교육':'사각지대 확인과 저속 회전 방법 실습'));
+    }
+    if(/베임|찔림|베였|찔렸|절단|날붙이/.test(how)||event==='베임/찔림'){
+      const blade=/가위/.test(action)?'가위':/칼|커터/.test(action)?'칼':'절단 공구';
+      return plan(blade+' 사용 전 날 손상과 손잡이 고정 상태 점검','절단 대상을 고정하고 날의 진행 방향에서 손과 몸을 벗어나게 유지',
+        '보안경 착용, 수공구로 절단 시 대상물을 잡는 손에 절단방지 장갑 착용',
+        blade+' 사용 시 손 위치와 날 덮개를 씌워 보관하는 방법 실습');
+    }
+    if(event==='근골격'||/허리|근골격|중량물|삐끗/.test(how))return plan(
+      '운반 전 중량과 이동 경로를 확인하고 중량물은 운반대차 사용',
+      '무리한 단독 운반을 피하고 작업 높이를 조정해 허리 비틀림 방지',
+      '운반 시 안전화와 미끄럼 방지 장갑 착용','하중을 몸에 붙여 드는 자세와 공동 운반 구령 실습');
+    if(event==='붕괴/전도'||/무너|붕괴|쓰러|전도/.test(how)){
+      const item=/방풍망|안전망|펜스|휀스/.test(context)?'지주와 기초부':/랙|적재물/.test(context)?'적재물과 받침대':'구조물과 지지부';
+      return plan(item+'의 고정 상태를 점검하고 안전 확보 전 접근 통제',
+        /강풍/.test(context)?'강풍 시 작업을 중지하고 강풍 후 고정장치 재점검':'불안정한 부분은 보강 후 안전을 확인하고 작업 재개',
+        '점검자는 안전모·안전화 착용, 붕괴 위험 반경 내 진입 금지','전도 징후 발견 시 작업중지 신호와 대피 경로 교육');
+    }
+    if(event==='질식/중독')return plan(
+      '노출 의심 구역에서 대피하고 물질과 노출 경로 확인 전 접근 금지',
+      '물질안전보건자료를 확인하고 전문 대응 인력과 오염 제거 및 환기 방법 결정',
+      '물질 종류와 농도에 맞는 호흡·피부 보호구 확인 전 재진입 금지',
+      '노출 시 대피·119 신고와 물질별 응급조치 절차 교육');
+    if(/가스|약품/.test(how)&&/누출|누설/.test(how))return plan(
+      '누출 구역의 출입을 통제하고 현장 비상절차에 따라 대피·신고',
+      '전문 대응 인력이 누출원을 확인하고 안전이 확보될 때까지 재진입 금지',
+      '대응 인력은 해당 물질과 농도에 적합한 호흡보호구와 화학보호복 착용',
+      '누출 시 대피 방향과 신고 방법, 집결 장소 교육');
+    if(event==='맞음(날아옴)'||/비산|파편|날아와/.test(how))return plan(
+      '낙하·비산 우려가 있는 물체의 고정 상태와 방호설비 점검','위험구역을 표시하고 주변인 접근 시 작업 중지',
+      '안전모와 보안경 착용, 파편이 튈 경우 보안면 추가 착용','낙하·비산 방향 확인과 출입통제 절차 교육');
+    if((event==='부딪힘'||hit.test(how))&&!traffic&&!damage)return plan(
+      (obstacle||'충돌 지점')+' 주변의 통행 장애물을 제거하고 안전한 이동 폭 확보',
+      '돌출부에는 완충재와 눈에 띄는 표시를 설치하고 통로 조도 확인',
+      '미끄럼 방지 안전화 착용, 머리 충돌 위험이 있는 구간은 안전모 착용',
+      '충돌 지점과 우회 경로를 확인하고 시야를 가리는 운반 금지 교육');
+    if(event==='설비/시설 파손'||damage||object)return plan(
+      (obstacle||'파손 부위')+' 주변을 통제하고 복구 전 사용 금지',
+      '고정 상태와 변형 여부를 점검하고 보수 후 안전 확인',
+      '점검 시 안전화 착용, 파편이 튈 수 있는 작업에는 보안경 추가 착용',
+      '파손 위치와 우회 동선, 추가 손상 발견 시 작업중지 절차 교육');
+    // Insufficient evidence: do not prescribe unsupported PPE or present a guess as a fact.
+    return plan('현장에서 사고 직전 작업 순서와 위험요인을 확인하고 위험구역 접근 통제',
+      '원인 확인 후 위험요인을 제거하고 관리감독자 확인 전 작업 재개 금지',
+      '작업별 노출 위험을 확인한 뒤 적합한 보호구와 착용 기준 지정',
+      '사고 발생 과정과 작업중지·보고 절차 교육');
   }
+
+  // Retain the original wording solely for summaries of existing records.
   const finish='조치 완료 후 현장소장이 이행 여부를 확인하고 사진 등 증빙을 남겨 안전관리자에게 제출한다.';
-  const hazardTemplates=[
+  const legacyPlans=[
     {
-      matches:(event,source)=>event==='붕괴/전도'||/강풍|안전망|방풍|펜스|휀스|구조물.{0,12}(전도|붕괴)|전도.{0,12}구조물/.test(source),
       plan:'1. 사고 관련 구조물과 동일·유사 구조물의 고정·지지·기초 상태를 즉시 점검하고 불량부는 보강 또는 사용중지한다.\n2. 강풍 등 기상 악화 시 작업중지 및 접근금지 기준을 정하고, 위험구역을 표시·통제한다.\n3. 구조물 설치·해체·이동 작업 전 고정상태와 주변 인원 유무를 확인하는 절차를 작업방법에 반영하고 TBM으로 공유한다.\n4. '+finish,
       brief:'구조물의 고정 상태를 점검하고 불량부는 보강하거나 사용을 중지한다. 강풍 시 작업중지와 접근통제 기준을 정해 공유한다.'
     },
     {
-      matches:(event,source)=>/골프공|타구|티샷|샷.{0,8}(위험|충돌)|페어웨이|그린.{0,8}작업/.test(source),
       plan:'1. 코스 작업 전 경기 진행 여부를 확인하고 작업구역과 타구 위험구역을 구분해 작업자 접근을 통제한다.\n2. 캐디·경기운영·현장 작업자 간 연락방법을 정하고, 타구가 예상되거나 플레이가 접근하면 즉시 작업을 중지하고 안전구역으로 대피한다.\n3. 반복 노출 구간은 작업시간 조정, 감시자 배치, 방호시설 등 추가 통제수단을 검토·적용한다.\n4. '+finish,
       brief:'경기구역과 작업구역을 구분하고 연락체계를 정한다. 타구 접근 시 작업을 중지하고 대피한다.'
     },
     {
-      matches:(event,source)=>event==='차량/중장비'||/지게차|카트|차량|중장비|굴삭기|로더|후진|충돌|부딪힘/.test(source),
       plan:'1. 사고 지점의 차량·장비 동선과 보행 동선을 분리하고 교차구간·사각지대에는 정지선, 표지, 반사경 등 필요한 통제수단을 보완한다.\n2. 후진·협소구간·시야불량 작업은 유도자 배치 또는 작업구역 출입통제를 적용하고 제한속도·정지·확인 절차를 준수한다.\n3. 운전자와 작업자에게 현장 동선 및 충돌예방 수칙을 TBM으로 재교육하고 동일 위험구간을 함께 점검한다.\n4. '+finish,
       brief:'차량과 보행자 동선을 분리하고 사각지대 표시를 보완한다. 후진 등 시야 불량 작업은 유도자 배치 또는 출입통제를 적용하고, 정지 절차를 TBM에서 재교육한다.'
     },
     {
-      matches:(event,source)=>event==='넘어짐'||/미끄러|걸려|넘어짐|미끄럼|단차|바닥.{0,8}(젖|불량)/.test(source),
       plan:'1. 사고 장소와 동일 통행로의 미끄럼·단차·장애물·배수 상태를 즉시 점검하고 위험요인을 제거 또는 보수한다.\n2. 미끄럼 위험구간은 미끄럼방지 조치와 경고표지를 적용하고, 통행로 적치물 관리 기준을 정해 상시 확보한다.\n3. 작업 전 통행로 상태 확인과 적정 안전화를 포함한 넘어짐 예방수칙을 TBM으로 공유한다.\n4. '+finish,
       brief:'통행로의 미끄럼, 단차, 장애물을 제거하거나 보수한다. 미끄럼 방지와 경고표지를 적용하고 작업 전 통행로를 확인한다.'
     },
     {
-      matches:(event,source)=>event==='추락'||/추락|고소작업|사다리|개구부|안전대/.test(source),
       plan:'1. 작업발판·사다리·개구부·난간 등 추락 위험설비를 점검하고 필요한 방호조치를 완료하기 전까지 해당 작업을 중지한다.\n2. 안전대 부착설비와 체결방법을 확인하고 고소작업 전 작업장소·설비·보호구 점검 절차를 적용한다.\n3. 동일 고소작업자에게 추락예방 작업방법과 금지사항을 TBM으로 재교육하고 작업 중 준수 여부를 확인한다.\n4. '+finish,
       brief:'추락 방호조치가 끝날 때까지 작업을 중지한다. 재개 전 발판과 난간, 안전대 부착설비와 체결방법을 확인한다.'
     },
     {
-      matches:(event,source)=>event==='끼임'||/끼임|협착|말림|회전체|컨베이어/.test(source),
       plan:'1. 해당 설비를 즉시 정지·점검하고 방호덮개·인터록 등 위험점 방호상태를 보완한 뒤 안전확인 후 사용한다.\n2. 정비·청소·이물제거 시 전원 차단 및 재가동 방지 절차를 작업방법에 반영하고 손을 위험점에 넣는 작업을 금지한다.\n3. 동일 설비 작업자에게 끼임 예방 및 에너지 차단 절차를 재교육하고 관리감독자가 준수 여부를 확인한다.\n4. '+finish,
       brief:'설비를 정지해 방호덮개와 인터록을 점검한다. 정비 시 전원을 차단하고 재가동을 방지하며 위험점에 손을 넣지 않는다.'
     },
     {
-      matches:(event,source)=>event==='베임/찔림'||/베임|찔림|절단|칼|날붙이|예초기|절삭/.test(source),
       plan:'1. 사용 공구·설비의 파손, 날, 덮개·방호장치 상태를 점검하고 불량품은 즉시 교체 또는 사용중지한다.\n2. 절단 방향, 손 위치, 보관·운반방법 등 안전 작업방법을 정하고 작업 특성에 맞는 보호구를 지급·착용한다.\n3. 동일 작업자에게 공구 취급 및 베임·찔림 예방수칙을 TBM으로 재교육한다.\n4. '+finish,
       brief:'공구와 방호장치를 점검하고 불량품은 교체하거나 사용을 중지한다. 절단 방향과 손 위치, 보호구 착용 수칙을 교육한다.'
     },
     {
-      matches:(event,source)=>event==='감전'||/감전|누전|전기|활선|콘센트|전선/.test(source),
       plan:'1. 관련 전기설비의 전원을 차단하고 전선·플러그·접지·누전차단기 상태를 점검해 이상 설비는 수리 전까지 사용중지한다.\n2. 전기작업은 전원 차단과 무전압 확인 후 실시하도록 절차를 정하고 임의 활선작업을 금지한다.\n3. 동일 구역의 전기기기와 이동식 전기설비를 추가 점검하고 감전예방 수칙을 작업자에게 재교육한다.\n4. '+finish,
       brief:'전원을 차단하고 손상 설비는 수리 전까지 사용을 중지한다. 무전압 확인 후 작업하고 임의 활선작업을 금지한다.'
     },
     {
-      matches:(event,source)=>event==='화재/폭발'||/화재|폭발|용접|용단|인화성|가연성|점화원/.test(source),
       plan:'1. 점화원과 가연·인화성 물질을 분리하고 누출·잔류물·주변 가연물을 제거한 뒤 안전상태를 확인한다.\n2. 화기작업은 작업 전 위험확인, 소화기 비치, 불티 비산방지, 필요 시 화재감시자 배치 등 통제절차를 적용한다.\n3. 관련 작업자에게 화재·폭발 예방과 비상조치 방법을 재교육하고 동일 위험구역을 추가 점검한다.\n4. '+finish,
       brief:'점화원과 가연물을 분리하고 누출물을 제거한다. 화기작업 전 소화기와 불티 차단 조치를 확인하고 필요 시 감시자를 배치한다.'
     },
     {
-      matches:(event,source)=>event==='질식/중독'||/밀폐공간|산소농도|유해가스|질식|중독/.test(source),
       plan:'1. 해당 구역 출입을 통제하고 작업 전 산소 및 유해가스 농도를 측정해 안전기준 충족 여부를 확인한다.\n2. 필요한 환기, 감시인 배치, 출입관리 및 구조장비 등 밀폐공간 작업절차를 적용한다.\n3. 작업자와 감시인에게 질식·중독 예방 및 비상구조 절차를 재교육하고 작업 전 점검을 기록한다.\n4. '+finish,
       brief:'출입을 통제하고 작업 전 산소와 유해가스 농도를 측정한다. 환기, 감시인 배치, 구조장비 준비 절차를 적용한다.'
     },
     {
-      matches:(event,source)=>event==='근골격'||/중량물|들기|운반|근골격|반복작업|부담작업/.test(source),
       plan:'1. 중량·반복 작업의 취급방법과 작업높이를 점검하고 운반구·리프트 등 보조장비 사용 또는 2인 작업을 적용한다.\n2. 불필요한 반복·비틀림·과도한 힘 사용을 줄이도록 작업순서와 작업방법을 조정한다.\n3. 작업자에게 올바른 취급자세와 근골격계 부담 예방수칙을 교육하고 동일 작업의 부담요인을 재점검한다.\n4. '+finish,
       brief:'작업높이와 취급방법을 조정하고 운반 보조장비나 2인 작업을 적용한다. 반복 동작과 과도한 힘을 줄인다.'
     },
     {
-      matches:(event,source)=>event==='설비/시설 파손'||/파손|고장|설비|시설물/.test(source),
       plan:'1. 손상된 설비·시설은 사용을 중지하거나 접근을 통제하고 원상복구 또는 교체 후 안전상태를 확인한다.\n2. 동일 형식의 설비·시설을 추가 점검하고 점검주기와 이상 발견 시 보고·사용중지 기준을 보완한다.\n3. 관련 작업자에게 설비 이상 발견 시 조치절차와 임의 사용 금지사항을 공유한다.\n4. '+finish,
       brief:'손상 설비는 사용을 중지하거나 접근을 통제한다. 복구 후 안전을 확인하고 동일 설비의 점검 및 이상 보고 절차를 보완한다.'
     },
     {
-      matches:(event,source)=>true,
       plan:'1. 사고 발생 장소와 동일·유사 작업의 위험요인을 즉시 점검하고 확인된 위험요인을 제거·보완한다.\n2. 해당 작업의 안전 작업방법, 작업구역 통제, 필요한 보호구 및 금지사항을 정리해 작업 전 TBM으로 공유한다.\n3. 동일 유형 작업을 추가 점검해 같은 위험요인이 남아 있지 않은지 확인한다.\n4. '+finish,
       brief:'사고 장소와 유사 작업의 위험요인을 점검해 제거하거나 보완한다. 안전작업 방법과 통제 수칙을 TBM에서 공유한다.'
     }
   ];
-  function hazardDraft(i){
-    const event=text(i?.eventType),source=incidentDraftSource(i);
-    return hazardTemplates.find(t=>t.matches(event,source));
-  }
   // Use a prepared short version only when the saved plan still matches the template.
   const planKey=v=>text(v).replace(/\s+/g,' ');
-  const savedPlanBriefs=new Map(hazardTemplates.map(t=>[planKey(t.plan),t.brief]));
+  const savedPlanBriefs=new Map(legacyPlans.map(t=>[planKey(t.plan),t.brief]));
   window.enlSavedPlanBrief=raw=>savedPlanBriefs.get(planKey(raw));
   function autoPreventionDraft(i){
-    const hazard=hazardDraft(i);
     const days=(i?.potentialMajor===true||String(i?.priority||'')==='urgent')?3:(String(i?.priority||'')==='important'||String(i?.category||'')==='person')?7:14;
-    return {planDetail:hazard.plan,ownerName:suggestedOwner(i),dueDate:targetDate(days)};
+    return {planDetail:incidentPlan(i),ownerName:suggestedOwner(i),dueDate:targetDate(days)};
   }
 
   let actionFilter={status:'',siteId:'',title:''};
@@ -161,6 +302,14 @@
   function ensureCss(){
     if(document.getElementById('prevention429Css'))return;
     const s=document.createElement('style');s.id='prevention429Css';s.textContent=`
+      #prev429PlanForm .plan-compare{margin:8px 0 12px;padding:10px 14px;border:1px solid #cadce9;border-radius:10px;background:#f6faff;color:#17385b}
+      #prev429PlanForm .plan-compare summary{cursor:pointer;font-weight:700;line-height:1.6;padding:4px 0}
+      #prev429PlanForm .plan-compare p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;margin:8px 0}
+      #prev429PlanForm #prev429PlanDetail{min-height:9em;max-height:65vh;line-height:1.6;resize:vertical}
+      @media(max-width:600px){
+        #prev429PlanForm .plan-detail-table,#prev429PlanForm .plan-detail-table :is(tbody,tr,th,td){display:block!important;width:100%!important;box-sizing:border-box}
+        #prev429PlanForm .plan-detail-table th{border-bottom:0!important}
+      }
       .prev429-list{display:grid;gap:10px}.prev429-card{border:1.5px solid #d7e3ec;border-radius:14px;background:#fff;padding:14px}.prev429-card.rejected{border-color:#e2b2b2;background:#fffafa}.prev429-top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.prev429-card h3{margin:9px 0 6px;color:#173b66;font-size:17px}.prev429-meta{display:flex;gap:6px;flex-wrap:wrap}.prev429-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:10px}.prev429-grid>div{padding:10px;border:1px solid #dfe8ef;border-radius:10px;background:#f7fafc;min-width:0}.prev429-grid b{display:block;font-size:10px;color:#667c8f;margin-bottom:4px}.prev429-grid span{display:block;color:#29475f;font-size:13px;line-height:1.45;white-space:pre-wrap;word-break:keep-all}.prev429-plan{grid-column:1/-1;border-color:#c7ddec!important;background:#f3f9fd!important}.prev429-action{grid-column:1/-1;border-color:#cfe2d7!important;background:#f5faf7!important}.prev429-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:11px}.prev429-actions button{min-height:42px;border:1px solid #b9cbd8;border-radius:9px;background:#fff;color:#264f6e;padding:0 13px;font-weight:900}.prev429-actions button.primary{border-color:#1e5d91;background:#1e5d91;color:#fff}.prev429-actions button:disabled{opacity:.55;cursor:not-allowed}.prev429-wait{margin-top:9px;padding:10px 11px;border-radius:10px;background:#fff8e9;border:1px solid #ead8a9;color:#71551d;font-size:12px;line-height:1.5}.prev429-reject{margin-top:9px;padding:10px 11px;border-radius:10px;background:#fff0f0;border:1px solid #e8bcbc;color:#8b3737;font-size:12px;line-height:1.5}.prev429-note{padding:10px 11px;border:1px solid #d4e3ed;border-radius:10px;background:#f5fafd;color:#3b607c;font-size:12px;line-height:1.55}.prev429-modal-section{margin-top:12px;border:1px solid #d9e5ed;border-radius:12px;background:#fff;overflow:hidden}.prev429-modal-section>h3{margin:0;padding:10px 12px;background:#eef6fb;color:#174d78;font-size:14px}.prev429-modal-body{padding:12px;display:grid;gap:9px}.prev429-kv{display:grid;grid-template-columns:115px minmax(0,1fr);gap:10px;line-height:1.5}.prev429-kv>b{font-size:12px;color:#577084}.prev429-kv>span{font-size:13px;color:#29465d;white-space:pre-wrap}.prev429-confirm{border:2px solid #b9d8c5;background:#f6fbf8}.prev429-confirm>h3{background:#eaf6ef;color:#286044}.prev429-flow{display:flex;gap:5px;flex-wrap:wrap;margin-top:9px}.prev429-flow span{display:inline-flex;align-items:center;min-height:27px;padding:0 8px;border-radius:999px;background:#eef4f8;color:#526d82;border:1px solid #d2e0ea;font-size:10px;font-weight:900}.prev429-flow span.on{background:#1e5d91;color:#fff;border-color:#1e5d91}.prev429-flow span.done{background:#eaf6ef;color:#2e6949;border-color:#bdd9c7}.prev429-nav-alert{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 6px;margin-left:6px;border-radius:999px;background:#cf3636;color:#fff!important;font-size:11px;font-weight:950;line-height:1;box-shadow:0 3px 8px rgba(174,44,44,.25)}.shell411-nav button.prev429-nav-attention{border-color:#cf4a4a!important;background:#fff4f4!important;color:#9b2e2e!important;box-shadow:0 0 0 2px rgba(207,54,54,.08)}.shell411-nav button.prev429-nav-attention.on{background:#a92d2d!important;color:#fff!important;border-color:#a92d2d!important}.shell411-nav button.prev429-nav-attention.on .prev429-nav-alert{background:#fff;color:#a92d2d!important}@media(max-width:620px){.prev429-grid{grid-template-columns:1fr}.prev429-plan,.prev429-action{grid-column:auto}.prev429-kv{grid-template-columns:1fr;gap:3px}.prev429-actions button{flex:1 1 145px}}
     `;document.head.appendChild(s);
   }
@@ -308,11 +457,39 @@
        if(await commitForm(form,next,u))alert('보완을 요청했습니다. 재제출 후 서명을 다시 요청하세요.');
       };return;
     }
-    const draft=autoPreventionDraft(i),initial=k=>Object.prototype.hasOwnProperty.call(c,k)?c[k]:draft[k];
+    const draft=autoPreventionDraft(i);
+    const initial=k=>Object.prototype.hasOwnProperty.call(c,k)?c[k]:draft[k];
+    const planText=plan?c.planDetail:draft.planDetail;
     openModal(modalHead(i,`재발방지계획 ${plan?'수정':'작성'}`)+cumulative(i,{through:'B'})+
-      `<form id="prev429PlanForm" class="report410-stage report410-active-blue" data-report-stage="C"><h3>C. 재발방지계획 <span class="incident-writer safety">안전관리자 작성</span></h3><p class="report410-current-note">${plan?'저장된 계획을 불러왔습니다. 변경할 내용만 수정해 주세요.':'기존 사고내용을 바탕으로 제안한 초안입니다. 확인한 사실에 맞게 수정해 주세요.'}</p><p class="prev429-note">원인분석은 위 승인자료에서 자동으로 연결됩니다. 변경이 필요하면 사고 조회의 「원인분석 정정」에서 사유와 함께 수정하세요.</p><label class="lbl"><span>재발방지계획 *</span><textarea id="prev429PlanDetail" rows="5" required>${ex(initial('planDetail'))}</textarea></label><div class="formgrid"><label class="lbl"><span>조치 담당자 *</span><input id="prev429Owner" value="${ex(initial('ownerName'))}" required></label><label class="lbl"><span>완료예정일 *</span><input id="prev429Due" type="date" value="${ex(initial('dueDate'))}" required></label></div><button type="submit" class="primary full">${plan?'재발방지계획 수정 저장':'재발방지계획 등록'}</button></form>`+
+      `<form id="prev429PlanForm" class="report410-stage report410-active-blue" data-report-stage="C"><h3>C. 재발방지계획 <span class="incident-writer safety">안전관리자 작성</span></h3><p class="report410-current-note">${plan?'저장된 계획을 불러왔습니다. 변경할 내용만 수정해 주세요.':'사고 경위서 기반 초안입니다. 현장 여건과 작업별 보호구를 확인한 뒤 등록하세요.'}</p><p class="prev429-note">원인분석은 위 승인자료에서 자동으로 연결됩니다. 변경이 필요하면 사고 조회의 「원인분석 정정」에서 사유와 함께 수정하세요.</p><label class="lbl"><span>재발방지계획 *</span><textarea id="prev429PlanDetail" rows="6" required>${ex(planText)}</textarea></label><details class="plan-compare" hidden><summary>경위서 기반 초안 비교</summary><p>${ex(draft.planDetail)}</p><button class="secondary" type="button" data-use-plan>이 초안으로 교체</button></details><div class="formgrid"><label class="lbl"><span>조치 담당자 *</span><input id="prev429Owner" value="${ex(initial('ownerName'))}" required></label><label class="lbl"><span>완료예정일 *</span><input id="prev429Due" type="date" value="${ex(initial('dueDate'))}" required></label></div><button type="submit" class="primary full">${plan?'재발방지계획 수정 저장':'재발방지계획 등록'}</button></form>`+
       (c.actionDetail?cumulative(i,{from:'D'})+historyHtml(c):''));
     mountDocument(i,'[data-report-stage="C"]');const form=document.getElementById('prev429PlanForm'),draftStore=window.ENLFormDrafts?.bind(form,u,'plan',i);
+    const detail=form.querySelector('#prev429PlanDetail'),compare=form.querySelector('.plan-compare');
+    detail.closest('table')?.classList.add('plan-detail-table');
+    const refreshDraft=()=>{
+      compare.hidden=detail.value.trim()===draft.planDetail;
+      if(compare.hidden)compare.open=false;
+      detail.style.height='auto';
+      detail.style.height=(detail.scrollHeight+4)+'px';
+    };
+    detail.addEventListener('input',refreshDraft);
+    if(window.ResizeObserver){
+      let width=0;
+      new ResizeObserver(([entry])=>{
+        if(entry.contentRect.width>0&&entry.contentRect.width!==width){
+          width=entry.contentRect.width;
+          refreshDraft();
+        }
+      }).observe(detail);
+    }
+    form.addEventListener('enl-draft-restored',refreshDraft);
+    compare.querySelector('[data-use-plan]').onclick=()=>{
+      if(detail.value.trim()&&!confirm('현재 입력한 재발방지계획을 위 초안으로 교체할까요? 담당자와 완료예정일은 유지됩니다.'))return;
+      detail.value=draft.planDetail;
+      detail.dispatchEvent(new Event('input',{bubbles:true}));
+      detail.focus();
+    };
+    refreshDraft();
     form.onsubmit=async e=>{e.preventDefault();if(!form.reportValidity())return;const formDraft=await draftStore?.prepare();if(draftStore&&!formDraft)return;const next=structuredClone(i),out={...c};
       for(const [k,id] of [['planDetail','prev429PlanDetail'],['ownerName','prev429Owner'],['dueDate','prev429Due']])out[k]=text(form.querySelector('#'+id).value);
       if(!plan)out.status=text(c.actionDetail)?'in_progress':'planned';else if(!out.status||out.status==='none')out.status='planned';
